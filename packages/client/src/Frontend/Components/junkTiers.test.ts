@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { JUNK_QUOTE_MAX_ALLOCATION, junkTierQuotes } from "./junkTiers";
+import {
+  customJunkQuote,
+  JUNK_QUOTE_MAX_ALLOCATION,
+  junkTierQuotes,
+} from "./junkTiers";
 
 // 和 df.config.toml 一致的价格：基础单价 0.003 BNB，1 档免费，
 // 2 到 8 档每档加一个单价，9 档起在 7 个单价上加 (档位 - 8)² 个单价。
@@ -48,5 +52,40 @@ describe("junk tier quotes", () => {
     expect(quotes.every((quote) => quote.owned && quote.priceWei === 0n)).toBe(
       true,
     );
+  });
+});
+
+describe("custom junk tier quotes", () => {
+  it("quotes the upgrade difference for a target above the preset list", () => {
+    expect(customJunkQuote("25000", 20, 1000, feeOf)).toEqual({
+      quote: {
+        allocation: 25,
+        limit: 25000,
+        owned: false,
+        priceWei: 435000000000000000n,
+      },
+    });
+  });
+
+  it.each(["25001", "25000.5", "2.5e4", "-25000", "9007199254741000"])(
+    "does not quote an invalid limit (%s)",
+    (limit) => {
+      expect(customJunkQuote(limit, 20, 1000, feeOf)).toEqual({
+        error: "请输入 1,000 的整数倍。",
+      });
+    },
+  );
+
+  it("checks both the current allocation and the configured maximum", () => {
+    expect(customJunkQuote("20000", 20, 30, feeOf)).toEqual({
+      error: "目标额度必须高于当前额度。",
+    });
+    expect(customJunkQuote("31000", 20, 30, feeOf)).toEqual({
+      error: "最高可购买到 30,000 额度。",
+    });
+    expect(customJunkQuote("30000", 20, 30, feeOf).quote?.limit).toBe(30000);
+    expect(customJunkQuote("", 30, 30, feeOf)).toEqual({
+      error: "当前已达到可购买的额度上限。",
+    });
   });
 });

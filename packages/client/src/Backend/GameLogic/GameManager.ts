@@ -5346,7 +5346,7 @@ export class GameManager extends EventEmitter {
       config.SPACE_JUNK_QUADRATIC_BASE_PRICE;
 
     let fee = 0n;
-    if (amount < SPACE_JUNK_FREE_ALLOCATION) {
+    if (amount <= SPACE_JUNK_FREE_ALLOCATION) {
       fee = 0n;
     } else if (amount <= SPACE_JUNK_LINEAR_MAX_PURCHASE) {
       fee +=
