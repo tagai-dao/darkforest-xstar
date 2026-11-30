@@ -50,6 +50,7 @@ export const CursorState = {
   Normal: "Normal" as CursorState,
   TargetingExplorer: "TargetingExplorer" as CursorState,
   TargetingForces: "TargetingForces" as CursorState,
+  TargetingWormhole: "TargetingWormhole" as CursorState,
 };
 
 export type ModalManagerEvent = Abstract<string, "ModalManagerEvent">;

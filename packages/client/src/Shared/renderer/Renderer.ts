@@ -58,6 +58,7 @@ import type {
   VoyageRendererType,
   WorldCoords,
   WorldLocation,
+  WormholeRangePreview,
 } from "@df/types";
 import { RendererType, Setting } from "@df/types";
 import autoBind from "auto-bind";
@@ -134,6 +135,10 @@ export interface RendererGameContext extends DiagnosticUpdater {
   getInnerRadius(): number;
   getMouseDownPlanet(): LocatablePlanet | undefined;
   getAttackPreview(): { from: WorldCoords; to: WorldCoords } | undefined;
+  isPickingWormholeTarget(): boolean;
+  getWormholeRangePreview():
+    | (WormholeRangePreview & { planet: LocatablePlanet })
+    | undefined;
   getBombPreview(): BombPreview | undefined;
   getBombVictim(): LocatablePlanet | undefined;
   getLocationsAndChunks(): {

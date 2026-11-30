@@ -1,3 +1,7 @@
+import { ArtifactType } from "@df/types";
+import { useComponentValue } from "@latticexyz/react";
+import { encodeEntity } from "@latticexyz/store-sync/recs";
+import { useMUD } from "@mud/MUDContext";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import styled from "styled-components";
 
@@ -6,6 +10,7 @@ import type {
   AiproPrice,
 } from "../../Backend/Save/FileChunkSource";
 import { useUIManager } from "../Utils/AppHooks";
+import { ownedArtifactName, ownedArtifactRarity } from "./ownedArtifacts";
 
 const COLLAPSED_ROWS = 3;
 
@@ -259,6 +264,25 @@ export function formatActionTime(time: string | undefined): string {
   });
 }
 
+function FoundArtifactMetadata({ id }: { id: number }) {
+  const {
+    components: { Artifact },
+  } = useMUD();
+  const artifact = useComponentValue(
+    Artifact,
+    encodeEntity(Artifact.metadata.keySchema, { id }),
+  );
+  if (!artifact) return null;
+  const name = ownedArtifactName(artifact.artifactIndex, ArtifactType.Unknown);
+  const rarity = ownedArtifactRarity(artifact.rarity);
+  return (
+    <span>
+      {" "}
+      · {rarity} {name}
+    </span>
+  );
+}
+
 /** 收起时只渲染最新三条。展开后保留完整记录。 */
 export function ActionHistory({ actions }: { actions: ActionRecord[] }) {
   const uiManager = useUIManager();
@@ -325,6 +349,14 @@ export function ActionHistory({ actions }: { actions: ActionRecord[] }) {
             const [label, tone] =
               actionTypes.get(action.action) ??
               ([action.action, "neutral"] as const);
+            const detail = action.detail ?? "";
+            // 新日志已包含名称和稀有度，只给以神器编号结尾的旧记录补显示。
+            const foundArtifactId =
+              action.action === "find-artifact"
+                ? Number(
+                    /(?:^|,\s*)artifact #(\d{1,10})\s*$/i.exec(detail)?.[1],
+                  )
+                : 0;
             return (
               <Row key={startIndex + index}>
                 <DateLabel title={action.time}>
@@ -338,19 +370,21 @@ export function ActionHistory({ actions }: { actions: ActionRecord[] }) {
                     {label}
                   </ActionType>
                   {action.strategy && <Strategy>{action.strategy}</Strategy>}
-                  {actionTextParts(action.detail ?? "").map(
-                    (part, partIndex) =>
-                      part.kind === "text" ? (
-                        <span key={partIndex}>{part.value}</span>
-                      ) : (
-                        <CoordButton
-                          key={partIndex}
-                          type="button"
-                          onClick={() => focusCoordinate(part.x, part.y)}
-                        >
-                          {part.label}
-                        </CoordButton>
-                      ),
+                  {actionTextParts(detail).map((part, partIndex) =>
+                    part.kind === "text" ? (
+                      <span key={partIndex}>{part.value}</span>
+                    ) : (
+                      <CoordButton
+                        key={partIndex}
+                        type="button"
+                        onClick={() => focusCoordinate(part.x, part.y)}
+                      >
+                        {part.label}
+                      </CoordButton>
+                    ),
+                  )}
+                  {foundArtifactId > 0 && foundArtifactId <= 0xffffffff && (
+                    <FoundArtifactMetadata id={foundArtifactId} />
                   )}
                 </ActionText>
               </Row>

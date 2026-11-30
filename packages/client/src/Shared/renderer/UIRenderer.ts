@@ -488,11 +488,18 @@ export class UIRenderer implements UIRendererType {
   }
 
   queueSelectedRangeRing() {
-    const selectedPlanet = this.renderer.context.getSelectedPlanet();
-    const hoverPlanet = this.renderer.context.getHoveringOverPlanet();
+    const { context, planetRenderManager } = this.renderer;
+    const wormhole = context.getWormholeRangePreview();
+    if (wormhole) {
+      planetRenderManager.queueRangeRings(wormhole.planet, wormhole);
+      return;
+    }
+
+    const selectedPlanet = context.getSelectedPlanet();
+    const hoverPlanet = context.getHoveringOverPlanet();
     selectedPlanet &&
       (!hoverPlanet || hoverPlanet?.locationId === selectedPlanet.locationId) &&
-      this.renderer.planetRenderManager.queueRangeRings(selectedPlanet);
+      planetRenderManager.queueRangeRings(selectedPlanet);
   }
 
   flush(): void {}

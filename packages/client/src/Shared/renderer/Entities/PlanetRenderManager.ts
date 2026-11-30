@@ -23,13 +23,14 @@ import type {
   AvatarType,
   LocatablePlanet,
   LocationId,
+  MaterialType,
   MemeType,
   Planet,
   PlanetRenderInfo,
   PlanetRenderManagerType,
   RGBAVec,
   WorldCoords,
-  MaterialType,
+  WormholeRangePreview,
 } from "@df/types";
 import {
   ArtifactType,
@@ -40,6 +41,7 @@ import {
   TextAlign,
   TextAnchor,
 } from "@df/types";
+import { getMaterialColor } from "@frontend/Utils/materialColor";
 
 import { avatars } from "../Avatars";
 import { engineConsts } from "../EngineConsts";
@@ -47,7 +49,6 @@ import { logos } from "../Logos";
 import { memes } from "../Memes";
 import type { Renderer } from "../Renderer";
 import type { GameGLManager } from "../WebGL/GameGLManager";
-import { getMaterialColor } from "@frontend/Panes/PlanetMaterialsPane";
 
 const { whiteA, barbsA, gold, pendingJunkA } = engineConsts.colors;
 
@@ -333,7 +334,12 @@ export class PlanetRenderManager implements PlanetRenderManagerType {
       }
     }
 
-    if (isHovering && !isSelected && !planet.frozen) {
+    if (
+      isHovering &&
+      !isSelected &&
+      !planet.frozen &&
+      !uiManager.isPickingWormholeTarget()
+    ) {
       this.queueRangeRings(planet);
     }
 
@@ -878,9 +884,13 @@ export class PlanetRenderManager implements PlanetRenderManagerType {
    * Renders rings around planet that show how far sending the given percentage of this planet's
    * energy would be able to travel.
    */
-  drawRangeAtPercent(planet: LocatablePlanet, pct: number) {
+  drawRangeAtPercent(
+    planet: LocatablePlanet,
+    pct: number,
+    rangeMultiplier = 1,
+  ) {
     const { circleRenderer: cR, textRenderer: tR } = this.renderer;
-    const range = getRange(planet, pct);
+    const range = getRange(planet, pct, rangeMultiplier);
     const {
       range: { dash },
     } = engineConsts.colors;
@@ -902,7 +912,7 @@ export class PlanetRenderManager implements PlanetRenderManagerType {
   /**
    * Renders three rings around the planet that show the player how far this planet can attack.
    */
-  queueRangeRings(planet: LocatablePlanet) {
+  queueRangeRings(planet: LocatablePlanet, wormhole?: WormholeRangePreview) {
     const { circleRenderer: cR, context, textRenderer: tR } = this.renderer;
     const {
       range: { energy },
@@ -913,30 +923,32 @@ export class PlanetRenderManager implements PlanetRenderManagerType {
     );
     const sendingSpaceShip = isSpaceShip(sendingArtifact?.artifactType);
 
-    if (sendingSpaceShip) {
+    if (sendingSpaceShip && !wormhole) {
       return;
     }
 
-    const abandonRangeBoost =
-      this.renderer.context.getAbandonRangeChangePercent() / 100;
-
-    if (!context.isAbandoning()) {
-      this.drawRangeAtPercent(planet, 100);
-      this.drawRangeAtPercent(planet, 50);
-      this.drawRangeAtPercent(planet, 25);
+    const abandoning = !wormhole && context.isAbandoning();
+    const rangeMultiplier = wormhole?.rangeMultiplier ?? 1;
+    if (!abandoning) {
+      this.drawRangeAtPercent(planet, 100, rangeMultiplier);
+      this.drawRangeAtPercent(planet, 50, rangeMultiplier);
+      this.drawRangeAtPercent(planet, 25, rangeMultiplier);
     }
 
     if (planet.owner === EMPTY_ADDRESS) {
       return;
     }
 
-    const percentForces = context.getForcesSending(planet.locationId); // [0, 100]
-    const forces = (percentForces / 100) * planet.energy;
-    const scaledForces = (percentForces * planet.energy) / planet.energyCap;
+    const forces =
+      wormhole?.forces ??
+      (context.getForcesSending(planet.locationId) / 100) * planet.energy;
+    const scaledForces = (forces * 100) / planet.energyCap;
     const range = getRange(
       planet,
       scaledForces,
-      context.isAbandoning() ? abandonRangeBoost : 1,
+      abandoning
+        ? context.getAbandonRangeChangePercent() / 100
+        : rangeMultiplier,
     );
 
     if (range > 1) {

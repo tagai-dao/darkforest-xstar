@@ -408,7 +408,10 @@ class Viewport {
     const uiEmitter = UIEmitter.getInstance();
 
     const worldCoords = this.canvasToWorldCoords(canvasCoords);
-    if (!uiManager.isOverOwnPlanet(worldCoords)) {
+    if (
+      uiManager.isPickingWormholeTarget() ||
+      !uiManager.isOverOwnPlanet(worldCoords)
+    ) {
       this.isPanning = true;
     }
     uiEmitter.emit(UIEmitterEvent.WorldMouseDown, worldCoords);

@@ -846,6 +846,8 @@ export interface UIRendererType {
   flush(): void;
 }
 
+export type WormholeRangePreview = { rangeMultiplier: number; forces: number };
+
 export interface PlanetRenderManagerType {
   rendererType: RendererType;
 
@@ -855,7 +857,10 @@ export interface PlanetRenderManagerType {
    * The implementing renderer should contains its own back buffer.
    * Used to draw the range of a planet when it is selected
    */
-  queueRangeRings(planet: LocatablePlanet): void;
+  queueRangeRings(
+    planet: LocatablePlanet,
+    wormhole?: WormholeRangePreview,
+  ): void;
 
   /**
    * The game calls the queue function when the entities should be put into a back buffer queue.

@@ -95,17 +95,20 @@ export default function ControllableCanvas({
   const [inputReady, setInputReady] = useState(false);
 
   const modalManager = gameUIManager.getModalManager();
-  const [targeting, setTargeting] = useState<boolean>(false);
+  const [cursorState, setCursorState] = useState(() =>
+    modalManager.getCursorState(),
+  );
+  const targeting =
+    cursorState === CursorState.TargetingExplorer ||
+    cursorState === CursorState.TargetingWormhole;
 
   useEffect(() => {
-    const updateTargeting = (newstate: CursorState) => {
-      setTargeting(newstate === CursorState.TargetingExplorer);
-    };
-    modalManager.on(ModalManagerEvent.StateChanged, updateTargeting);
+    setCursorState(modalManager.getCursorState());
+    modalManager.on(ModalManagerEvent.StateChanged, setCursorState);
     return () => {
       modalManager.removeListener(
         ModalManagerEvent.StateChanged,
-        updateTargeting,
+        setCursorState,
       );
     };
   }, [modalManager]);

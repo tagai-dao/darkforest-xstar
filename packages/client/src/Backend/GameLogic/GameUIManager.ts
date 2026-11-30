@@ -44,6 +44,7 @@ import {
   ArtifactRarity,
   ArtifactType,
   CursorState,
+  ModalManagerEvent,
   PlanetLevel,
   PlanetType,
   Setting,
@@ -105,6 +106,9 @@ const MULTI_MOVE_HOVER_DELAY = 500;
 // 爆炸声的最短间隔：一次可能连炸好几颗，间隔内只响一次
 const EXPLOSION_COOLDOWN_MS = 800;
 
+// Mirrors WormholeSystem._distanceMultipliers, indexed by on-chain rarity.
+const WORMHOLE_DISTANCE_MULTIPLIERS = [1000, 500, 250, 125, 62, 31];
+
 export const enum GameUIManagerEvent {
   InitializedPlayer = "InitializedPlayer",
   InitializedPlayerError = "InitializedPlayerError",
@@ -161,6 +165,12 @@ export class GameUIManager extends EventEmitter {
   private isChoosingTargetPlanet = false;
 
   private onChooseTargetPlanet?: (planet: LocatablePlanet | undefined) => void;
+
+  private wormholeTargetPick?: {
+    sourceId: LocationId;
+    rangeMultiplier: number;
+    finish: (planet?: LocatablePlanet) => void;
+  };
 
   private linkSourceArtifactType = ArtifactType.Unknown;
   private linkSourceArtifactRarity = ArtifactRarity.Unknown;
@@ -342,6 +352,7 @@ export class GameUIManager extends EventEmitter {
   }
 
   public destroy(): void {
+    this.wormholeTargetPick?.finish();
     unlinkKeyboardEvents();
     const uiEmitter = UIEmitter.getInstance();
 
@@ -681,6 +692,7 @@ export class GameUIManager extends EventEmitter {
     planet: LocatablePlanet,
     artifact: Artifact,
   ): Promise<LocatablePlanet | undefined> {
+    this.wormholeTargetPick?.finish();
     this.isChoosingTargetPlanet = true;
     this.mouseDownOverCoords = planet.location.coords;
     this.mouseDownOverPlanet = planet;
@@ -692,6 +704,70 @@ export class GameUIManager extends EventEmitter {
     this.onChooseTargetPlanet = resolve;
 
     return promise;
+  }
+
+  public isPickingWormholeTarget(): boolean {
+    return this.wormholeTargetPick !== undefined;
+  }
+
+  public startWormholeTargetPick(
+    sourceId: LocationId,
+    rarity: ArtifactRarity,
+  ): {
+    result: Promise<LocatablePlanet | undefined>;
+    cancel: () => void;
+  } {
+    this.wormholeTargetPick?.finish();
+    if (this.isSending) {
+      UIEmitter.getInstance().emit(UIEmitterEvent.SendCancelled);
+    }
+    if (this.bombPlan.isPicking()) this.bombPlan.cancelPicking();
+    if (this.bombVictim.isPicking()) this.bombVictim.cancelPicking();
+    this.mouseDownOverPlanet = undefined;
+    this.mouseDownOverCoords = undefined;
+
+    const { promise, resolve } = deferred<LocatablePlanet | undefined>();
+    const finish = (planet?: LocatablePlanet) => {
+      if (this.wormholeTargetPick?.finish !== finish) return;
+      this.wormholeTargetPick = undefined;
+      this.modalManager.removeListener(
+        ModalManagerEvent.StateChanged,
+        onCursorChange,
+      );
+      if (
+        this.modalManager.getCursorState() === CursorState.TargetingWormhole
+      ) {
+        this.modalManager.setCursorState(CursorState.Normal);
+      }
+      resolve(planet);
+    };
+    const onCursorChange = (state: CursorState) => {
+      if (state !== CursorState.TargetingWormhole) finish();
+    };
+    const distanceMultiplier = WORMHOLE_DISTANCE_MULTIPLIERS[rarity] ?? 1000;
+    this.wormholeTargetPick = {
+      sourceId,
+      rangeMultiplier: 1000 / distanceMultiplier,
+      finish,
+    };
+    this.modalManager.on(ModalManagerEvent.StateChanged, onCursorChange);
+    this.modalManager.setCursorState(CursorState.TargetingWormhole);
+    const location = this.getLocationOfPlanet(sourceId);
+    const viewport = Viewport.instance;
+    if (location && viewport && !viewport.isInViewport(location.coords)) {
+      viewport.centerCoords(location.coords);
+    }
+    return { result: promise, cancel: () => finish() };
+  }
+
+  public getWormholeRangePreview() {
+    const pick = this.wormholeTargetPick;
+    if (!pick) return undefined;
+    const planet = this.getPlanetWithId(pick.sourceId);
+    if (!isLocatable(planet)) return undefined;
+    const requested = this.getRequestedDepartureForces(planet);
+    const forces = requested >= planet.energy ? planet.energy - 1 : requested;
+    return { planet, rangeMultiplier: pick.rangeMultiplier, forces };
   }
 
   public revealLocation(locationId: LocationId) {
@@ -876,6 +952,7 @@ export class GameUIManager extends EventEmitter {
     // 正在为粉红炸弹点选目标：这一下按键只用来选目标，
     // 不能再当成“选中星球”或“开始拖动出发”，所以不记录按下的星球。
     if (this.bombPlan.isPicking()) {
+      this.wormholeTargetPick?.finish();
       this.pickBombTarget(hoveringOverPlanet);
       this.mouseDownOverPlanet = undefined;
       this.mouseDownOverCoords = undefined;
@@ -884,11 +961,15 @@ export class GameUIManager extends EventEmitter {
 
     // 正在为粉红炸弹点选要摧毁的星球：同样只用来选，不改变当前选中的星球
     if (this.bombVictim.isPicking()) {
+      this.wormholeTargetPick?.finish();
       this.pickBombVictim(hoveringOverPlanet);
       this.mouseDownOverPlanet = undefined;
       this.mouseDownOverCoords = undefined;
       return;
     }
+
+    // 点选在 WorldMouseClick 完成，拖动则只平移地图。
+    if (this.isPickingWormholeTarget()) return;
 
     if (this.getIsChoosingTargetPlanet()) {
       this.isChoosingTargetPlanet = false;
@@ -906,6 +987,20 @@ export class GameUIManager extends EventEmitter {
   }
 
   public onMouseClick(coords: WorldCoords) {
+    const pick = this.wormholeTargetPick;
+    if (pick) {
+      const planet = this.getVisiblePlanetAtCoords(coords);
+      const account = this.getAccount()?.toLowerCase();
+      if (
+        account &&
+        planet?.owner.toLowerCase() === account &&
+        planet.locationId !== pick.sourceId
+      ) {
+        pick.finish(planet);
+      }
+      return;
+    }
+
     // Check for multiple voyages at the same coordinates
     const voyagesAtCoords = this.getVoyagesAtCoords(coords);
 
@@ -989,6 +1084,7 @@ export class GameUIManager extends EventEmitter {
 
   public onMouseUp(coords: WorldCoords) {
     const mouseUpOverCoords = this.updateMouseHoveringOverCoords(coords);
+    if (this.isPickingWormholeTarget()) return;
     const mouseUpOverPlanet =
       this.gameManager.getPlanetWithCoords(mouseUpOverCoords);
 
@@ -1035,15 +1131,7 @@ export class GameUIManager extends EventEmitter {
           };
         }
 
-        // TODO: the following code block needs to be in a Planet class
-        let effectiveEnergy = from.energy;
-        for (const unconfirmedMove of from.transactions?.getTransactions(
-          isUnconfirmedMoveTx,
-        ) ?? []) {
-          effectiveEnergy -= unconfirmedMove.intent.forces;
-        }
-        const effPercent = Math.min(this.getForcesSending(from.locationId), 98);
-        let forces = Math.floor((effectiveEnergy * effPercent) / 100);
+        let forces = this.getRequestedDepartureForces(from);
 
         // make it so you leave one force behind
         if (this.isSendingShip(mouseDownPlanet.locationId)) {
@@ -1785,6 +1873,17 @@ export class GameUIManager extends EventEmitter {
 
   public isSendingForces(): boolean {
     return this.isSending;
+  }
+
+  private getRequestedDepartureForces(planet: Planet): number {
+    let effectiveEnergy = planet.energy;
+    for (const move of planet.transactions?.getTransactions(
+      isUnconfirmedMoveTx,
+    ) ?? []) {
+      effectiveEnergy -= move.intent.forces;
+    }
+    const percent = Math.min(this.getForcesSending(planet.locationId), 98);
+    return Math.floor((effectiveEnergy * percent) / 100);
   }
 
   /**

@@ -17,6 +17,7 @@ import { ArtifactHelp } from "./ArtifactHelp";
 import { ArtifactProgressMeter, readClock } from "./ArtifactProgressMeter";
 import { BombUseActions } from "./BombUseActions";
 import { copyArtifactOrder, copyDisabledReason } from "./copyArtifactOrder";
+import { ListButton } from "./GameListPanel";
 import {
   artifactLevelFits,
   artifactProgress,
@@ -289,10 +290,61 @@ export function ArtifactUseActions({
   );
 
   const needsTarget = choices.some((choice) => choice.needsTarget);
-  const targets = targetPlanets(uiManager, account, planet, isBomb);
+  const needsWormholeTarget = choices.some(
+    (choice) => choice.dataKind === "wormhole",
+  );
+  const targets = needsTarget
+    ? targetPlanets(uiManager, account, planet, isBomb)
+    : [];
   const [targetId, setTargetId] = useState<string | undefined>();
+  const [pickingOnMap, setPickingOnMap] = useState(false);
   const chosen =
-    targets.find((item) => item.locationId === targetId) ?? targets[0];
+    targets.find((item) => item.locationId === targetId) ??
+    (needsWormholeTarget && targetId ? undefined : targets[0]);
+
+  const junkOk = sameAddress(planet.junkOwner, account);
+  const levelOk = artifactLevelFits(artifact, planet.planetLevel);
+  const canPickOnMap =
+    needsWormholeTarget &&
+    sameAddress(planet.owner, account) &&
+    junkOk &&
+    levelOk &&
+    targets.length > 0;
+
+  useEffect(() => {
+    if (!pickingOnMap) return;
+    if (!canPickOnMap) {
+      setPickingOnMap(false);
+      return;
+    }
+
+    const pick = uiManager.startWormholeTargetPick(
+      planet.locationId,
+      artifact.rarity,
+    );
+    let active = true;
+    void pick.result.then((target) => {
+      if (!active) return;
+      if (target) setTargetId(target.locationId);
+      setPickingOnMap(false);
+    });
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") pick.cancel();
+    };
+    window.addEventListener("keydown", onEscape);
+    return () => {
+      active = false;
+      window.removeEventListener("keydown", onEscape);
+      pick.cancel();
+    };
+  }, [
+    uiManager,
+    planet.locationId,
+    artifact.id,
+    artifact.rarity,
+    pickingOnMap,
+    canPickOnMap,
+  ]);
 
   // 飞行进度以链上的出发/到达 tick 为准
   const flight =
@@ -321,8 +373,6 @@ export function ArtifactUseActions({
     );
   }
 
-  const junkOk = sameAddress(planet.junkOwner, account);
-  const levelOk = artifactLevelFits(artifact, planet.planetLevel);
   const status =
     artifact.status === undefined ? "" : (STATUS_LABEL[artifact.status] ?? "");
 
@@ -348,26 +398,44 @@ export function ArtifactUseActions({
       )}
       {needsTarget && (
         <Target
+          aria-label="目标星球"
           value={chosen?.locationId ?? ""}
-          onChange={(event) => setTargetId(event.target.value)}
+          onChange={(event) => {
+            setTargetId(event.target.value);
+            setPickingOnMap(false);
+          }}
         >
-          {targets.length === 0 ? (
-            <option value="">没有可选的目标</option>
-          ) : (
-            targets.map((item) => (
-              <option key={item.locationId} value={item.locationId}>
-                {sameAddress(item.owner, account) ? "自己的 " : ""}
-                {formatCoord(item.location.coords.x)},{" "}
-                {formatCoord(item.location.coords.y)} {getPlanetName(item)}
-              </option>
-            ))
+          {targets.length === 0 && <option value="">没有可选的目标</option>}
+          {targets.length > 0 && !chosen && (
+            <option value="" disabled>
+              请选择目标星球
+            </option>
           )}
+          {targets.map((item) => (
+            <option key={item.locationId} value={item.locationId}>
+              {sameAddress(item.owner, account) ? "自己的 " : ""}
+              {formatCoord(item.location.coords.x)},{" "}
+              {formatCoord(item.location.coords.y)} {getPlanetName(item)}
+            </option>
+          ))}
         </Target>
+      )}
+      {needsWormholeTarget && (
+        <PickTargetButton
+          type="button"
+          disabled={!canPickOnMap}
+          onClick={() => setPickingOnMap((picking) => !picking)}
+        >
+          {pickingOnMap ? "取消选点" : "地图选点"}
+        </PickTargetButton>
       )}
       {choices.map((choice) => {
         const missingTarget = Boolean(choice.needsTarget && !chosen);
-        const disabled = !junkOk || !levelOk || missingTarget;
-        const reason = copyDisabledReason(junkOk, levelOk, missingTarget);
+        const pickingTarget = choice.dataKind === "wormhole" && pickingOnMap;
+        const disabled = !junkOk || !levelOk || missingTarget || pickingTarget;
+        const reason = pickingTarget
+          ? "请先完成地图选点"
+          : copyDisabledReason(junkOk, levelOk, missingTarget);
         const Icon = COPY_ICON[choice.action];
         return (
           <IconAction
@@ -383,6 +451,11 @@ export function ArtifactUseActions({
         );
       })}
       <CarryToggle planet={planet} artifact={artifact} />
+      {pickingOnMap && (
+        <PickHint role="status">
+          在地图上点击另一颗自己的星球。圆环显示虫洞航程。按 Esc 取消。
+        </PickHint>
+      )}
     </Row>
   );
 }
@@ -496,7 +569,12 @@ function targetPlanets(
         sameAddress(item.owner, account) &&
         item.locationId !== source.locationId,
     );
-  if (!includeOthers) return owned;
+  if (!includeOthers) {
+    return owned.sort(
+      ({ location: a }, { location: b }) =>
+        a.coords.x - b.coords.x || a.coords.y - b.coords.y,
+    );
+  }
   const seen = new Set<string>(owned.map((item) => item.locationId));
   seen.add(source.locationId);
   const others: LocatablePlanet[] = [];
@@ -584,6 +662,17 @@ const Target = styled.select`
 const Note = styled.div`
   color: #9aabbe;
   font-size: 12px;
+`;
+
+const PickTargetButton = styled(ListButton)`
+  height: 28px;
+  padding: 0 8px;
+  font-size: 12px;
+`;
+
+const PickHint = styled(Note)`
+  flex-basis: 100%;
+  color: #b7e7fc;
 `;
 
 const Box = styled.div`
