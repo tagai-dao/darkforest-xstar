@@ -1,9 +1,5 @@
 import { CONTRACT_PRECISION, EMPTY_ADDRESS } from "@df/constants";
-import {
-  formatWholeToken,
-  getInnerCircleShrinkPercent,
-  getMaterialScoreMultiplier,
-} from "@df/gamelogic";
+import { formatWholeToken, getMaterialScoreMultiplier } from "@df/gamelogic";
 import { locationIdFromHexStr } from "@df/serde";
 import type { MaterialType, Planet } from "@df/types";
 import { useComponentValue, useEntityQuery } from "@latticexyz/react";
@@ -107,14 +103,26 @@ const Title = styled.div`
   font-weight: 700;
 `;
 
-const BoundaryRadius = styled.div`
-  color: #ffbf9b;
+const InfoGroup = styled.div`
+  display: grid;
+  gap: 2px;
+  margin: 6px 0;
+  padding: 6px 8px;
+  border: 1px solid #2c435d;
+  border-radius: 5px;
+  background: #101c2d;
 `;
 
 const RewardLine = styled.div`
-  display: flex;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
   align-items: baseline;
-  gap: 6px;
+  column-gap: 8px;
+
+  > span:nth-child(2) {
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
 `;
 
 const RefreshButton = styled.button`
@@ -176,9 +184,6 @@ const WalletAction = styled(ClaimButton)`
   }
 `;
 
-// 垃圾额度和购买按钮排在同一行。
-const JunkLine = styled(RewardLine)``;
-
 const CombatStats = styled.dl`
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
@@ -209,7 +214,19 @@ const KillValue = styled.dd`
   font-weight: 650;
 `;
 
-const SilverLine = styled.div`
+const ResourceLine = styled.div`
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+
+  > :last-child {
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
+`;
+
+const SilverLine = styled(ResourceLine)`
   color: rgb(${engineConsts.colors.gold.join(" ")});
 `;
 
@@ -304,7 +321,6 @@ type MaterialLine = {
 type WalletFacts = {
   planetCount: number;
   artifacts: OwnedArtifactLine[];
-  energy?: number;
   silver?: number;
   // 链上 junk 就是额度。0 级星球占 50，出生上限是 1000。这里不要再除以 1000。
   junkUsed?: number;
@@ -386,7 +402,6 @@ export function PublicGameStatus({
   onOpenGuide: () => void;
 }) {
   const uiManager = useUIManager();
-  const [innerRadius, setInnerRadius] = useState<number | undefined>();
   const [tick, setTick] = useState<number | undefined>();
   const [facts, setFacts] = useState<WalletFacts>(EMPTY_FACTS);
   // 右上角面板是否收起。记在本地，刷新页面后保持上次的选择。
@@ -509,7 +524,7 @@ export function PublicGameStatus({
       return;
     }
     setRefreshing(true);
-    // 清掉签名，下一帧会把半径、tick、分数这些本地数字重写一遍。
+    // 清掉签名，下一帧会刷新本地游戏数据。
     seenFacts.current = "";
     void Promise.resolve(refreshAccount.current?.()).finally(() => {
       setRefreshing(false);
@@ -581,23 +596,21 @@ export function PublicGameStatus({
   useEffect(() => {
     let framed = false;
     let stopped = false;
-    let keptRadius: number | undefined;
     let keptTick: number | undefined;
     const read = () => {
       if (stopped) {
         return;
       }
-      let nextRadius = keptRadius;
       let nextTick = keptTick;
       try {
-        nextRadius = uiManager.getInnerRadius();
         nextTick = uiManager.getCurrentTick();
-        keptRadius = nextRadius;
         keptTick = nextTick;
-        const framingRadius = Math.round(nextRadius);
-        if (!homeReady && !framed && framingRadius > 0) {
-          Viewport.getInstance().focus({ x: 0, y: 0 }, framingRadius * 2.4);
-          framed = true;
+        if (!homeReady && !framed) {
+          const framingRadius = Math.round(uiManager.getInnerRadius());
+          if (framingRadius > 0) {
+            Viewport.getInstance().focus({ x: 0, y: 0 }, framingRadius * 2.4);
+            framed = true;
+          }
         }
       } catch {
         // 画面或内圈表还没准备好。
@@ -622,7 +635,6 @@ export function PublicGameStatus({
             (id) => game.getPlanetWithId(id),
             owner,
           );
-          next.energy = held.reduce((sum, planet) => sum + planet.energy, 0);
           next.silver = held.reduce((sum, planet) => sum + planet.silver, 0);
           next.materials = sumMaterials(held);
           const player = game.getPlayer(playerAccount);
@@ -641,7 +653,6 @@ export function PublicGameStatus({
         // 钱包或星球列表还没建好。
       }
       const signature = [
-        nextRadius,
         nextTick,
         next.planetCount,
         next.artifacts
@@ -654,7 +665,6 @@ export function PublicGameStatus({
         next.junkLimit,
         next.score,
         next.kills,
-        next.energy,
         next.silver,
         next.materials
           .map((material) => `${material.id}:${material.amount}`)
@@ -662,7 +672,6 @@ export function PublicGameStatus({
       ].join("|");
       if (signature !== seenFacts.current) {
         seenFacts.current = signature;
-        setInnerRadius(nextRadius);
         setTick(nextTick);
         setFacts(next);
       }
@@ -696,16 +705,58 @@ export function PublicGameStatus({
         </TitleRow>
         {!collapsed && (
           <>
-            <BoundaryRadius>
-              收缩圈半径{" "}
-              {innerRadius === undefined ? "..." : Math.round(innerRadius)}
-            </BoundaryRadius>
-            <div>
-              当前 tick {tick ?? "..."}
-              {tick !== undefined &&
-                innerRadius !== undefined &&
-                `（${getInnerCircleShrinkPercent(innerRadius).toFixed(1)}%）`}
-            </div>
+            <InfoGroup role="group" aria-label="垃圾额度和奖励">
+              <RewardLine>
+                <span>垃圾额度</span>
+                <span>
+                  {whole(facts.junkUsed)} / {whole(facts.junkLimit)}
+                </span>
+                <ClaimButton
+                  type="button"
+                  data-guide-target="buy-junk"
+                  disabled={facts.junkLimit === undefined}
+                  onClick={() => {
+                    setPlanetsOpen(false);
+                    setArtifactsOpen(false);
+                    setRevealedOpen(false);
+                    setJunkBuyOpen(true);
+                  }}
+                >
+                  购买
+                </ClaimButton>
+              </RewardLine>
+              <RewardLine data-guide-target="game-rewards">
+                <span>游戏奖励</span>
+                <span>{reward ? wholeAipro(reward.game) : "..."} AIPRO</span>
+                <ClaimButton
+                  type="button"
+                  data-guide-target="claim-game-rewards"
+                  disabled={!canCheckClaim || currentClaim?.kind !== undefined}
+                  onClick={() => void copyClaimOrder("game")}
+                >
+                  {currentClaim?.kind === "game" ? "核对中…" : "领取"}
+                </ClaimButton>
+              </RewardLine>
+              <RewardLine>
+                <span>社区奖励</span>
+                <span>
+                  {reward?.communityPending === undefined
+                    ? "..."
+                    : wholeAipro(reward.communityPending)}{" "}
+                  AIPRO
+                </span>
+                <ClaimButton
+                  type="button"
+                  disabled={!canCheckClaim || currentClaim?.kind !== undefined}
+                  onClick={() => void copyClaimOrder("community")}
+                >
+                  {currentClaim?.kind === "community" ? "核对中…" : "领取"}
+                </ClaimButton>
+              </RewardLine>
+              {currentClaim?.error && (
+                <div role="alert">{currentClaim.error}</div>
+              )}
+            </InfoGroup>
             <WalletDetails aria-label="钱包资产">
               <dt>{tokenSymbol} 余额</dt>
               <dd
@@ -854,73 +905,33 @@ export function PublicGameStatus({
               <dt title="累计摧毁的敌方人口">击杀</dt>
               <KillValue>{whole(facts.kills)}</KillValue>
             </CombatStats>
-            <JunkLine>
-              <span>
-                垃圾额度 {whole(facts.junkUsed)} / {whole(facts.junkLimit)}
-              </span>
-              <ClaimButton
-                type="button"
-                data-guide-target="buy-junk"
-                disabled={facts.junkLimit === undefined}
-                onClick={() => {
-                  setPlanetsOpen(false);
-                  setArtifactsOpen(false);
-                  setRevealedOpen(false);
-                  setJunkBuyOpen(true);
-                }}
-              >
-                购买
-              </ClaimButton>
-            </JunkLine>
-            <RewardLine data-guide-target="game-rewards">
-              <span>
-                游戏奖励：{reward ? wholeAipro(reward.game) : "..."} AIPRO
-              </span>
-              <ClaimButton
-                type="button"
-                data-guide-target="claim-game-rewards"
-                disabled={!canCheckClaim || currentClaim?.kind !== undefined}
-                onClick={() => void copyClaimOrder("game")}
-              >
-                {currentClaim?.kind === "game" ? "核对中…" : "领取"}
-              </ClaimButton>
-            </RewardLine>
-            <RewardLine>
-              <span>
-                社区奖励：
-                {reward?.communityPending === undefined
-                  ? "..."
-                  : wholeAipro(reward.communityPending)}{" "}
-                AIPRO
-              </span>
-              <ClaimButton
-                type="button"
-                disabled={!canCheckClaim || currentClaim?.kind !== undefined}
-                onClick={() => void copyClaimOrder("community")}
-              >
-                {currentClaim?.kind === "community" ? "核对中…" : "领取"}
-              </ClaimButton>
-            </RewardLine>
-            {currentClaim?.error && (
-              <div role="alert">{currentClaim.error}</div>
-            )}
-            <div>能量 {whole(facts.energy)}</div>
-            <SilverLine>银 {whole(facts.silver)}</SilverLine>
-            {facts.materials.length === 0 ? (
-              <div>材料 无</div>
-            ) : (
-              facts.materials.map((material) => (
-                <div
-                  key={material.id}
-                  style={{ color: getMaterialColor(material.id) }}
-                >
-                  {material.name} {whole(material.amount)}
-                  <MaterialMultiplier title="提取积分倍率">
-                    ×{getMaterialScoreMultiplier(material.id)}
-                  </MaterialMultiplier>
-                </div>
-              ))
-            )}
+            <InfoGroup role="group" aria-label="银和材料">
+              <SilverLine>
+                <span>银</span>
+                <span>{whole(facts.silver)}</span>
+              </SilverLine>
+              {facts.materials.length === 0 ? (
+                <ResourceLine>
+                  <span>材料</span>
+                  <span>无</span>
+                </ResourceLine>
+              ) : (
+                facts.materials.map((material) => (
+                  <ResourceLine
+                    key={material.id}
+                    style={{ color: getMaterialColor(material.id) }}
+                  >
+                    <span>{material.name}</span>
+                    <span>
+                      {whole(material.amount)}
+                      <MaterialMultiplier title="提取积分倍率">
+                        ×{getMaterialScoreMultiplier(material.id)}
+                      </MaterialMultiplier>
+                    </span>
+                  </ResourceLine>
+                ))
+              )}
+            </InfoGroup>
           </>
         )}
       </Panel>
