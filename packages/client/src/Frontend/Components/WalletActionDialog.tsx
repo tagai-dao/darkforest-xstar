@@ -7,10 +7,10 @@ import {
 } from "react";
 import styled from "styled-components";
 
-const Dialog = styled.dialog`
+const Dialog = styled.dialog<{ $wide?: boolean }>`
   position: fixed;
   inset: 0;
-  width: min(420px, calc(100% - 32px));
+  width: min(${({ $wide }) => ($wide ? 680 : 420)}px, calc(100% - 32px));
   max-height: calc(100% - 32px);
   margin: auto;
   padding: 20px;
@@ -68,11 +68,13 @@ export function WalletActionDialog({
   initialFocus,
   onClose,
   children,
+  wide,
 }: {
   title: string;
   initialFocus?: RefObject<HTMLElement>;
   onClose: () => void;
   children: ReactNode;
+  wide?: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -86,7 +88,12 @@ export function WalletActionDialog({
   }, [initialFocus]);
 
   return (
-    <Dialog ref={dialog} aria-labelledby={titleId} onClose={onClose}>
+    <Dialog
+      ref={dialog}
+      aria-labelledby={titleId}
+      onClose={onClose}
+      $wide={wide}
+    >
       <Header>
         <h2 id={titleId}>{title}</h2>
         <Close type="button" onClick={() => dialog.current?.close()}>

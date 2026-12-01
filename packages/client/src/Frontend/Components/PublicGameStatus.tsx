@@ -944,6 +944,8 @@ export function PublicGameStatus({
           key={claimKey}
           account={account}
           guild={guild}
+          tick={tick}
+          balance={wallet?.native.amount}
           onClose={() => setGuildOpen(false)}
         />
       )}

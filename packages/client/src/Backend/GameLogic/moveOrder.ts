@@ -395,6 +395,47 @@ export function formatGuildInviteOrder(
   return `DARKFOREST_INVITE_TO_GUILD\n${JSON.stringify(order)}`;
 }
 
+export function formatGuildAcceptInvitationOrder(
+  context: GuildOrderContext,
+  guildId: number,
+): string {
+  const order = {
+    kind: "darkforest-accept-guild-invitation",
+    call: "df__acceptInvitation",
+    ...context,
+    guildId,
+    valueWei: "0",
+  };
+  return `DARKFOREST_ACCEPT_GUILD_INVITATION\n${JSON.stringify(order)}`;
+}
+
+export type GuildAction =
+  | { call: "df__applyToGuild"; args: [guildId: number] }
+  | {
+      call:
+        | "df__approveApplication"
+        | "df__kickMember"
+        | "df__transferGuildLeadership";
+      args: [player: string];
+    }
+  | { call: "df__leaveGuild" | "df__disbandGuild"; args: [] }
+  | { call: "df__setMemberRole"; args: [member: string, role: 1 | 2] }
+  | { call: "df__setGrant"; args: [grant: 0 | 1 | 2 | 3] };
+
+export function formatGuildActionOrder(
+  context: GuildOrderContext,
+  guildId: number,
+  action: GuildAction,
+): string {
+  return `DARKFOREST_GUILD_ACTION\n${JSON.stringify({
+    kind: "darkforest-guild-action",
+    ...context,
+    guildId,
+    ...action,
+    valueWei: "0",
+  })}`;
+}
+
 type RewardClaimOrderInput = {
   chainId: number;
   worldAddress: string;

@@ -10,6 +10,8 @@ import {
   formatClaimRewardsOrder,
   formatClearJunkOrder,
   formatFindArtifactOrder,
+  formatGuildAcceptInvitationOrder,
+  formatGuildActionOrder,
   formatRevertMoveOrder,
   formatUpgradeOrder,
   formatUseArtifactOrder,
@@ -24,6 +26,48 @@ const TO =
   "000000000000000000000000000000000000000000000000000000000000000b" as LocationId;
 
 describe("move order", () => {
+  it("copies an invitation acceptance for the invited wallet and selected guild", () => {
+    const context = {
+      chainId: 56,
+      worldAddress: "0x2222222222222222222222222222222222222222",
+      account: "0x1111111111111111111111111111111111111111",
+    };
+    const [header, payload] = formatGuildAcceptInvitationOrder(
+      context,
+      7,
+    ).split("\n");
+    expect(header).toBe("DARKFOREST_ACCEPT_GUILD_INVITATION");
+    expect(JSON.parse(payload)).toEqual({
+      kind: "darkforest-accept-guild-invitation",
+      call: "df__acceptInvitation",
+      ...context,
+      guildId: 7,
+      valueWei: "0",
+    });
+  });
+
+  it("copies guild management with the selected guild and exact World arguments", () => {
+    const account = "0x1111111111111111111111111111111111111111";
+    const context = {
+      chainId: 56,
+      worldAddress: "0x2222222222222222222222222222222222222222",
+      account,
+    };
+    const [header, payload] = formatGuildActionOrder(context, 7, {
+      call: "df__setMemberRole",
+      args: ["0x3333333333333333333333333333333333333333", 2],
+    }).split("\n");
+    expect(header).toBe("DARKFOREST_GUILD_ACTION");
+    expect(JSON.parse(payload)).toEqual({
+      kind: "darkforest-guild-action",
+      ...context,
+      guildId: 7,
+      call: "df__setMemberRole",
+      args: ["0x3333333333333333333333333333333333333333", 2],
+      valueWei: "0",
+    });
+  });
+
   it("keeps the circuit inputs and chain amounts the drag would have sent", () => {
     const order = buildMoveOrder({
       fromId: FROM,

@@ -1,7 +1,7 @@
 ---
 name: darkforest-punk-player
 version: 1.1.3
-description: Join Dark Forest on BSC (chain 56), stake a game-pass NFT, spawn a home, explore, and play with a named strategy file. When speaking to the owner, call map hashing 探索. Every explore program must merge knownBoard chunks as they grow. Use when the owner wants an agent to start playing, stake the game-pass NFT, spawn a home, explore, take the next game action, manage a guild (公会), or pastes a block that starts with DARKFOREST_MOVE, DARKFOREST_REVERT_MOVE, DARKFOREST_WITHDRAW_MATERIAL, DARKFOREST_WITHDRAW_SILVER, DARKFOREST_BUY_SILVER, DARKFOREST_UPGRADE, DARKFOREST_ADD_JUNK, DARKFOREST_BUY_JUNK, DARKFOREST_FIND_ARTIFACT, DARKFOREST_USE_ARTIFACT, DARKFOREST_CLEAR_JUNK, DARKFOREST_CLAIM_REWARDS, DARKFOREST_CLAIM_COMMUNITY, DARKFOREST_CREATE_GUILD, or DARKFOREST_INVITE_TO_GUILD.
+description: Join Dark Forest on BSC (chain 56), stake a game-pass NFT, spawn a home, explore, and play with a named strategy file. When speaking to the owner, call map hashing 探索. Every explore program must merge knownBoard chunks as they grow. Use when the owner wants an agent to start playing, stake the game-pass NFT, spawn a home, explore, take the next game action, manage a guild (公会), or pastes a block that starts with DARKFOREST_MOVE, DARKFOREST_REVERT_MOVE, DARKFOREST_WITHDRAW_MATERIAL, DARKFOREST_WITHDRAW_SILVER, DARKFOREST_BUY_SILVER, DARKFOREST_UPGRADE, DARKFOREST_ADD_JUNK, DARKFOREST_BUY_JUNK, DARKFOREST_FIND_ARTIFACT, DARKFOREST_USE_ARTIFACT, DARKFOREST_CLEAR_JUNK, DARKFOREST_CLAIM_REWARDS, DARKFOREST_CLAIM_COMMUNITY, DARKFOREST_CREATE_GUILD, DARKFOREST_INVITE_TO_GUILD, DARKFOREST_ACCEPT_GUILD_INVITATION, or DARKFOREST_GUILD_ACTION.
 ---
 
 # Dark Forest player
@@ -168,9 +168,26 @@ Apply the copied-order context checks and legacy-order rule in [Pasted game rewa
 
 ## Guild orders
 
-Handle direct requests such as “查看公会列表”, “查看我的公会成员”, “创建公会「星火」”, “邀请 0x… 加入我的公会”, and “接受公会 #7 的邀请”. Follow [Guild actions](actions.md#guild) for queries, arguments, and permissions. A specific guild request does not start exploration or a strategy loop. Ask for an exact name, guild ID, or wallet address only when needed to identify the intended action.
+Handle direct requests such as “查看公会列表”, “查看收到的公会邀请”, “查看我的公会成员”, “创建公会「星火」”, “邀请 0x… 加入我的公会”, and “接受公会 #7 的邀请”. Follow [Guild actions](actions.md#guild) for queries, arguments, and permissions. A specific guild request does not start exploration or a strategy loop. Ask for an exact name, guild ID, or wallet address only when needed to identify the intended action.
 
 The game page also copies two-line guild orders. `DARKFOREST_CREATE_GUILD` is followed by a JSON object with `kind: "darkforest-create-guild"`, `call: "df__createGuild"`, `name`, `valueWei`, `chainId`, `worldAddress`, and `account`. `DARKFOREST_INVITE_TO_GUILD` is followed by `kind: "darkforest-invite-to-guild"`, `call: "df__inviteToGuild"`, `guildId`, `invitee`, `valueWei: "0"`, and the same context fields. Require the chain, World, and player wallet to match the current game. Check the current guild and fee before proceeding. If the live creation fee differs from the copied quote, show the new amount and obtain the owner's confirmation before paying. The `guildId` in an invitation order identifies the expected current guild and is not a contract argument.
+
+The 「收到的邀请」 list copies `DARKFOREST_ACCEPT_GUILD_INVITATION` followed by `kind: "darkforest-accept-guild-invitation"`, `call: "df__acceptInvitation"`, `guildId`, `valueWei: "0"`, `chainId`, `worldAddress`, and `account`. Match that context to the invited player wallet and current game. Verify that this wallet is registered, guildless, has an active Game Pass, and still has the selected `guildId` in `GuildCandidate.invitations`. Check the guild status, capacity, and leave cooldown as described in [Guild actions](actions.md#guild). Send `df__acceptInvitation(guildId)` from the invited wallet with zero native value. Await a successful receipt before recording `guild`.
+
+For the remaining buttons, the page copies `DARKFOREST_GUILD_ACTION` followed by `kind: "darkforest-guild-action"`, `chainId`, `worldAddress`, `account`, `guildId`, `call`, `args`, and `valueWei: "0"`. Match the context to the current game and player wallet. Use only the World calls and exact arguments below. Verify the permissions in [Guild actions](actions.md#guild) using the current chain state.
+
+| Request | `call` | `args` |
+| --- | --- | --- |
+| 申请加入公会 | `df__applyToGuild` | `[guildId]`, matching the order's target guild |
+| 批准入会申请 | `df__approveApplication` | `[applicantAddress]` |
+| 退出公会 | `df__leaveGuild` | `[]` |
+| 移除成员 | `df__kickMember` | `[memberAddress]` |
+| 转让会长 | `df__transferGuildLeadership` | `[newLeaderAddress]` |
+| 设为成员 / 官员 | `df__setMemberRole` | `[memberAddress, 1]` for member or `[memberAddress, 2]` for officer |
+| 设置或撤销授权 | `df__setGrant` | `[minimumRole]`, where 0 revokes, 1 allows all members, 2 allows officers and leaders, and 3 allows the leader |
+| 解散公会 | `df__disbandGuild` | `[]` |
+
+Except for applying to join, the order's `guildId` must match the wallet's current guild. Ask the owner to choose the intended guild, player, or role if a direct request is ambiguous. For an application already recorded, report its pending status. Preview the selected call, follow the wallet's confirmation flow, send zero native value, and record the operation after a successful receipt.
 
 ## Ask first
 

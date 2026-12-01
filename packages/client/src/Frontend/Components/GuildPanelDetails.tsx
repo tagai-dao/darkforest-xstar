@@ -1,0 +1,366 @@
+import { CONTRACT_PRECISION } from "@df/constants";
+import { GuildRole, GuildStatus } from "@df/types";
+import { useComponentValue, useEntityQuery } from "@latticexyz/react";
+import { getComponentValue, Has, HasValue } from "@latticexyz/recs";
+import {
+  decodeEntity,
+  encodeEntity,
+  singletonEntity,
+} from "@latticexyz/store-sync/recs";
+import { useMUD } from "@mud/MUDContext";
+import styled from "styled-components";
+import type { Address } from "viem";
+
+import type { GuildAction } from "../../Backend/GameLogic/moveOrder";
+import { ActionButton, List, roleName } from "./GuildPanelUI";
+
+export const GuildButtons = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+`;
+
+const Facts = styled.dl`
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 3px 10px;
+  margin: 0 0 8px;
+  color: #b7cce0;
+
+  dd {
+    margin: 0;
+    color: #e4f3ff;
+    overflow-wrap: anywhere;
+  }
+`;
+
+const MemberList = styled(List)`
+  li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  ${GuildButtons} {
+    grid-column: 1 / -1;
+  }
+`;
+
+const GrantDetails = styled.details`
+  margin-top: 8px;
+  padding: 8px;
+  border: 1px solid #304960;
+  border-radius: 5px;
+
+  summary {
+    color: #e4f3ff;
+    cursor: pointer;
+  }
+
+  code {
+    overflow-wrap: anywhere;
+  }
+`;
+
+const GRANTS = [
+  { role: 0, label: "撤销授权" },
+  { role: 1, label: "授权所有成员" },
+  { role: 2, label: "授权官员及会长" },
+  { role: 3, label: "仅授权会长" },
+] as const;
+
+export function formatGuildSilver(value: bigint) {
+  return (value / BigInt(CONTRACT_PRECISION)).toLocaleString("zh-CN");
+}
+
+type SendGuildAction = (action: GuildAction) => void;
+
+function GuildMemberRow({
+  addr,
+  role,
+  isSelf,
+  submit,
+}: {
+  addr: string;
+  role: number;
+  isSelf: boolean;
+  submit?: SendGuildAction;
+}) {
+  const {
+    components: { PlayerWithdrawSilver },
+  } = useMUD();
+  const player = addr.toLowerCase() as Address;
+  const silverEntity = encodeEntity(PlayerWithdrawSilver.metadata.keySchema, {
+    player,
+  });
+  const silver =
+    useComponentValue(PlayerWithdrawSilver, silverEntity)?.silver ?? 0n;
+
+  return (
+    <li>
+      <code>{addr}</code>
+      <small>
+        {roleName(role)}
+        {isSelf && " · 我"}
+      </small>
+      <small>提取贡献 {formatGuildSilver(silver)}</small>
+      {submit && !isSelf && role !== GuildRole.LEADER && (
+        <GuildButtons>
+          <ActionButton
+            type="button"
+            onClick={() =>
+              submit({
+                call: "df__setMemberRole",
+                args: [addr, role === GuildRole.OFFICER ? 1 : 2],
+              })
+            }
+          >
+            {role === GuildRole.OFFICER ? "设为成员" : "设为官员"}
+          </ActionButton>
+          <ActionButton
+            type="button"
+            onClick={() =>
+              submit({ call: "df__transferGuildLeadership", args: [addr] })
+            }
+          >
+            转让会长
+          </ActionButton>
+          <ActionButton
+            type="button"
+            onClick={() => submit({ call: "df__kickMember", args: [addr] })}
+          >
+            移除成员
+          </ActionButton>
+        </GuildButtons>
+      )}
+    </li>
+  );
+}
+
+function GrantAddressList({ addresses }: { addresses: string[] }) {
+  return addresses.length ? (
+    <List>
+      {addresses.map((address) => (
+        <li key={address}>
+          <code>{address}</code>
+        </li>
+      ))}
+    </List>
+  ) : (
+    <p>暂无。</p>
+  );
+}
+
+function GuildDelegation({
+  grant,
+  granted,
+  authorizedBy,
+  submit,
+}: {
+  grant: number;
+  granted: string[];
+  authorizedBy: string[];
+  submit: SendGuildAction;
+}) {
+  return (
+    <GrantDetails>
+      <summary>公会授权</summary>
+      <p>
+        当前授权范围 ·{" "}
+        {grant ? GRANTS.find(({ role }) => role === grant)?.label : "未授权"}
+      </p>
+      <GuildButtons>
+        {GRANTS.map(({ role, label }) => (
+          <ActionButton
+            key={role}
+            type="button"
+            disabled={role === grant}
+            onClick={() => submit({ call: "df__setGrant", args: [role] })}
+          >
+            {label}
+          </ActionButton>
+        ))}
+      </GuildButtons>
+      <h3>可代管我星球的成员</h3>
+      <GrantAddressList addresses={granted} />
+      <h3>我可代管的成员</h3>
+      <GrantAddressList addresses={authorizedBy} />
+    </GrantDetails>
+  );
+}
+
+export function GuildDetails({
+  guildId,
+  account,
+  ownRole,
+  submit,
+}: {
+  guildId: number;
+  account?: Address;
+  ownRole?: number;
+  submit?: SendGuildAction;
+}) {
+  const {
+    components: { Guild, GuildName, GuildMember, GuildConfig },
+  } = useMUD();
+  const entity = encodeEntity(Guild.metadata.keySchema, { id: guildId });
+  const guild = useComponentValue(Guild, entity);
+  const name = useComponentValue(GuildName, entity)?.name || `公会 #${guildId}`;
+  const config = useComponentValue(GuildConfig, singletonEntity);
+  const activeMembers = useEntityQuery([HasValue(GuildMember, { leftAt: 0n })]);
+  const members = activeMembers
+    .flatMap((memberEntity) => {
+      const { memberId } = decodeEntity(
+        GuildMember.metadata.keySchema,
+        memberEntity,
+      );
+      if (memberId >> 16 !== guildId) return [];
+      const member = getComponentValue(GuildMember, memberEntity);
+      return member ? [member] : [];
+    })
+    .sort((a, b) => b.role - a.role || a.addr.localeCompare(b.addr));
+
+  if (guild?.status !== GuildStatus.ACTIVE) return <p>此公会当前不可用。</p>;
+
+  const self = members.find(({ addr }) => addr.toLowerCase() === account);
+  const others = members.filter(({ addr }) => addr.toLowerCase() !== account);
+  const leader = members.find(({ role }) => role === GuildRole.LEADER)?.addr;
+  const manage = ownRole === GuildRole.LEADER ? submit : undefined;
+
+  return (
+    <section>
+      <h3>
+        {name} <small>#{guildId}</small>
+      </h3>
+      <Facts>
+        <dt>会长</dt>
+        <dd>{leader ?? "同步中…"}</dd>
+        <dt>成员</dt>
+        <dd>
+          {guild.number}
+          {config && ` / ${config.maxMembers}`} 人
+        </dd>
+        <dt>公会分数</dt>
+        <dd>{formatGuildSilver(guild.silver)}</dd>
+        {ownRole !== undefined && (
+          <>
+            <dt>我的身份</dt>
+            <dd>{roleName(ownRole)}</dd>
+          </>
+        )}
+      </Facts>
+      <h3>成员名单</h3>
+      {members.length ? (
+        <MemberList>
+          {members.map(({ addr, role }) => (
+            <GuildMemberRow
+              key={addr}
+              addr={addr}
+              role={role}
+              isSelf={addr.toLowerCase() === account}
+              submit={manage}
+            />
+          ))}
+        </MemberList>
+      ) : (
+        <p>成员资料同步中。</p>
+      )}
+      {submit && self && (
+        <GuildDelegation
+          grant={self.grant}
+          granted={others
+            .filter(({ role }) => self.grant > 0 && role >= self.grant)
+            .map(({ addr }) => addr)}
+          authorizedBy={others
+            .filter(({ grant }) => grant > 0 && self.role >= grant)
+            .map(({ addr }) => addr)}
+          submit={submit}
+        />
+      )}
+      {manage && (
+        <GrantDetails>
+          <summary>解散公会</summary>
+          <p>公会只剩会长时可以解散。</p>
+          <ActionButton
+            type="button"
+            disabled={guild.number !== 1}
+            onClick={() => manage({ call: "df__disbandGuild", args: [] })}
+          >
+            复制解散指令
+          </ActionButton>
+        </GrantDetails>
+      )}
+      {submit &&
+        (ownRole === GuildRole.MEMBER || ownRole === GuildRole.OFFICER) && (
+          <GrantDetails>
+            <summary>退出公会</summary>
+            {config && (
+              <p>
+                主动退出后须等待 {config.cooldownTicks.toLocaleString("zh-CN")}{" "}
+                tick 才能申请或接受邀请。
+              </p>
+            )}
+            <ActionButton
+              type="button"
+              onClick={() => submit({ call: "df__leaveGuild", args: [] })}
+            >
+              复制退出指令
+            </ActionButton>
+          </GrantDetails>
+        )}
+    </section>
+  );
+}
+
+export function GuildCandidateLists({
+  guildId,
+  submit,
+}: {
+  guildId: number;
+  submit: SendGuildAction;
+}) {
+  const {
+    components: { GuildCandidate, GuildHistory },
+  } = useMUD();
+  const entities = useEntityQuery([Has(GuildCandidate)]);
+  const applicants: Address[] = [];
+  const invitees: Address[] = [];
+  for (const entity of entities) {
+    const candidate = getComponentValue(GuildCandidate, entity);
+    const history = getComponentValue(GuildHistory, entity);
+    if (!candidate || history?.curMemberId) continue;
+    const { player } = decodeEntity(GuildCandidate.metadata.keySchema, entity);
+    if (candidate.invitations?.includes(guildId)) invitees.push(player);
+    if (candidate.applications?.includes(guildId)) applicants.push(player);
+  }
+
+  return (
+    <>
+      <section>
+        <h3>入会申请</h3>
+        {applicants.length ? (
+          <List>
+            {applicants.sort().map((player) => (
+              <li key={player}>
+                <code>{player}</code>
+                <ActionButton
+                  type="button"
+                  onClick={() =>
+                    submit({ call: "df__approveApplication", args: [player] })
+                  }
+                >
+                  批准申请
+                </ActionButton>
+              </li>
+            ))}
+          </List>
+        ) : (
+          <p>暂无入会申请。</p>
+        )}
+      </section>
+      <section>
+        <h3>已发出的邀请</h3>
+        <GrantAddressList addresses={invitees.sort()} />
+      </section>
+    </>
+  );
+}

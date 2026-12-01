@@ -19,11 +19,20 @@ import {
 } from "viem";
 
 import {
-  copyText,
+  type GuildAction,
+  formatGuildAcceptInvitationOrder,
+  formatGuildActionOrder,
   formatGuildCreateOrder,
   formatGuildInviteOrder,
 } from "../../Backend/GameLogic/moveOrder";
 import { readGuildCreateFee } from "./guildCreateFee";
+import {
+  formatGuildSilver,
+  GuildButtons,
+  GuildCandidateLists,
+  GuildDetails,
+} from "./GuildPanelDetails";
+import { ActionButton, List, useGuildOrderCopy } from "./GuildPanelUI";
 import { WalletActionDialog } from "./WalletActionDialog";
 
 const Sections = styled.div`
@@ -39,40 +48,6 @@ const Sections = styled.div`
   p {
     margin: 0;
     color: #b7cce0;
-  }
-`;
-
-const List = styled.ul`
-  display: grid;
-  max-height: 190px;
-  margin: 0;
-  padding: 0;
-  overflow: auto;
-  list-style: none;
-  border: 1px solid #304960;
-  border-radius: 5px;
-
-  li {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: 8px;
-    padding: 6px 9px;
-    color: #e4f3ff;
-    overflow-wrap: anywhere;
-  }
-
-  li + li {
-    border-top: 1px solid #263c52;
-  }
-
-  code {
-    font-size: 12px;
-  }
-
-  small {
-    flex: none;
-    color: #a6d8f3;
   }
 `;
 
@@ -104,34 +79,39 @@ const Form = styled.form`
   }
 `;
 
-const ActionButton = styled.button`
-  justify-self: start;
-  padding: 5px 11px;
-  border: 1px solid #466f8c;
-  border-radius: 4px;
-  color: #e6f4ff;
-  background: #193751;
-  font: inherit;
-  cursor: pointer;
-
-  &:disabled {
-    opacity: 0.5;
-    cursor: default;
+const DirectoryList = styled(List)`
+  li {
+    display: grid;
+    gap: 5px;
   }
 `;
 
-function roleName(role: number | undefined) {
-  switch (role) {
-    case GuildRole.LEADER:
-      return "会长";
-    case GuildRole.OFFICER:
-      return "官员";
-    case GuildRole.MEMBER:
-      return "成员";
-    default:
-      return "待同步";
+const DirectoryToolbar = styled.label`
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+
+  select {
+    padding: 4px 6px;
+    border: 1px solid #466f8c;
+    border-radius: 4px;
+    color: inherit;
+    background: #14263b;
+    font: inherit;
   }
-}
+`;
+
+const CopyStatus = styled.p`
+  position: sticky;
+  bottom: 0;
+  margin: 8px 0 0;
+  padding: 8px;
+  border: 1px solid #466f8c;
+  border-radius: 5px;
+  color: #e4f3ff;
+  background: #14263b;
+`;
 
 export function useCurrentGuild(account: Address | undefined) {
   const {
@@ -160,42 +140,178 @@ export function useCurrentGuild(account: Address | undefined) {
   return { ready, registered, guildId, name: name || `公会 #${guildId}`, role };
 }
 
-function GuildListEntry({ entity }: { entity: Entity }) {
+function GuildInvitationRow({
+  entity,
+  onAccept,
+  coolingDown,
+}: {
+  entity: Entity;
+  onAccept: (guildId: number) => void;
+  coolingDown: boolean;
+}) {
   const {
     components: { Guild, GuildName },
   } = useMUD();
   const guild = useComponentValue(Guild, entity);
   const name = useComponentValue(GuildName, entity)?.name;
-  if (!guild) return null;
   const id = decodeEntity(Guild.metadata.keySchema, entity).id;
+  const label = name || `公会 #${id}`;
 
   return (
     <li>
-      <span>{name || `公会 #${id}`}</span>
-      <small>
-        #{id} · {guild.number} 人
-      </small>
+      <span>
+        {label} {name && <small>#{id}</small>}
+      </span>
+      {guild?.status === GuildStatus.ACTIVE ? (
+        <ActionButton
+          type="button"
+          disabled={coolingDown}
+          aria-label={`接受 ${label} 的邀请`}
+          onClick={() => onAccept(id)}
+        >
+          接受邀请
+        </ActionButton>
+      ) : (
+        <small>
+          {guild?.status === GuildStatus.DISBANDED ? "公会已解散" : "同步中…"}
+        </small>
+      )}
     </li>
   );
 }
 
-function GuildDirectory() {
+function useGuildJoinCooldown(
+  account: Address | undefined,
+  tick: number | undefined,
+) {
   const {
-    components: { Guild },
+    components: { GuildHistory, GuildMember, GuildConfig },
   } = useMUD();
-  const guildEntities = useEntityQuery([
+  const historyEntity =
+    account &&
+    encodeEntity(GuildHistory.metadata.keySchema, { player: account });
+  const history = useComponentValue(GuildHistory, historyEntity);
+  const memberships = history?.memberIds;
+  const lastId = !history?.curMemberId && memberships?.[memberships.length - 1];
+  const memberEntity = lastId
+    ? encodeEntity(GuildMember.metadata.keySchema, { memberId: lastId })
+    : undefined;
+  const last = useComponentValue(GuildMember, memberEntity);
+  const config = useComponentValue(GuildConfig, singletonEntity);
+  return last?.leftAt && !last.kicked && config && tick !== undefined
+    ? Math.max(0, Number(last.leftAt + config.cooldownTicks) - tick)
+    : 0;
+}
+
+function GuildDirectory({
+  account,
+  canApply,
+  cooldown,
+  submit,
+}: {
+  account?: Address;
+  canApply: boolean;
+  cooldown: number;
+  submit: (guildId: number, action: GuildAction) => void;
+}) {
+  const {
+    components: { Guild, GuildName, GuildCandidate },
+  } = useMUD();
+  const entities = useEntityQuery([
     HasValue(Guild, { status: GuildStatus.ACTIVE }),
   ]);
+  const candidateEntity =
+    account &&
+    encodeEntity(GuildCandidate.metadata.keySchema, { player: account });
+  const candidate = useComponentValue(GuildCandidate, candidateEntity);
+  const [selected, setSelected] = useState<number>();
+  const [order, setOrder] = useState("silver");
+  const guilds = entities
+    .flatMap((entity) => {
+      const guild = getComponentValue(Guild, entity);
+      if (!guild) return [];
+      const { id } = decodeEntity(Guild.metadata.keySchema, entity);
+      const name = getComponentValue(GuildName, entity)?.name || `公会 #${id}`;
+      return [{ id, name, number: guild.number, silver: guild.silver }];
+    })
+    .sort((a, b) => {
+      if (order === "name") return a.name.localeCompare(b.name) || a.id - b.id;
+      if (order === "members") return b.number - a.number || a.id - b.id;
+      if (order === "silver" && a.silver !== b.silver)
+        return a.silver > b.silver ? -1 : 1;
+      return a.id - b.id;
+    });
+
+  const joinAction = (id: number, name: string) => {
+    if (!canApply) return null;
+    if (candidate?.applications?.includes(id))
+      return <small>已申请 · 等待审批</small>;
+    if (candidate?.invitations?.includes(id)) return <small>已收到邀请</small>;
+    return (
+      <ActionButton
+        type="button"
+        disabled={cooldown > 0}
+        aria-label={`申请加入 ${name}`}
+        onClick={() => submit(id, { call: "df__applyToGuild", args: [id] })}
+      >
+        申请加入
+      </ActionButton>
+    );
+  };
+
+  const selectedGuild = guilds.find(({ id }) => id === selected);
+  if (selectedGuild) {
+    return (
+      <section>
+        <ActionButton type="button" onClick={() => setSelected(undefined)}>
+          返回公会列表
+        </ActionButton>
+        <GuildDetails guildId={selectedGuild.id} account={account} />
+        {joinAction(selectedGuild.id, selectedGuild.name)}
+      </section>
+    );
+  }
 
   return (
     <section>
-      <h3>公会列表</h3>
-      {guildEntities.length ? (
-        <List>
-          {[...guildEntities].sort().map((entity) => (
-            <GuildListEntry key={entity} entity={entity} />
-          ))}
-        </List>
+      <h3>公会列表 · {guilds.length} 个活跃公会</h3>
+      {guilds.length ? (
+        <>
+          <DirectoryToolbar>
+            排序
+            <select
+              value={order}
+              onChange={(event) => setOrder(event.target.value)}
+            >
+              <option value="silver">公会分数</option>
+              <option value="members">成员人数</option>
+              <option value="id">公会编号</option>
+              <option value="name">公会名称</option>
+            </select>
+          </DirectoryToolbar>
+          <DirectoryList>
+            {guilds.map(({ id, name, number, silver }) => (
+              <li key={id}>
+                <span>
+                  {name}{" "}
+                  <small>
+                    #{id} · {number} 人 · {formatGuildSilver(silver)} 分
+                  </small>
+                </span>
+                <GuildButtons>
+                  <ActionButton
+                    type="button"
+                    aria-label={`查看 ${name} 详情`}
+                    onClick={() => setSelected(id)}
+                  >
+                    查看详情
+                  </ActionButton>
+                  {joinAction(id, name)}
+                </GuildButtons>
+              </li>
+            ))}
+          </DirectoryList>
+        </>
       ) : (
         <p>当前没有活跃的公会。</p>
       )}
@@ -203,66 +319,63 @@ function GuildDirectory() {
   );
 }
 
-function GuildMembers({
-  guildId,
-  role,
+function GuildInvitations({
   account,
+  worldAddress,
+  cooldown,
 }: {
-  guildId: number;
-  role: number | undefined;
   account: Address;
+  worldAddress: Address;
+  cooldown: number;
 }) {
   const {
-    components: { GuildMember },
+    network: { publicClient },
+    components: { Guild, GuildCandidate },
   } = useMUD();
-  const activeMembers = useEntityQuery([HasValue(GuildMember, { leftAt: 0n })]);
-  const members = activeMembers
-    .flatMap((entity) => {
-      const { memberId } = decodeEntity(GuildMember.metadata.keySchema, entity);
-      if (memberId >> 16 !== guildId) return [];
-      const member = getComponentValue(GuildMember, entity);
-      return member ? [member] : [];
-    })
-    .sort((a, b) => b.role - a.role || a.addr.localeCompare(b.addr));
+  const candidateEntity = encodeEntity(GuildCandidate.metadata.keySchema, {
+    player: account,
+  });
+  const candidate = useComponentValue(GuildCandidate, candidateEntity);
+  const guildIds = [...new Set(candidate?.invitations)];
+  const { notice, copy } = useGuildOrderCopy();
+  const accept = (guildId: number) => {
+    const context = { chainId: publicClient.chain.id, worldAddress, account };
+    void copy(formatGuildAcceptInvitationOrder(context, guildId));
+  };
 
   return (
     <section>
-      <h3>公会成员 · {members.length} 人</h3>
-      <p>我的身份：{roleName(role)}</p>
-      {members.length ? (
-        <List>
-          {members.map(({ addr, role }) => (
-            <li key={addr}>
-              <code>{addr}</code>
-              <small>
-                {roleName(role)}
-                {addr.toLowerCase() === account.toLowerCase() ? " · 我" : ""}
-              </small>
-            </li>
-          ))}
-        </List>
+      <h3>收到的邀请</h3>
+      {guildIds.length ? (
+        <>
+          <p>点击「接受邀请」后，将指令粘贴给 Agent 执行。</p>
+          <List>
+            {guildIds.map((id) => (
+              <GuildInvitationRow
+                key={id}
+                entity={encodeEntity(Guild.metadata.keySchema, { id })}
+                onAccept={accept}
+                coolingDown={cooldown > 0}
+              />
+            ))}
+          </List>
+          {notice && <p role="status">{notice}</p>}
+        </>
       ) : (
-        <p>成员资料同步中。</p>
+        <p>暂无公会邀请。</p>
       )}
     </section>
   );
 }
 
-function useGuildOrderCopy() {
-  const [notice, setNotice] = useState("");
-  const copy = async (order: string) => {
-    const copied = await copyText(order);
-    setNotice(copied ? "已复制。请粘贴给 Agent 执行。" : "复制失败，请重试。");
-  };
-  return { notice, setNotice, copy };
-}
-
 function CreateGuildForm({
   account,
   worldAddress,
+  balance,
 }: {
   account: Address;
   worldAddress: Address;
+  balance?: bigint;
 }) {
   const {
     network: { publicClient },
@@ -272,6 +385,8 @@ function CreateGuildForm({
   const [quote, setQuote] = useState<bigint | "error">();
   const { notice, setNotice, copy } = useGuildOrderCopy();
   const hasName = name.trim().length > 0;
+  const insufficient =
+    typeof quote === "bigint" && balance !== undefined && balance < quote;
   const { id: chainId, nativeCurrency } = publicClient.chain;
 
   useEffect(() => {
@@ -294,7 +409,7 @@ function CreateGuildForm({
     <Form
       onSubmit={(event) => {
         event.preventDefault();
-        if (!hasName || typeof quote !== "bigint") return;
+        if (!hasName || typeof quote !== "bigint" || insufficient) return;
         void copy(
           formatGuildCreateOrder(
             { chainId, worldAddress, account },
@@ -305,6 +420,12 @@ function CreateGuildForm({
       }}
     >
       <h3>创建公会</h3>
+      {balance !== undefined && (
+        <p>
+          钱包余额 {formatUnits(balance, nativeCurrency.decimals)}{" "}
+          {nativeCurrency.symbol}
+        </p>
+      )}
       <label>
         公会名称
         <input
@@ -350,10 +471,11 @@ function CreateGuildForm({
         ))}
       <ActionButton
         type="submit"
-        disabled={!hasName || typeof quote !== "bigint"}
+        disabled={!hasName || typeof quote !== "bigint" || insufficient}
       >
         复制创建指令
       </ActionButton>
+      {insufficient && <p role="status">钱包余额低于创建费用。</p>}
       {notice && <p role="status">{notice}</p>}
     </Form>
   );
@@ -424,48 +546,131 @@ function InviteGuildForm({
 export function GuildOrderPanel({
   account,
   guild,
+  tick,
+  balance,
   onClose,
 }: {
   account: Address | undefined;
   guild: ReturnType<typeof useCurrentGuild>;
+  tick?: number;
+  balance?: bigint;
   onClose: () => void;
 }) {
   const {
-    network: { worldAddress },
+    network: { publicClient, worldAddress },
   } = useMUD();
   const hasWorld = isAddress(worldAddress) && worldAddress !== zeroAddress;
   const { ready, registered, guildId, name, role } = guild;
+  const cooldown = useGuildJoinCooldown(account, tick);
+  const [showDirectory, setShowDirectory] = useState(false);
+  const { notice, setNotice, copy } = useGuildOrderCopy();
+  const submit = (targetGuildId: number, action: GuildAction) => {
+    if (!hasWorld || !account || !registered) return;
+    const context = { chainId: publicClient.chain.id, worldAddress, account };
+    void copy(formatGuildActionOrder(context, targetGuildId, action));
+  };
+  const roleCanManage = role === GuildRole.LEADER || role === GuildRole.OFFICER;
+  const canAct = hasWorld && registered && !!account;
+
   return (
-    <WalletActionDialog title={guildId ? name : "公会"} onClose={onClose}>
+    <WalletActionDialog title={guildId ? name : "公会"} wide onClose={onClose}>
       <Sections>
         {!ready ? (
           <p>正在同步公会数据…</p>
         ) : guildId && account ? (
           <>
-            <GuildMembers guildId={guildId} role={role} account={account} />
-            {hasWorld &&
-              (role === GuildRole.LEADER || role === GuildRole.OFFICER) && (
-                <InviteGuildForm
-                  key={guildId}
+            <GuildButtons aria-label="公会视图" role="group">
+              <ActionButton
+                type="button"
+                aria-pressed={!showDirectory}
+                onClick={() => {
+                  setShowDirectory(false);
+                  setNotice("");
+                }}
+              >
+                我的公会
+              </ActionButton>
+              <ActionButton
+                type="button"
+                aria-pressed={showDirectory}
+                onClick={() => {
+                  setShowDirectory(true);
+                  setNotice("");
+                }}
+              >
+                公会列表
+              </ActionButton>
+            </GuildButtons>
+            {showDirectory ? (
+              <GuildDirectory
+                account={account}
+                canApply={false}
+                cooldown={0}
+                submit={submit}
+              />
+            ) : (
+              <>
+                <GuildDetails
                   guildId={guildId}
                   account={account}
-                  worldAddress={worldAddress}
+                  ownRole={role ?? GuildRole.NONE}
+                  submit={
+                    canAct ? (action) => submit(guildId, action) : undefined
+                  }
                 />
-              )}
+                {hasWorld && registered && roleCanManage && (
+                  <>
+                    <GuildCandidateLists
+                      guildId={guildId}
+                      submit={(action) => submit(guildId, action)}
+                    />
+                    <InviteGuildForm
+                      key={guildId}
+                      guildId={guildId}
+                      account={account}
+                      worldAddress={worldAddress}
+                    />
+                  </>
+                )}
+              </>
+            )}
           </>
         ) : (
           <>
-            <GuildDirectory />
+            {cooldown > 0 && (
+              <p role="status">
+                入会冷却剩余 {cooldown.toLocaleString("zh-CN")}{" "}
+                tick，结束后可申请或接受邀请。
+              </p>
+            )}
+            {hasWorld && account && registered && (
+              <GuildInvitations
+                account={account}
+                worldAddress={worldAddress}
+                cooldown={cooldown}
+              />
+            )}
+            <GuildDirectory
+              account={account}
+              canApply={canAct}
+              cooldown={cooldown}
+              submit={submit}
+            />
             {!hasWorld ? (
               <p>当前游戏合约地址不可用。</p>
             ) : account && registered ? (
-              <CreateGuildForm account={account} worldAddress={worldAddress} />
+              <CreateGuildForm
+                account={account}
+                worldAddress={worldAddress}
+                balance={balance}
+              />
             ) : (
               <p>注册为玩家后即可创建公会。</p>
             )}
           </>
         )}
       </Sections>
+      {notice && <CopyStatus role="status">{notice}</CopyStatus>}
     </WalletActionDialog>
   );
 }

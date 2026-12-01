@@ -260,11 +260,11 @@ For a receipt with artifact 16777217, index 5 and rarity 1, write the find detai
 | Create a guild | `df__createGuild(string name)` | Registered player, active Game Pass, no current guild, nonblank name. Read the singleton `GuildConfig.createFee`, preview the exact native fee and gas with the owner's wallet, and ask for confirmation before paying. Attach exactly the current fee in wei. |
 | Invite a player | `df__inviteToGuild(address invitee)` | Caller is an officer or leader. Invitee is a registered player with no current guild. If the order names a guild ID, it must match the caller's current guild. Attach no native currency. |
 | Accept an invitation | `df__acceptInvitation(uint8 guildId)` | Active guild, invitation on record, free member slot, and leave cooldown elapsed. |
-| Apply to join | `df__applyToGuild(uint8 guildId)` | Active guild and leave cooldown elapsed. |
+| Apply to join | `df__applyToGuild(uint8 guildId)` | Registered, guildless caller, active guild, and leave cooldown elapsed. Reuse an existing application if one is already recorded. |
 | Approve an application | `df__approveApplication(address player)` | Officer or leader, applicant still guildless, application on record, and free member slot. |
 | Leave the guild | `df__leaveGuild()` | Caller is a member or officer. |
 | Kick, transfer leadership, disband, or change role | `df__kickMember(address)`, `df__transferGuildLeadership(address)`, `df__disbandGuild()`, `df__setMemberRole(address, uint8 role)` | Caller is the leader. The target for kick, transfer, or role change belongs to the guild. Set role 1 for member or 2 for officer. |
-| Set a grant | `df__setGrant(uint8 role)` | Caller is in a guild. The grant does not change their own role. |
+| Set a grant | `df__setGrant(uint8 role)` | Caller is in a guild. Grant 0 revokes delegation. Grants 1, 2, and 3 require at least member, officer, and leader respectively. This threshold governs which guild members can act for the caller where delegation is supported. |
 
 **Send.** Check the active Game Pass and current membership constraints for the requested action. Read `GuildConfig.cooldownTicks` for joins subject to a leave cooldown. Use the connected player wallet to preview the action and follow its signing and confirmation flow. The creation fee is the only native value attached for these calls. Submit only the requested guild action and wait for its receipt.
 
