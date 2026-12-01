@@ -38,6 +38,7 @@ import {
   type GameAccountSnapshot,
   readGameAccountSnapshot,
 } from "./gameAccountSnapshot";
+import { GuildOrderPanel, useCurrentGuild } from "./GuildOrderPanel";
 import { RippleText } from "./Labels/SpacetimeRipLabel";
 import {
   collectOwnedArtifacts,
@@ -232,8 +233,12 @@ const OpenButton = styled.button`
   text-align: left;
 
   span {
+    min-width: 0;
     margin-left: auto;
+    overflow: hidden;
     color: #a6d8f3;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   &::after {
@@ -395,6 +400,7 @@ export function PublicGameStatus({
   const [planetsOpen, setPlanetsOpen] = useState(false);
   const [revealedOpen, setRevealedOpen] = useState(false);
   const [artifactsOpen, setArtifactsOpen] = useState(false);
+  const [guildOpen, setGuildOpen] = useState(false);
   const [junkBuyOpen, setJunkBuyOpen] = useState(false);
   const [accountRead, setAccountRead] = useState<AccountRead>();
   const [refreshing, setRefreshing] = useState(false);
@@ -425,6 +431,7 @@ export function PublicGameStatus({
   const star = useComponentValue(DFXStarConfig, singletonEntity);
   const pass = useComponentValue(GamePassNFT, singletonEntity);
   const account = uiManager.getAccount()?.toLowerCase() as Address | undefined;
+  const guild = useCurrentGuild(account);
   const claimKey = [publicClient.uid, worldAddress, account].join(":");
   const currentClaim = claimCopy?.key === claimKey ? claimCopy : undefined;
   const canCheckClaim = Boolean(
@@ -813,6 +820,27 @@ export function PublicGameStatus({
               >
                 拥有神器 <span>{facts.artifacts.length}</span>
               </OpenButton>
+              <OpenButton
+                type="button"
+                aria-haspopup="dialog"
+                aria-expanded={guildOpen}
+                onClick={() => {
+                  setPlanetsOpen(false);
+                  setJunkBuyOpen(false);
+                  setRevealedOpen(false);
+                  setArtifactsOpen(false);
+                  setGuildOpen(true);
+                }}
+              >
+                公会{" "}
+                <span title={guild.guildId ? guild.name : undefined}>
+                  {guild.guildId
+                    ? guild.name
+                    : guild.ready
+                      ? "未加入"
+                      : "同步中…"}
+                </span>
+              </OpenButton>
             </AssetButtons>
             <CombatStats>
               <dt>分数</dt>
@@ -909,6 +937,14 @@ export function PublicGameStatus({
         <OwnedArtifactsPanel
           artifacts={facts.artifacts}
           onClose={() => setArtifactsOpen(false)}
+        />
+      )}
+      {guildOpen && (
+        <GuildOrderPanel
+          key={claimKey}
+          account={account}
+          guild={guild}
+          onClose={() => setGuildOpen(false)}
         />
       )}
       {junkBuyOpen && (

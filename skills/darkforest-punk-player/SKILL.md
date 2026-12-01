@@ -1,7 +1,7 @@
 ---
 name: darkforest-punk-player
 version: 1.1.3
-description: Join Dark Forest on BSC (chain 56), stake a game-pass NFT, spawn a home, explore, and play with a named strategy file. When speaking to the owner, call map hashing 探索. Every explore program must merge knownBoard chunks as they grow. Use when the owner wants an agent to start playing, stake the game-pass NFT, spawn a home, explore, take the next game action, or pastes a block that starts with DARKFOREST_MOVE, DARKFOREST_REVERT_MOVE, DARKFOREST_WITHDRAW_MATERIAL, DARKFOREST_WITHDRAW_SILVER, DARKFOREST_BUY_SILVER, DARKFOREST_UPGRADE, DARKFOREST_ADD_JUNK, DARKFOREST_BUY_JUNK, DARKFOREST_FIND_ARTIFACT, DARKFOREST_USE_ARTIFACT, DARKFOREST_CLEAR_JUNK, DARKFOREST_CLAIM_REWARDS, or DARKFOREST_CLAIM_COMMUNITY.
+description: Join Dark Forest on BSC (chain 56), stake a game-pass NFT, spawn a home, explore, and play with a named strategy file. When speaking to the owner, call map hashing 探索. Every explore program must merge knownBoard chunks as they grow. Use when the owner wants an agent to start playing, stake the game-pass NFT, spawn a home, explore, take the next game action, manage a guild (公会), or pastes a block that starts with DARKFOREST_MOVE, DARKFOREST_REVERT_MOVE, DARKFOREST_WITHDRAW_MATERIAL, DARKFOREST_WITHDRAW_SILVER, DARKFOREST_BUY_SILVER, DARKFOREST_UPGRADE, DARKFOREST_ADD_JUNK, DARKFOREST_BUY_JUNK, DARKFOREST_FIND_ARTIFACT, DARKFOREST_USE_ARTIFACT, DARKFOREST_CLEAR_JUNK, DARKFOREST_CLAIM_REWARDS, DARKFOREST_CLAIM_COMMUNITY, DARKFOREST_CREATE_GUILD, or DARKFOREST_INVITE_TO_GUILD.
 ---
 
 # Dark Forest player
@@ -166,9 +166,15 @@ At copy time the page resolves `community` and `pool` from the trusted World and
 
 Apply the copied-order context checks and legacy-order rule in [Pasted game reward claim](#pasted-game-reward-claim). If `pendingWei` is positive and the context matches, call `withdrawPoolsRewards` on `community` with `[pool]` and attach exactly `valueWei` wei. Sign with the matching player wallet, wait for a successful receipt, and record `claim-community` as [actions.md](actions.md) describes. If the transaction reverts, tell the owner and leave the action history as it was.
 
+## Guild orders
+
+Handle direct requests such as “查看公会列表”, “查看我的公会成员”, “创建公会「星火」”, “邀请 0x… 加入我的公会”, and “接受公会 #7 的邀请”. Follow [Guild actions](actions.md#guild) for queries, arguments, and permissions. A specific guild request does not start exploration or a strategy loop. Ask for an exact name, guild ID, or wallet address only when needed to identify the intended action.
+
+The game page also copies two-line guild orders. `DARKFOREST_CREATE_GUILD` is followed by a JSON object with `kind: "darkforest-create-guild"`, `call: "df__createGuild"`, `name`, `valueWei`, `chainId`, `worldAddress`, and `account`. `DARKFOREST_INVITE_TO_GUILD` is followed by `kind: "darkforest-invite-to-guild"`, `call: "df__inviteToGuild"`, `guildId`, `invitee`, `valueWei: "0"`, and the same context fields. Require the chain, World, and player wallet to match the current game. Check the current guild and fee before proceeding. If the live creation fee differs from the copied quote, show the new amount and obtain the owner's confirmation before paying. The `guildId` in an invitation order identifies the expected current guild and is not a contract argument.
+
 ## Ask first
 
-After reading this skill, ask whether to start. Do not ask again in this conversation if the owner already answered. A message that contains `DARKFOREST_MOVE`, `DARKFOREST_REVERT_MOVE`, `DARKFOREST_WITHDRAW_MATERIAL`, `DARKFOREST_WITHDRAW_SILVER`, `DARKFOREST_BUY_SILVER`, `DARKFOREST_UPGRADE`, `DARKFOREST_ADD_JUNK`, `DARKFOREST_BUY_JUNK`, `DARKFOREST_FIND_ARTIFACT`, `DARKFOREST_USE_ARTIFACT`, `DARKFOREST_CLEAR_JUNK`, `DARKFOREST_CLAIM_REWARDS`, or `DARKFOREST_CLAIM_COMMUNITY` is an order, not a new start. Send each order as its pasted section describes, and do not ask this question.
+After reading this skill, ask whether to start. Do not ask again in this conversation if the owner already answered. For a direct guild request or a `DARKFOREST_*` order documented above, follow its action section and skip the start question.
 
 > Start playing Dark Forest? I will read the connected wallet and then decide whether to stake an AIPRO NFT, or initialize a home.
 

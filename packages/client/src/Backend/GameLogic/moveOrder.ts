@@ -358,6 +358,43 @@ export function formatUseArtifactOrder(input: UseArtifactOrderInput): string {
   return `DARKFOREST_USE_ARTIFACT\n${JSON.stringify(order)}`;
 }
 
+type GuildOrderContext = {
+  chainId: number;
+  worldAddress: string;
+  account: string;
+};
+
+export function formatGuildCreateOrder(
+  context: GuildOrderContext,
+  name: string,
+  valueWei: bigint,
+): string {
+  const order = {
+    kind: "darkforest-create-guild",
+    call: "df__createGuild",
+    ...context,
+    name,
+    valueWei: valueWei.toString(),
+  };
+  return `DARKFOREST_CREATE_GUILD\n${JSON.stringify(order)}`;
+}
+
+export function formatGuildInviteOrder(
+  context: GuildOrderContext,
+  guildId: number,
+  invitee: string,
+): string {
+  const order = {
+    kind: "darkforest-invite-to-guild",
+    call: "df__inviteToGuild",
+    ...context,
+    guildId,
+    invitee,
+    valueWei: "0",
+  };
+  return `DARKFOREST_INVITE_TO_GUILD\n${JSON.stringify(order)}`;
+}
+
 type RewardClaimOrderInput = {
   chainId: number;
   worldAddress: string;

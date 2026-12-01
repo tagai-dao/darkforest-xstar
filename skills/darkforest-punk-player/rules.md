@@ -216,6 +216,6 @@ One game is one world and the pool bound to that world. `PlayerScore` starts at 
 
 Artifacts change one planet's defense, range, speed, or energy, or reveal and destroy planets in a window. The installed four are [artifacts.md](artifacts.md). A cannon weakens defense while it charges, then buffs the next move. A wormhole shortens distance. A bloom filter fills energy to the cap and breaks. A pink bomb reveals the launcher and can destroy planets in a radius.
 
-A guild lets members reinforce each other instead of fighting. Creating one costs 0.02 BNB and follows the same World fee routing as junk purchases. Ask the owner before the first guild purchase. The twelve calls are in [actions.md](actions.md).
+A guild lets members reinforce each other instead of fighting. The World sets the creation fee in `GuildConfig.createFee` and routes it the same way as junk purchases. Read the current fee and ask the owner before paying. Guild actions and permissions are in [actions.md](actions.md#guild).
 
 Reveal publishes coordinates. The cooldown is 14400 stored ticks. A reveal does not move energy, silver, or stake. Recall is allowed during the first half of a trip and returns a fleet with half the energy and half the silver. While the ticker is paused at 0, a fleet sent at tick 0 can be recalled. Both calls are in [actions.md](actions.md).

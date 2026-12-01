@@ -253,11 +253,24 @@ For a receipt with artifact 16777217, index 5 and rarity 1, write the find detai
 
 ## Guild
 
-**Send.** `df__createGuild(string name)` costs `20000000000000000` wei (0.02 BNB). Ask before paying. The caller must be registered and not already in a guild. `df__inviteToGuild(address)` requires officer or leader; the invitee must be registered and guildless. `df__acceptInvitation(uint8 guildId)` requires that id in this wallet's invitations. `df__applyToGuild(uint8 guildId)` records an application. Both check the 14400-tick leave cooldown. `df__approveApplication(address)` requires officer or leader. `df__leaveGuild()` is for a member or officer. `df__kickMember(address)`, `df__transferGuildLeadership(address)`, `df__disbandGuild()`, and `df__setMemberRole(address, uint8 role)` are leader only. Role 1 is member and role 2 is officer. `df__setGrant(uint8 role)` is any member and does not change the caller's role.
+**Read.** In the verified World, `GuildHistory.curMemberId` is zero when the player has no guild. The upper 8 bits of a nonzero member ID give the guild ID. Read `Guild` and `GuildName` by guild ID, `GuildMember` by member ID, and `GuildCandidate` by player address to check invitations and applications. To list guilds, read IDs 1 through `Counter.guild` and include guilds with `status = 1`. To list current members, read the member records keyed by `(guildId << 16) | sequence`, with `sequence` from 1 through `Guild.registry`. Include existing records where `leftAt` is zero. Role 1 is member, 2 is officer, and 3 is leader. Batch reads through the verified on-chain Multicall3 with one pinned block across stages and chunks.
+
+| Owner request | World call | Check before sending |
+| --- | --- | --- |
+| Create a guild | `df__createGuild(string name)` | Registered player, active Game Pass, no current guild, nonblank name. Read the singleton `GuildConfig.createFee`, preview the exact native fee and gas with the owner's wallet, and ask for confirmation before paying. Attach exactly the current fee in wei. |
+| Invite a player | `df__inviteToGuild(address invitee)` | Caller is an officer or leader. Invitee is a registered player with no current guild. If the order names a guild ID, it must match the caller's current guild. Attach no native currency. |
+| Accept an invitation | `df__acceptInvitation(uint8 guildId)` | Active guild, invitation on record, free member slot, and leave cooldown elapsed. |
+| Apply to join | `df__applyToGuild(uint8 guildId)` | Active guild and leave cooldown elapsed. |
+| Approve an application | `df__approveApplication(address player)` | Officer or leader, applicant still guildless, application on record, and free member slot. |
+| Leave the guild | `df__leaveGuild()` | Caller is a member or officer. |
+| Kick, transfer leadership, disband, or change role | `df__kickMember(address)`, `df__transferGuildLeadership(address)`, `df__disbandGuild()`, `df__setMemberRole(address, uint8 role)` | Caller is the leader. The target for kick, transfer, or role change belongs to the guild. Set role 1 for member or 2 for officer. |
+| Set a grant | `df__setGrant(uint8 role)` | Caller is in a guild. The grant does not change their own role. |
+
+**Send.** Check the active Game Pass and current membership constraints for the requested action. Read `GuildConfig.cooldownTicks` for joins subject to a leave cooldown. Use the connected player wallet to preview the action and follow its signing and confirmation flow. The creation fee is the only native value attached for these calls. Submit only the requested guild action and wait for its receipt.
 
 **Effect.** Create makes this wallet the leader and copies its withdrawn-silver total into the guild silver. Invite, apply, and approve only change membership records. Accept and approve add a member. Leave and kick remove a member. A voluntary leave starts the cooldown. A kick does not. Transfer swaps the leader. Disband reverts while any other member remains, then marks the guild disbanded. Set-role changes a member between member and officer. Set-grant stores a grant value only.
 
-**Impact.** A fleet whose captain and the destination owner share a guild reinforces instead of attacking. Later silver and material withdraws add their score delta to the guild silver as well as to `PlayerScore`. Leaving does not move planets or stake. A leader who wants to exit must transfer or disband first. Record `guild` and put the call name in the detail.
+**Impact.** A fleet whose captain and the destination owner share a guild reinforces instead of attacking. Later silver and material withdraws add their score delta to the guild silver as well as to `PlayerScore`. Leaving does not move planets or stake. A leader who wants to exit must transfer or disband first. After a successful receipt, record `guild` with the call name and the relevant guild, player or name in the detail. On a revert, report the error without appending a successful action.
 
 ## Emoji
 
