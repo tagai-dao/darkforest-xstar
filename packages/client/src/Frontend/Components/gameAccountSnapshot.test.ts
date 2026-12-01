@@ -32,6 +32,7 @@ const READ_ABI = parseAbi([
   "function getEthBalance(address account) view returns (uint256)",
   "function balanceOf(address account) view returns (uint256)",
   "function decimals() view returns (uint8)",
+  "function symbol() view returns (string)",
   "function stakedTokenOf(address account) view returns (uint256)",
   "function stakerOf(uint256 id) view returns (address)",
   "function getPendingExternalRewards(address account) view returns (uint256)",
@@ -48,17 +49,17 @@ function walletClient({
   tokenId = 17n,
   zeroStaker = zeroAddress,
   failBalance = false,
-}: { tokenId?: bigint; zeroStaker?: Address; failBalance?: boolean } = {}) {
+  failSymbol = false,
+}: {
+  tokenId?: bigint;
+  zeroStaker?: Address;
+  failBalance?: boolean;
+  failSymbol?: boolean;
+} = {}) {
   const subcalls: unknown[] = [];
   const request = vi.fn(
-    async ({
-      method,
-      params,
-    }: {
-      method: string;
-      params?: readonly unknown[];
-    }) => {
-      if (method === "eth_blockNumber") return BLOCK;
+    ({ method, params }: { method: string; params?: readonly unknown[] }) => {
+      if (method === "eth_blockNumber") return Promise.resolve(BLOCK);
       expect(method).toBe("eth_call");
       const [transaction, blockTag] = params as [
         { to: string; data: Hex },
@@ -75,7 +76,10 @@ function walletClient({
           data: callData,
         });
         subcalls.push([target.toLowerCase(), functionName, args ?? []]);
-        if (functionName === "balanceOf" && failBalance)
+        if (
+          (functionName === "balanceOf" && failBalance) ||
+          (functionName === "symbol" && failSymbol)
+        )
           return { success: false, returnData: "0x" } as const;
         const data = {
           getEthBalance: 143_250_000_000_000_000n,
@@ -85,17 +89,26 @@ function walletClient({
           getPendingExternalRewards: 12n,
           getPendingCommunityRewards: 34n,
         };
-        const returnData =
-          functionName === "stakerOf"
-            ? encodeAbiParameters([{ type: "address" }], [zeroStaker])
-            : encodeAbiParameters([{ type: "uint256" }], [data[functionName]]);
+        let returnData: Hex;
+        if (functionName === "stakerOf") {
+          returnData = encodeAbiParameters([{ type: "address" }], [zeroStaker]);
+        } else if (functionName === "symbol") {
+          returnData = encodeAbiParameters([{ type: "string" }], ["Starship"]);
+        } else {
+          returnData = encodeAbiParameters(
+            [{ type: "uint256" }],
+            [data[functionName]],
+          );
+        }
         return { success: true, returnData };
       });
-      return encodeFunctionResult({
-        abi: AGGREGATE_ABI,
-        functionName: "aggregate3",
-        result,
-      });
+      return Promise.resolve(
+        encodeFunctionResult({
+          abi: AGGREGATE_ABI,
+          functionName: "aggregate3",
+          result,
+        }),
+      );
     },
   );
   const client = createPublicClient({
@@ -110,8 +123,9 @@ it("uses the verified Multicall3 target for all wallet and reward reads at one b
   await expect(
     readGameAccountSnapshot(client, ACCOUNT, targets),
   ).resolves.toEqual({
+    blockNumber: BigInt(BLOCK),
     native: { amount: 143_250_000_000_000_000n, symbol: "BNB", decimals: 18 },
-    aipro: { amount: 765_432_100n, decimals: 6 },
+    aipro: { amount: 765_432_100n, decimals: 6, symbol: "Starship" },
     stakedNftId: 17n,
     reward: {
       game: 12n,
@@ -128,6 +142,7 @@ it("uses the verified Multicall3 target for all wallet and reward reads at one b
     [MULTICALL, "getEthBalance", [ACCOUNT]],
     [TOKEN, "balanceOf", [ACCOUNT]],
     [TOKEN, "decimals", []],
+    [TOKEN, "symbol", []],
     [LOCKER, "stakedTokenOf", [ACCOUNT]],
     [LOCKER, "stakerOf", [0n]],
     [POOL, "getPendingExternalRewards", [ACCOUNT]],
@@ -157,6 +172,16 @@ it("rejects the snapshot on subcall failure without direct contract RPC fallback
     "eth_blockNumber",
     "eth_call",
   ]);
+});
+
+it("keeps a valid balance when optional token symbol metadata is unavailable", async () => {
+  const { client } = walletClient({ failSymbol: true });
+  await expect(
+    readGameAccountSnapshot(client, ACCOUNT, targets),
+  ).resolves.toMatchObject({
+    aipro: { amount: 765_432_100n, decimals: 6 },
+    stakedNftId: 17n,
+  });
 });
 
 it("keeps zero and sub-display-unit native balances distinguishable", () => {

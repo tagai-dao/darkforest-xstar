@@ -12,7 +12,7 @@ import { singletonEntity } from "@latticexyz/store-sync/recs";
 import { useMUD } from "@mud/MUDContext";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import styled from "styled-components";
-import { type Address, formatUnits } from "viem";
+import { type Address, formatUnits, isAddress, zeroAddress } from "viem";
 
 import {
   copyText,
@@ -50,6 +50,8 @@ import {
   OwnedPlanetsPanel,
   RevealedPlanetsPanel,
 } from "./OwnedPlanetsPanel";
+import { StakedNftPreview } from "./StakedNftPreview";
+import { TokenPurchase } from "./TokenPurchase";
 
 const Panel = styled.div`
   position: fixed;
@@ -155,6 +157,21 @@ const ClaimButton = styled.button`
     color: #6d7b8c;
     cursor: default;
     text-decoration: none;
+  }
+`;
+
+const WalletAction = styled(ClaimButton)`
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+
+  &:hover {
+    color: #d5f9ff;
+  }
+
+  &:focus-visible {
+    outline: 1px solid #9be7ff;
+    outline-offset: 3px;
   }
 `;
 
@@ -438,6 +455,10 @@ export function PublicGameStatus({
     wallet?.native.symbol ??
     publicClient.chain?.nativeCurrency?.symbol ??
     "BNB";
+  const tokenSymbol = wallet?.aipro?.symbol ?? "游戏代币";
+  const tokenBalance = wallet?.aipro
+    ? formatWholeToken(wallet.aipro.amount, wallet.aipro.decimals)
+    : "—";
   const stakedNftId = wallet?.stakedNftId;
   let stakedNftLabel = "—";
   if (stakedNftId === null) stakedNftLabel = "未质押";
@@ -583,8 +604,8 @@ export function PublicGameStatus({
       try {
         const playerAccount = uiManager.getAccount();
         if (playerAccount) {
-          const account = playerAccount.toLowerCase();
-          const held = heldByAccount(uiManager.getAllOwnedPlanets(), account);
+          const owner = playerAccount.toLowerCase();
+          const held = heldByAccount(uiManager.getAllOwnedPlanets(), owner);
           next.planetCount = held.length;
           const game = uiManager.getGameManager();
           next.artifacts = collectOwnedArtifacts(
@@ -592,7 +613,7 @@ export function PublicGameStatus({
             (id) => game.getArtifactWithId(id),
             game.getMyArtifacts(),
             (id) => game.getPlanetWithId(id),
-            account,
+            owner,
           );
           next.energy = held.reduce((sum, planet) => sum + planet.energy, 0);
           next.silver = held.reduce((sum, planet) => sum + planet.silver, 0);
@@ -679,7 +700,7 @@ export function PublicGameStatus({
                 `（${getInnerCircleShrinkPercent(innerRadius).toFixed(1)}%）`}
             </div>
             <WalletDetails aria-label="钱包资产">
-              <dt>AIPRO 余额</dt>
+              <dt>{tokenSymbol} 余额</dt>
               <dd
                 title={
                   wallet?.aipro
@@ -687,9 +708,31 @@ export function PublicGameStatus({
                     : undefined
                 }
               >
-                {wallet?.aipro
-                  ? formatWholeToken(wallet.aipro.amount, wallet.aipro.decimals)
-                  : "—"}
+                {wallet?.aipro &&
+                publicClient.chain?.id === 56 &&
+                aipro &&
+                isAddress(aipro) &&
+                aipro.toLowerCase() !== zeroAddress ? (
+                  <TokenPurchase
+                    key={`${claimKey}:${aipro}`}
+                    token={aipro}
+                    symbol={tokenSymbol}
+                    publicClient={publicClient}
+                    copyLabel="复制交易指令"
+                    renderTrigger={(open) => (
+                      <WalletAction
+                        type="button"
+                        aria-haspopup="dialog"
+                        aria-label={`${tokenSymbol} 余额 ${tokenBalance}，点击购买`}
+                        onClick={open}
+                      >
+                        {tokenBalance} <span aria-hidden="true">↗</span>
+                      </WalletAction>
+                    )}
+                  />
+                ) : (
+                  tokenBalance
+                )}
               </dd>
               <dt>{nativeSymbol} 余额</dt>
               <dd
@@ -702,7 +745,32 @@ export function PublicGameStatus({
                 {wallet ? formatNativeBalance(wallet.native) : "—"}
               </dd>
               <dt>质押 NFT ID</dt>
-              <dd>{stakedNftLabel}</dd>
+              <dd>
+                {wallet &&
+                typeof stakedNftId === "bigint" &&
+                locker &&
+                isAddress(locker) ? (
+                  <StakedNftPreview
+                    key={`${claimKey}:${locker}:${stakedNftId}`}
+                    publicClient={publicClient}
+                    locker={locker}
+                    tokenId={stakedNftId}
+                    blockNumber={wallet.blockNumber}
+                    renderTrigger={(open) => (
+                      <WalletAction
+                        type="button"
+                        aria-haspopup="dialog"
+                        aria-label={`查看质押 NFT ${stakedNftLabel} 的图片`}
+                        onClick={open}
+                      >
+                        {stakedNftLabel} <span aria-hidden="true">↗</span>
+                      </WalletAction>
+                    )}
+                  />
+                ) : (
+                  stakedNftLabel
+                )}
+              </dd>
             </WalletDetails>
             {currentRead?.failed && (
               <WalletReadError role="status">链上资产读取失败</WalletReadError>

@@ -15,6 +15,7 @@ const NATIVE_BALANCE_ABI = parseAbi([
 const TOKEN_ABI = parseAbi([
   "function balanceOf(address account) view returns (uint256)",
   "function decimals() view returns (uint8)",
+  "function symbol() view returns (string)",
 ]);
 const STAKE_ABI = parseAbi([
   "function stakedTokenOf(address player) view returns (uint256)",
@@ -28,8 +29,9 @@ const REWARD_ABI = parseAbi([
 type Balance = { amount: bigint; decimals: number };
 
 export type GameAccountSnapshot = {
+  blockNumber: bigint;
   native: Balance & { symbol: string };
-  aipro?: Balance;
+  aipro?: Balance & { symbol?: string };
   stakedNftId?: bigint | null;
   reward?: {
     pool: Address;
@@ -94,6 +96,12 @@ export async function readGameAccountSnapshot(
         abi: TOKEN_ABI,
         functionName: "decimals",
       },
+      {
+        field: "symbol",
+        address: aipro,
+        abi: TOKEN_ABI,
+        functionName: "symbol",
+      },
     );
   }
   if (locker) {
@@ -137,7 +145,7 @@ export async function readGameAccountSnapshot(
   const results = await client.multicall({
     multicallAddress: multicall.address,
     blockNumber,
-    allowFailure: false,
+    allowFailure: true,
     contracts: reads.map(({ address, abi, functionName, args }) => ({
       address,
       abi,
@@ -146,7 +154,10 @@ export async function readGameAccountSnapshot(
     })),
   });
   const values = new Map(
-    reads.map(({ field }, index) => [field, results[index]]),
+    reads.map(({ field }, index) => {
+      const result = results[index];
+      return [field, result?.status === "success" ? result.result : undefined];
+    }),
   );
   const readUint = (field: string) => {
     const value = values.get(field);
@@ -156,6 +167,7 @@ export async function readGameAccountSnapshot(
   };
 
   const snapshot: GameAccountSnapshot = {
+    blockNumber,
     native: {
       amount: readUint("native"),
       decimals: chain.nativeCurrency.decimals,
@@ -165,7 +177,14 @@ export async function readGameAccountSnapshot(
   if (aipro) {
     const decimals = values.get("decimals");
     if (typeof decimals !== "number") throw new Error("Missing AIPRO decimals");
-    snapshot.aipro = { amount: readUint("aipro"), decimals };
+    const symbol = values.get("symbol");
+    snapshot.aipro = {
+      amount: readUint("aipro"),
+      decimals,
+      ...(typeof symbol === "string" && symbol.trim()
+        ? { symbol: symbol.trim() }
+        : {}),
+    };
   }
   if (locker) {
     const tokenId = readUint("stakedNftId");
