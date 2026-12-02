@@ -55,8 +55,8 @@ const Panel = styled.div`
   top: 52px;
   right: 16px;
   z-index: 6;
-  min-width: 240px;
-  max-width: 360px;
+  box-sizing: border-box;
+  width: min(288px, calc(100% - 32px));
   padding: 12px 14px;
   background: linear-gradient(155deg, rgb(19 32 51 / 97%), rgb(10 17 29 / 97%));
   border: 1px solid #2b4058;
@@ -236,11 +236,15 @@ const MaterialMultiplier = styled.span`
 `;
 
 const OpenButton = styled.button`
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 6px;
+  grid-template-rows: auto auto;
+  align-content: center;
   align-items: center;
-  gap: 8px;
+  gap: 2px 8px;
   width: 100%;
-  padding: 4px 8px;
+  min-height: 54px;
+  padding: 6px 9px;
   background: #14263b;
   border: 1px solid #2c435d;
   border-radius: 5px;
@@ -249,17 +253,10 @@ const OpenButton = styled.button`
   cursor: pointer;
   text-align: left;
 
-  span {
-    min-width: 0;
-    margin-left: auto;
-    overflow: hidden;
-    color: #a6d8f3;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
   &::after {
     content: "";
+    grid-column: 2;
+    grid-row: 1 / span 2;
     width: 5px;
     height: 5px;
     border-right: 1px solid #8fb9d3;
@@ -279,9 +276,29 @@ const OpenButton = styled.button`
   }
 `;
 
+const AssetValue = styled.span`
+  grid-column: 1;
+  grid-row: 1;
+  overflow: hidden;
+  color: #e6f4ff;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.15;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+`;
+
+const AssetLabel = styled.span`
+  grid-column: 1;
+  grid-row: 2;
+  color: #a6bfd8;
+  line-height: 1.25;
+`;
+
 const AssetButtons = styled.div`
   display: grid;
-  gap: 5px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
   margin-block: 6px;
 `;
 
@@ -845,7 +862,8 @@ export function PublicGameStatus({
                   setPlanetsOpen((open) => !open);
                 }}
               >
-                占领星球 <span>{facts.planetCount}</span>
+                <AssetValue>{whole(facts.planetCount)}</AssetValue>
+                <AssetLabel>我的星球</AssetLabel>
               </OpenButton>
               <OpenButton
                 type="button"
@@ -857,7 +875,8 @@ export function PublicGameStatus({
                   setRevealedOpen((open) => !open);
                 }}
               >
-                已公开星球 <span>{revealedEntities.length}</span>
+                <AssetValue>{whole(revealedEntities.length)}</AssetValue>
+                <AssetLabel>公开星球</AssetLabel>
               </OpenButton>
               <OpenButton
                 type="button"
@@ -869,7 +888,8 @@ export function PublicGameStatus({
                   setArtifactsOpen((open) => !open);
                 }}
               >
-                拥有神器 <span>{facts.artifacts.length}</span>
+                <AssetValue>{whole(facts.artifacts.length)}</AssetValue>
+                <AssetLabel>神器</AssetLabel>
               </OpenButton>
               <OpenButton
                 type="button"
@@ -883,14 +903,14 @@ export function PublicGameStatus({
                   setGuildOpen(true);
                 }}
               >
-                公会{" "}
-                <span title={guild.guildId ? guild.name : undefined}>
+                <AssetValue title={guild.guildId ? guild.name : undefined}>
                   {guild.guildId
                     ? guild.name
                     : guild.ready
                       ? "未加入"
                       : "同步中…"}
-                </span>
+                </AssetValue>
+                <AssetLabel>公会</AssetLabel>
               </OpenButton>
             </AssetButtons>
             <CombatStats>
