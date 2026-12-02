@@ -452,7 +452,7 @@ export function DocsPage() {
       <Header>
         <HeaderInner>
           <Brand to="/docs/overview">
-            <img src="/darkforest_punk_logo.png" alt="Dark Forest Punk" />
+            <img src="/darkforest-punk-logo-v2.png" alt="Dark Forest Punk" />
             <span>游戏文档</span>
           </Brand>
           <GameToolbarLink to="/">

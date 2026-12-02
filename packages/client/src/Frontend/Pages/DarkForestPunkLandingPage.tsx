@@ -36,7 +36,11 @@ function LandingCenterButton() {
   return (
     <CenterContainer>
       <ImgContainer>
-        <LandingButtonImg src={"/favicon.ico"} onClick={handleTwitterClick} />
+        <LandingButtonImg
+          src="/darkforest-punk-logo-v2.png"
+          alt="Dark Forest Punk"
+          onClick={handleTwitterClick}
+        />
       </ImgContainer>
     </CenterContainer>
   );
@@ -101,6 +105,8 @@ const ImgContainer = styled.div`
 `;
 
 const LandingButtonImg = styled.img`
+  display: block;
+  width: 100%;
   cursor: pointer;
   transition: all 0.3s;
 `;

@@ -364,7 +364,12 @@ function DFMUDLogo({ rimRadius }: { rimRadius: number }) {
         height: `${size}px`,
       }}
     >
-      <img src="/darkforest_punk_logo.png" width={size} height={size} />;
+      <img
+        src="/darkforest-punk-logo-v2.png"
+        alt=""
+        width={size}
+        height={size}
+      />
     </div>
   );
 }

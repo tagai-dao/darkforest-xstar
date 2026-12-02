@@ -212,7 +212,7 @@ export function HomeLobby({
         <TopBarInner>
           <Brand href="#home-top" aria-label="Dark Forest Punk 首页">
             <img
-              src="/darkforest_punk_logo.png"
+              src="/darkforest-punk-logo-v2.png"
               alt=""
               width="34"
               height="34"
@@ -682,7 +682,7 @@ const Brand = styled.a`
 
   img {
     display: block;
-    filter: drop-shadow(0 0 10px rgb(255 158 208 / 24%));
+    filter: drop-shadow(0 0 8px rgb(113 234 255 / 28%));
   }
 `;
 

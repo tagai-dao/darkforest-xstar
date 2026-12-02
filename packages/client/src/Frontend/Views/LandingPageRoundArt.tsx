@@ -12,8 +12,8 @@ export function LandingPageRoundArt() {
     <Container>
       <ImgContainer>
         <LandingPageRoundArtImg
-          // src={'/DFARESLogo-v3.svg'}
-          src={"/favicon.ico"}
+          src="/darkforest-punk-logo-v2.png"
+          alt="Dark Forest Punk"
           onClick={() => history.push(`/play/${defaultAddress}`)}
         />
         {/* <Smaller>
@@ -41,8 +41,6 @@ const ImgContainer = styled.div`
   width: 150px; //750px;
   max-width: 80vw;
 
-  background-color: #ffb4c1;
-
   img:hover {
     transform: scale(1.8);
   }
@@ -56,6 +54,8 @@ const ImgContainer = styled.div`
 `;
 
 const LandingPageRoundArtImg = styled.img`
+  display: block;
+  width: 100%;
   cursor: pointer;
   transition: all 0.3s;
 `;

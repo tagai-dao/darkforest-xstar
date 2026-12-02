@@ -33,7 +33,7 @@ class MinimapSpawnPlugin {
     this.step = Math.floor((df.getWorldRadius() * 1.0) / 30);
 
     const image = new Image();
-    image.src = "/darkforest_punk_logo.png";
+    image.src = "/darkforest-punk-logo-v2.png";
 
     // Wait for the image to load
     await new Promise((resolve) => {
