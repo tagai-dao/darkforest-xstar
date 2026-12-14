@@ -24,6 +24,30 @@ import {
   PlanetType,
 } from "@df/types";
 
+// The four transparent portraits are rendered from the foundry's 3D models.
+// Older artifacts may only carry artifactType (not the chain's artifactIndex).
+const portraits: Partial<Record<number, string>> = {
+  1: "/df_ares_artifact_icons/relic-1.png",
+  4: "/df_ares_artifact_icons/relic-4.png",
+  5: "/df_ares_artifact_icons/relic-5.png",
+  6: "/df_ares_artifact_icons/relic-6.png",
+};
+const legacyPortraits: Partial<Record<ArtifactType, string>> = {
+  [ArtifactType.Bomb]: portraits[1],
+  [ArtifactType.BloomFilter]: portraits[4],
+  [ArtifactType.Wormhole]: portraits[5],
+  [ArtifactType.PhotoidCannon]: portraits[6],
+};
+
+export function artifactThumbnail({
+  artifactIndex,
+  artifactType,
+}: Pick<Artifact, "artifactType" | "artifactIndex">) {
+  return artifactIndex === undefined
+    ? legacyPortraits[artifactType]
+    : portraits[artifactIndex];
+}
+
 export const RelicsList: ArtifactType[] = [
   ArtifactType.Wormhole,
   ArtifactType.PlanetaryShield,

@@ -1,5 +1,5 @@
 import type { ArtifactFileColor } from "@df/gamelogic";
-import { artifactFileName } from "@df/gamelogic";
+import { artifactFileName, artifactThumbnail } from "@df/gamelogic";
 import type { Artifact } from "@df/types";
 import styled, { css } from "styled-components";
 
@@ -46,10 +46,8 @@ export function ArtifactImage({
         height={size}
         alt=""
         src={
-          artifact.artifactIndex &&
-          [1, 4, 5, 6].includes(artifact.artifactIndex)
-            ? `/df_ares_artifact_icons/relic-${artifact.artifactIndex}.png`
-            : ARTIFACT_URL + artifact.artifactType + ".png"
+          artifactThumbnail(artifact) ??
+          ARTIFACT_URL + artifact.artifactType + ".png"
         }
       />
     </Container>

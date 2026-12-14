@@ -361,52 +361,72 @@ export class PlanetRenderManager implements PlanetRenderManagerType {
     now: number,
     alpha: number,
   ) {
-    const numArtifacts = artifacts.length;
+    const count = artifacts.length;
+    if (!count) return;
+    const viewport = this.renderer.getViewport();
+    const center = viewport.worldToCanvasCoords(centerW);
+    const radius = viewport.worldToCanvasDist(radiusW);
+    if (radius <= 0) return;
 
-    const MS_PER_ROTATION = 10 * 1000 * (planet.planetLevel + 1);
-    const anglePerArtifact = (Math.PI * 2) / numArtifacts;
-    const startingAngle = 0 - Math.PI / 2;
-    const nowAngle = (Math.PI * 2 * (now % MS_PER_ROTATION)) / MS_PER_ROTATION;
-    const artifactSize = 0.67 * radiusW;
-    const distanceRadiusScale = 1.5;
-    const distanceFromCenterOfPlanet =
-      radiusW * distanceRadiusScale + artifactSize;
+    // Leave the poles clear for material and energy labels. Up to eight
+    // artifacts share two arcs and move together as the camera pans.
+    const rows = Math.ceil(count / 2);
+    const spread = Math.min(1, radius / 36);
+    const spacing = (radius * (1.42 + 1.36 * spread)) / rows;
+    const size = Math.min(
+      72,
+      spacing * 0.9,
+      radius * 1.25,
+      Math.max(12, radius * 0.96),
+    );
+    const orbit = 1.15 * radius + 0.71 * size;
+    const phase = now / 1400 + planet.planetLevel;
+    for (let i = 0; i < count; i++) {
+      const artifact = artifacts[i];
+      const right = i % 2;
+      const sideCount = right ? Math.floor(count / 2) : rows;
+      const row = Math.floor(i / 2) - (sideCount - 1) / 2;
+      const height =
+        sideCount === 1 ? -radius * (0.23 + spread * 0.65) : row * spacing;
+      const dy = height + size * 0.045 * Math.sin(phase + right * Math.PI);
+      const dx = Math.sqrt(orbit * orbit - dy * dy);
+      const point = { x: center.x + (right ? dx : -dx), y: center.y + dy };
 
-    for (let i = 0; i < artifacts.length; i++) {
-      const x =
-        Math.cos(anglePerArtifact * i + startingAngle + nowAngle) *
-          distanceFromCenterOfPlanet +
-        centerW.x;
-      const y =
-        Math.sin(anglePerArtifact * i + startingAngle + nowAngle) *
-          distanceFromCenterOfPlanet +
-        centerW.y;
       if (
-        artifacts[i].artifactType === ArtifactType.Avatar
-        // && artifacts[i].lastActivated <= artifacts[i].lastDeactivated
-      ) {
-        //draw special hat
-        const avatarType = artifactImageTypeToNum(artifacts[i].imageType);
+        artifact.artifactType !== ArtifactType.Avatar &&
+        this.renderer.overlay2dRenderer.drawArtifactAroundPlanet(
+          artifact,
+          point,
+          size,
+          alpha,
+        )
+      )
+        continue;
 
-        this.HTMLImages[avatarType] &&
+      const position = viewport.canvasToWorldCoords(point);
+      const width = size * viewport.scale;
+      if (artifact.artifactType === ArtifactType.Avatar) {
+        const avatar =
+          this.HTMLImages[artifactImageTypeToNum(artifact.imageType)];
+        if (avatar)
           this.renderer.overlay2dRenderer.drawHTMLImage(
-            this.HTMLImages[avatarType],
-            { x, y },
-            artifactSize * 1.2,
-            artifactSize * 1.2,
+            avatar,
+            position,
+            width,
+            width,
             radiusW,
             false,
           );
-      } else if (artifacts[i].artifactType !== ArtifactType.Avatar) {
+      } else {
         this.renderer.spriteRenderer.queueArtifactWorld(
-          artifacts[i],
-          { x, y },
-          artifactSize,
+          artifact,
+          position,
+          width,
           alpha,
           undefined,
           undefined,
           undefined,
-          this.renderer.getViewport(),
+          viewport,
         );
       }
     }

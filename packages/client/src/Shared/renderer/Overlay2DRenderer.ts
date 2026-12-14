@@ -1,4 +1,4 @@
-import { isEmojiFlagMessage } from "@df/gamelogic";
+import { artifactThumbnail, isEmojiFlagMessage } from "@df/gamelogic";
 import {
   isAvatar,
   isHat,
@@ -9,6 +9,7 @@ import {
   numToLogoType,
   numToMemeType,
 } from "@df/procedural";
+import { isUnconfirmedMoveTx } from "@df/serde";
 import type {
   Artifact,
   CanvasCoords,
@@ -20,6 +21,7 @@ import type {
   WorldCoords,
 } from "@df/types";
 import { ArtifactRarity, LogoType, TextAlign } from "@df/types";
+import { RarityColors } from "@frontend/Styles/Colors";
 
 import { avatarFromType } from "./Avatars";
 import { engineConsts } from "./EngineConsts";
@@ -92,13 +94,48 @@ export class Overlay2DRenderer {
     );
   }
 
+  private readonly artifactImages = new Map<string, HTMLImageElement>();
+
+  // Return false only when the old sprite is needed. While a portrait is
+  // loading, skip the frame to avoid flashing a different artifact.
   drawArtifactAroundPlanet(
-    // @ts-expect-error `artifact` argument seems to be unused, double check and remove if redundant
     artifact: Artifact,
     coords: CanvasCoords,
     size: number,
-  ) {
-    this.ctx.fillRect(coords.x - size / 2, coords.y - size / 2, size, size);
+    alpha: number,
+  ): boolean {
+    const url = artifactThumbnail(artifact);
+    if (!url) return false;
+    if (size < 2 || alpha <= 0) return true;
+    let image = this.artifactImages.get(url);
+    if (!image) {
+      image = new Image();
+      image.src = url;
+      this.artifactImages.set(url, image);
+    }
+    if (!image.complete) return true;
+    if (!image.naturalWidth) return false;
+
+    const { ctx } = this;
+    ctx.save();
+    ctx.globalAlpha =
+      (alpha / 255) *
+      (artifact.transactions?.hasTransaction(isUnconfirmedMoveTx) ? 0.5 : 1);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.translate(coords.x, coords.y);
+    ctx.drawImage(image, -size / 2, -size / 2, size, size);
+    // Keep the original model colors. A small arc beneath denotes rarity.
+    if (size >= 16 && artifact.rarity >= ArtifactRarity.Rare) {
+      ctx.strokeStyle = RarityColors[artifact.rarity];
+      ctx.lineWidth = Math.max(1.25, size * 0.035);
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.arc(0, 0, size * 0.51, Math.PI * 0.35, Math.PI * 0.65);
+      ctx.stroke();
+    }
+    ctx.restore();
+    return true;
   }
 
   drawHat(
