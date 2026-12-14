@@ -139,13 +139,16 @@ describe("launch line audio", () => {
       move(24);
       move(115);
       expect(ui.playGearSound).toHaveBeenCalledTimes(1);
-      now.mockReturnValue(100);
+      now.mockReturnValue(104);
+      move(115);
+      expect(ui.playGearSound).toHaveBeenCalledTimes(1);
+      now.mockReturnValue(205);
       move(116);
-      now.mockReturnValue(200);
+      now.mockReturnValue(410);
       move(140, 116);
       move(146, 125);
       expect(ui.playGearSound).toHaveBeenCalledTimes(2);
-      move(151, 131);
+      move(151, 138);
       expect(ui.playGearSound).toHaveBeenCalledTimes(3);
     } finally {
       now.mockRestore();

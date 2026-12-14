@@ -1,10 +1,12 @@
+import { isActivated } from "@df/gamelogic";
 import type { ArtifactId, LinkRendererType, LocationId } from "@df/types";
 import { ArtifactType, RendererType, RenderZIndex } from "@df/types";
 
 import { engineConsts } from "../EngineConsts";
 import type { Renderer } from "../Renderer";
 import type { GameGLManager } from "../WebGL/GameGLManager";
-import { isActivated } from "@df/gamelogic";
+import { WormholeRenderer } from "./WormholeRenderer";
+
 const { purpleA, blueA, pinkA, sensaichaA } = engineConsts.colors;
 
 export class LinkRenderer implements LinkRendererType {
@@ -12,7 +14,10 @@ export class LinkRenderer implements LinkRendererType {
 
   rendererType = RendererType.Link;
 
+  private readonly wormholes: WormholeRenderer;
+
   constructor(gl: GameGLManager) {
+    this.wormholes = new WormholeRenderer(gl);
     this.renderer = gl.renderer;
   }
 
@@ -58,6 +63,20 @@ export class LinkRenderer implements LinkRendererType {
       return;
     }
 
+    if (artifact.artifactType === ArtifactType.Wormhole) {
+      this.wormholes.queue(
+        fromLoc.coords,
+        toLoc.coords,
+        artifactId,
+        confirmed,
+        artifactId === gameUIManager.getHoveringOverArtifactId() &&
+          isActivated(artifact),
+        gameUIManager.getRadiusOfPlanetLevel(fromPlanet.planetLevel),
+        gameUIManager.getRadiusOfPlanetLevel(toPlanet.planetLevel),
+      );
+      return;
+    }
+
     let lineColor = purpleA;
 
     if (artifact.artifactType === ArtifactType.IceLink) {
@@ -72,26 +91,17 @@ export class LinkRenderer implements LinkRendererType {
       lineColor = sensaichaA;
     }
 
-    let lineWidth = confirmed ? 2 : 1;
-    const hoveringArtifactId = gameUIManager.getHoveringOverArtifactId();
-    if (hoveringArtifactId && artifactId === hoveringArtifactId) {
-      if (
-        artifact.artifactType === ArtifactType.Wormhole &&
-        isActivated(artifact)
-      ) {
-        lineWidth = 8;
-      }
-    }
-
     this.renderer.lineRenderer.queueLineWorld(
       fromLoc.coords,
       toLoc.coords,
       lineColor,
-      lineWidth,
+      confirmed ? 2 : 1,
       RenderZIndex.Voyages,
-      confirmed ? false : true,
+      !confirmed,
     );
   }
 
-  flush() {}
+  flush() {
+    if (this.wormholes.verts) this.wormholes.flush();
+  }
 }

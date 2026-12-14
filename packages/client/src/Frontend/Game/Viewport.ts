@@ -494,8 +494,9 @@ class Viewport {
     }
     const tip = this.worldToCanvasCoords(to);
     const now = performance.now();
-    if (now - this.lastGearAt < 78) return;
-    if (this.lastGearPoint && distL2(tip, this.lastGearPoint) < 14 ** 2) return;
+    // 让铰链抬起、回扣的两段声音完整播完，再咬合下一齿。
+    if (now - this.lastGearAt < 185) return;
+    if (this.lastGearPoint && distL2(tip, this.lastGearPoint) < 21 ** 2) return;
     this.gameUIManager.playGearSound();
     this.lastGearAt = now;
     this.lastGearPoint = tip;

@@ -500,9 +500,9 @@ export class Renderer {
     // flush all - ordering matters! (they get drawn bottom-up)
 
     this.lineRenderer.flush();
+    this.linkRenderManager.flush();
     this.planetRenderManager.flush();
     this.voyageRenderManager.flush();
-    this.linkRenderManager.flush();
     this.uiRenderManager.flush();
     this.circleRenderer.flush();
     this.rectRenderer.flush();

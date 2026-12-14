@@ -104,7 +104,7 @@ import { ViewportEntities } from "./ViewportEntities";
 const MULTI_MOVE_HOVER_DELAY = 500;
 
 const STOPWATCH = "/sounds/stopwatch.wav";
-const GEAR_TEETH = ["/sounds/ratchet-a.wav", "/sounds/ratchet-b.wav"];
+const GEAR_TEETH = ["/sounds/hinge-lift.wav", "/sounds/hinge-return.wav"];
 // 爆炸声的最短间隔：一次可能连炸好几颗，间隔内只响一次
 const EXPLOSION_COOLDOWN_MS = 800;
 
