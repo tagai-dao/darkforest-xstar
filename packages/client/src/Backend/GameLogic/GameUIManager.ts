@@ -2821,7 +2821,7 @@ export class GameUIManager extends EventEmitter {
   };
   private arrivalWatch: number | undefined;
 
-  // 音量滑块是 0 到 10，和背景音乐同一套设置。
+  // 音效独立调节，音量滑块范围是 0 到 10。
   // 没有签名钱包时，this.getBooleanSetting 会直接返回 false。
   // 音乐面板这时用的是默认开，音效必须走同一条，否则点击星球永远没声。
   private soundConfig() {
@@ -2832,20 +2832,14 @@ export class GameUIManager extends EventEmitter {
   }
 
   private effectVolume(): number {
-    const value = getNumberSetting(
-      this.soundConfig(),
-      Setting.BackgroundMusicVolume,
-    );
+    const value = getNumberSetting(this.soundConfig(), Setting.EffectsVolume);
     if (!Number.isFinite(value)) return 0;
     return Math.min(1, Math.max(0, value / 10));
   }
 
   // 界面音效（点击、悬浮、落地、爆炸）共用的开关：设置里关了就一律不响
   private uiSoundOn(): boolean {
-    return getBooleanSetting(
-      this.soundConfig(),
-      Setting.BackgroundMusicEnabled,
-    );
+    return getBooleanSetting(this.soundConfig(), Setting.EffectsEnabled);
   }
 
   private playUiEffect(src: string) {

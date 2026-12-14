@@ -44,14 +44,20 @@ export function ArtifactImage({
       <img
         width={size}
         height={size}
-        src={ARTIFACT_URL + artifact.artifactType + ".png"}
+        alt=""
+        src={
+          artifact.artifactIndex &&
+          [1, 4, 5, 6].includes(artifact.artifactIndex)
+            ? `/df_ares_artifact_icons/relic-${artifact.artifactIndex}.png`
+            : ARTIFACT_URL + artifact.artifactType + ".png"
+        }
       />
     </Container>
   );
 }
 
 const Container = styled.div`
-  image-rendering: crisp-edges;
+  image-rendering: auto;
 
   ${({ width, height }: { width: number; height: number }) => css`
     width: ${width}px;

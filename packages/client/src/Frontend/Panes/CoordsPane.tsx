@@ -83,7 +83,7 @@ class CoordsText extends React.Component<
 const StyledCoordsPane = styled.div`
   position: absolute;
   bottom: 0;
-  right: 0;
+  right: 64px;
   padding: 0.5em;
 
   text-align: right;
@@ -106,13 +106,8 @@ export function CoordsPane() {
       onMouseEnter={() => setHovering(true)}
       onMouseLeave={() => setHovering(false)}
     >
-      {hidden ? (
-        <span>{hovering ? "Click to show" : ""}</span>
-      ) : hovering ? (
-        <span>Click to hide</span>
-      ) : (
-        <CoordsText uiManager={uiManager} />
-      )}
+      {hovering && <span>{hidden ? "点击显示坐标" : "点击隐藏坐标"}</span>}
+      {!hovering && !hidden && <CoordsText uiManager={uiManager} />}
     </StyledCoordsPane>
   );
 }

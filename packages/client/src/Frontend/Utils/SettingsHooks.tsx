@@ -81,6 +81,9 @@ const defaultSettings: Record<Setting, string> = {
   [Setting.ForceReloadEmbeddedPlugins]: "false",
   [Setting.PaneVisible]: "true",
   [Setting.BottomHotkeyVisible]: "true",
+  [Setting.DisabledAnimations]: "none",
+  [Setting.EffectsEnabled]: "true",
+  [Setting.EffectsVolume]: "2",
   [Setting.BackgroundMusicVolume]: "2",
   [Setting.BackgroundMusicEnabled]: "true",
 };
@@ -116,7 +119,18 @@ export function getSetting(
   let valueInStorage = localStorage.getItem(key);
 
   if (valueInStorage === null) {
-    valueInStorage = defaultSettings[setting];
+    // Preserve the old shared audio preferences when splitting the channels.
+    if (
+      setting === Setting.EffectsEnabled ||
+      setting === Setting.EffectsVolume
+    ) {
+      const previous =
+        setting === Setting.EffectsEnabled
+          ? Setting.BackgroundMusicEnabled
+          : Setting.BackgroundMusicVolume;
+      valueInStorage = getSetting(config, previous);
+      localStorage.setItem(key, valueInStorage);
+    } else valueInStorage = defaultSettings[setting];
   }
 
   return valueInStorage;

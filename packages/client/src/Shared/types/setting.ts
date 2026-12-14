@@ -70,6 +70,9 @@ export const Setting = {
   BottomHotkeyVisible: "BottomHotkeyVisible" as Setting,
 
   // Background Music Settings
+  EffectsEnabled: "EffectsEnabled" as Setting,
+  EffectsVolume: "EffectsVolume" as Setting,
+  DisabledAnimations: "DisabledAnimations" as Setting,
   BackgroundMusicVolume: "BackgroundMusicVolume" as Setting,
   BackgroundMusicEnabled: "BackgroundMusicEnabled" as Setting,
 };

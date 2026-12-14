@@ -239,6 +239,7 @@ export class GameObjects {
    * 星球从“没摧毁”变成“已摧毁”时发出，参数是星球 id。用来放爆炸声。
    */
   public readonly planetDestroyed$: Monomitter<LocationId>;
+  public readonly arrivalResolved$ = monomitter<PlanetDiff>();
 
   /**
    * Event emitter which publishes whenever an artifact has been updated.
@@ -629,11 +630,14 @@ export class GameObjects {
     this.planets.set(planet.locationId, planet);
 
     if (updatedArrivals) {
-      // apply arrivals
+      // A live refresh can settle a known fleet before the next render frame.
+      // Do not play historical arrivals loaded with a new planet.
+      const tracked = new Set(this.planetArrivalIds.get(planet.locationId));
       this.clearOldArrivals(planet);
       const updatedAwts = this.processArrivalsForPlanet(
         planet.locationId,
         updatedArrivals,
+        tracked,
       );
       for (const awt of updatedAwts) {
         const arrivalId = awt.arrivalData.eventId;
@@ -1598,11 +1602,13 @@ export class GameObjects {
 
     this.removeArrival(planetId, update.arrival.eventId);
     this.emitArrivalNotifications(update);
+    this.arrivalResolved$.publish(update);
   }
 
   private processArrivalsForPlanet(
     planetId: LocationId,
     arrivals: QueuedArrival[],
+    tracked?: ReadonlySet<VoyageId>,
   ): ArrivalWithTimer[] {
     const planet = this.planets.get(planetId);
 
@@ -1636,6 +1642,8 @@ export class GameObjects {
           this.removeArrival(planetId, update.arrival.eventId);
 
           this.emitArrivalNotifications(update);
+          if (tracked?.has(arrival.eventId))
+            this.arrivalResolved$.publish(update);
         } else {
           // otherwise, set a timer to do this arrival in the future
           // and append it to arrivalsWithTimers

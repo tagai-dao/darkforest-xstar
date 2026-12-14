@@ -826,7 +826,7 @@ const Side = styled.aside<{ $top: number }>`
   right: 16px;
   z-index: ${DFZIndex.Tooltip};
   width: min(320px, calc(100vw - 32px));
-  max-height: calc(100vh - ${(props) => props.$top + 16}px);
+  max-height: calc(100vh - ${(props) => props.$top + 72}px);
   overflow: auto;
   padding: 12px;
   box-sizing: border-box;

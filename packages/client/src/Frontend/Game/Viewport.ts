@@ -72,6 +72,7 @@ class Viewport {
   viewportWidth: number; // pixels
   viewportHeight: number; // pixels
 
+  cinematic = false;
   isPanning = false;
   mouseLastCoords: CanvasCoords | undefined;
   canvas: HTMLCanvasElement;
@@ -309,6 +310,7 @@ class Viewport {
 
   // stores this viewport's ViewportData into storage
   setStorage() {
+    if (this.cinematic) return;
     const key = this.getStorageKey();
     const data: ViewportData = {
       widthInWorldUnits: this.widthInWorldUnits,
@@ -395,6 +397,7 @@ class Viewport {
   }
 
   private pan(dx: number, dy: number) {
+    if (this.cinematic) return;
     this.centerCoords({
       x: this.centerWorldCoords.x + dx,
       y: this.centerWorldCoords.y + dy,
@@ -498,6 +501,7 @@ class Viewport {
   }
 
   onScroll(deltaY: number, forceZoom = false) {
+    if (this.cinematic) return;
     if (!this.mouseLastCoords && !forceZoom) return;
     const width = this.clampWorldWidth(
       this.widthInWorldUnits * this.mouseSensitivity ** deltaY,

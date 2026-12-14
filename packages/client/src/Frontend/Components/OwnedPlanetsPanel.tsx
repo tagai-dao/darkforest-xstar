@@ -20,7 +20,10 @@ import { getPlanetRank } from "../../Backend/Utils/Utils";
 import { displayPlayerName, shortAddress } from "../Pages/homeLeaderboard";
 import { PlanetThumb } from "../Panes/PlanetDexPane";
 import { useUIManager } from "../Utils/AppHooks";
-import { getMaterialColor } from "../Utils/materialColor";
+import {
+  getMaterialColor,
+  materialNames as MATERIAL_NAME,
+} from "../Utils/materialColor";
 import { PlanetLink } from "../Views/PlanetLink";
 import { SortableTable } from "../Views/SortableTable";
 import { ArtifactHelp } from "./ArtifactHelp";
@@ -42,19 +45,7 @@ export const PLANET_TYPE_NAME: Record<number, string> = {
   [PlanetType.SILVER_BANK]: "类星体",
 };
 
-export const MATERIAL_NAME: Record<number, string> = {
-  1: "水晶体",
-  2: "活木",
-  3: "风钢",
-  4: "极光金",
-  5: "菌胶",
-  6: "沙玻璃",
-  7: "冰晶石",
-  8: "废金",
-  9: "火钢",
-  10: "黑合金",
-  11: "腐化水晶",
-};
+export { MATERIAL_NAME };
 
 const TYPE_ORDER = [
   PlanetType.PLANET,

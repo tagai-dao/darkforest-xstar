@@ -21,7 +21,7 @@ const List = styled.section<{ $open: boolean }>`
   bottom: 16px;
   z-index: 6;
   box-sizing: border-box;
-  width: min(${({ $open }) => ($open ? 700 : 540)}px, calc(100vw - 32px));
+  width: min(${({ $open }) => ($open ? 700 : 540)}px, calc(100vw - 86px));
   overflow: hidden;
   ${mapPanel}
   font-size: 12px;

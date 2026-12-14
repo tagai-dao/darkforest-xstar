@@ -20,6 +20,7 @@ import {
 } from "../Components/NewPlayerGuide";
 import { PublicGameStatus } from "../Components/PublicGameStatus";
 import { SelectedVoyageDisplay } from "../Components/SelectedVoyageDisplay";
+import { GameCinematics } from "../Game/Cinematics/GameCinematics";
 import ControllableCanvas from "../Game/ControllableCanvas";
 import { AIChatPane } from "../Panes/AIChatPane";
 import { ArtifactHoverPane } from "../Panes/ArtifactHoverPane";
@@ -370,6 +371,11 @@ export function GameWindowLayout({
 
   return (
     <WindowWrapper>
+      <GameCinematics
+        key={account ?? "guest"}
+        ready={mapInputReady}
+        blocked={guideStart !== undefined}
+      />
       {showPublicStatus && (
         <PublicGameStatus homeReady={homeReady} onOpenGuide={openGuide} />
       )}
