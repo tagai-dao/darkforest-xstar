@@ -13,12 +13,16 @@ export const glsl = (arr: TemplateStringsArray, ...args: any[]): string =>
   });
 
 export class EngineUtils {
-  /**
-   * 12000 is a nicely divisible number, 2pi ensures periodicity
-   * @returns the modular of the current unix time by (2 * pi  * 12000) in seconds
-   */
+  // Decorative animation only. Voyage progress uses the simulation clock.
+  private static motion =
+    typeof window !== "undefined"
+      ? window.matchMedia?.("(prefers-reduced-motion: reduce)")
+      : undefined;
+
   public static getNow = (): number =>
-    (Date.now() / 1000) % (2 * Math.PI * 12000);
+    EngineUtils.motion?.matches
+      ? 0
+      : (Date.now() / 1000) % (2 * Math.PI * 12000);
 
   // prettier-ignore
   public static fillTexture(gl: WebGL2RenderingContext) {

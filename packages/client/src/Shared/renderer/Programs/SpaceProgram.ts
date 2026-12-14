@@ -248,14 +248,6 @@ export const SPACE_PROGRAM_DEFINITION = {
       return mix(palette, nebula, spawnBand);
     }
 
-    float dustStars(vec2 pos) {
-      vec2 cell = floor(pos);
-      vec3 seed = fract(sin(vec3(dot(cell, vec2(127.1, 311.7)),
-        dot(cell, vec2(269.5, 183.3)), dot(cell, vec2(91.7, 177.2)))) * 43758.5453);
-      float radius = length(fract(pos) - (.18 + seed.xy * .64));
-      return exp2(-radius * 174.0) * smoothstep(.79, .996, seed.z);
-    }
-
     void main() {
       float scale = ${u.lengthScale};
       vec2 world = ${v.worldCoords};
@@ -271,22 +263,17 @@ export const SPACE_PROGRAM_DEFINITION = {
       float spawnBand = smoothstep(74400.0, 75600.0, distanceFromCenter) *
         (1.0 - smoothstep(86900.0, 88100.0, distanceFromCenter));
       vec3 sector = spacePalette(noise, spawnBand);
-      vec2 cloudCoords = world / 3300.0 + ${v.position}.xy * .0006;
-
-      float drift = mod(${u.time}, 7200.0) * .005;
-      float mist = cnoise(vec3(cloudCoords, drift));
-      float fibres = cnoise(vec3(cloudCoords * 2.8 + vec2(mist), drift * .55));
-      float cloud = smoothstep(-.28, .82, mist + .38 * fibres);
-      float variation = 1.0 - 0.22 * smoothstep(25.0, 190.0, ${u.viewportZoom});
-
-      // The transparent map tint lets the dim, screen-space star field show
-      // through while explored chunks still carry their sector color.
-      vec3 base = vec3(.037, .055, .092);
-      vec3 lit = base + sector * (.55 + variation * cloud * .54);
-      lit += vec3(.035, .058, .096) * pow(cloud, 2.4);
-      float stars = dustStars((${v.position}.xy + world * .021) / 31.0);
-      lit += stars * vec3(.46, .59, .78);
-      outColor = vec4(lit, .74);
+      // Fade out navigation marks before their spacing becomes too small.
+      float detail = 1. - smoothstep(12., 60., ${u.viewportZoom});
+      vec2 uv = world / 3300. + ${v.position}.xy * .0006;
+      float mist = cnoise(vec3(uv, ${u.time} * .005));
+      float density = smoothstep(-.62, .72, mist);
+      vec3 lit = vec3(.015,.023,.076) + sector * (.74 + .77 * density);
+      vec2 grid = abs(fract(world / 512. + .5) - .5) * 512. / max(.001, ${u.viewportZoom});
+      float crosshair = (1. - smoothstep(.25, 1., min(grid.x,grid.y))) *
+        (1. - smoothstep(2., 5., max(grid.x,grid.y)));
+      lit += vec3(.22,.62,.8) * crosshair * detail;
+      outColor = vec4(lit, .51);
     }
   `,
 };

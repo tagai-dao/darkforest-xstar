@@ -140,8 +140,6 @@ export const PLANET_PROGRAM_DEFINITION = {
   `,
 
   fragmentShader: glsl`
-    ${ShaderMixins.PI}
-
     precision highp float;
     in vec4 ${v.position};
     in vec4 ${v.color};
@@ -164,173 +162,63 @@ export const PLANET_PROGRAM_DEFINITION = {
     out vec4 outColor;
 
     ${ShaderMixins.simplex4}
-    ${ShaderMixins.seededRandom}
-    ${ShaderMixins.blend}
-    ${ShaderMixins.arcTan}
-
-    float r = 1.0;
-    float inR = 0.9;
-
-    // returns [rho, theta, phi]
-    vec3 getSpherical(vec3 coords) {
-      float x = coords.x; float y = coords.y; float z = coords.z;
-      float rho = length(coords);
-
-      float theta = arcTan(y, x);
-      float phi = acos(z / rho);
-
-      return vec3(rho, theta, phi);
-    }
-
-
-    // f([x, y, z]) -> [0, 1]
-    float blobFn(vec3 coords) {
-      float distort = ${v.distort};
-      vec4 rot = ${u.timeMatrix} * vec4(coords, 1.);
-      float n = snoise(vec4(rot.xyz * 1.5, ${u.time} * (1.2 - 8. * distort)));
-      return (1. - distort) + distort * n;
-    }
-
-    float blobAtSpherical(float rho, float theta, float phi) {
-      float x = rho * sin(phi) * cos(theta);
-      float y = rho * sin(phi) * sin(theta);
-      float z = rho * cos(phi);
-
-      return blobFn(vec3(x, y, z));
-    }
-
-    // add shadow to a bg color
-    vec4 getShadow(vec4 bg) {
-      float shadowDist = length(${v.rectPos} - vec2(-0.35, -0.25));
-      bool isShadow = shadowDist > pow(1.05, 2.0);
-      vec4 shadowColor = isShadow ? vec4(vec3(0.0), 0.3) : vec4(0.0);
-      return blend(shadowColor, bg);
-    }
-
-    // give an x, y, z in noise space and it returns a color
-    vec4 getTerrainColor(vec3 tCoords, float offW) {
-      float offX = seededRandom(${v.seed}) * 8376.0;
-      float offY = seededRandom(${v.seed} * 2.0) * 8376.0;
-      float offZ = seededRandom(${v.seed} * 3.0) * 8376.0;
-
-      vec3 nIn3 = tCoords * 1.43 + vec3(offX, offY, offZ);
-      vec4 nIn = vec4(nIn3, offW);
-
-      float n = 0.;
-      for (float i = 0.; i < ${v.octaves}; i += 1.) {
-        float fac = pow(2.0, i);
-        n += snoise(nIn * fac) * (1. / fac);
+    // Terrain rotates on the sphere. Lighting and limb scattering stay in camera space.
+    vec3 surface(vec3 p, float seed, float detail) {
+      vec4 q = vec4(p * 1.73, seed + ${u.time} * ${v.morphSpeed});
+      float n = snoise(q);
+      float layers = min(${v.octaves} + 2., 2. + floor(detail * 4.));
+      float weight = .51;
+      for (float i = 1.; i < layers; i++) {
+        q.xyz = q.yzx * 2.12 + vec3(2.,3.,7.);
+        n += snoise(q) * weight;
+        weight *= .52;
       }
-
-      vec4 withBeach = n > 0.16 ? ${v.color} : ${v.color3};
-      vec4 landColor = (${v.showBeach} > 0.) ? withBeach : ${v.color};
-
-      vec4 beachColor2 = vec4(vec3(${v.color3}.rgb + ${v.color2}.rgb) * 0.8, 1.);
-      vec4 withBeach2 = n < -0.16 ? ${v.color2} : beachColor2;
-      vec4 waterColor = (${v.showBeach} > 1.) ? withBeach2 : ${v.color2};
-
-      vec4 colorAt = n > 0. ? landColor : waterColor;
-
-      return colorAt;
-    }
-
-    bool isPlanet(float r, float theta) {
-      float limit = blobAtSpherical(1., theta, PI / 2.);
-      return r < limit;
-      // return pow(x, 2.) + pow(y, 2.) < 1.;
-    }
-
-    vec4 getPlanetColor(float xPre, float yPre, float offW) {
-      /* do transformations */
-      float xNorm = xPre * (1. / inR);
-      float yNorm = yPre * (1. / inR);
-      float zNorm = sqrt(1. - pow(xNorm, 2.0) - pow(yNorm, 2.0));
-      vec3 normalized = vec3(xNorm, yNorm, zNorm);
-
-      /* from now on we are always in normalized [0, 1] land */
-
-      // vec4 preImage = vec4(xPre, yPre, pZ, 1.0);
-      // vec4 image = ${u.timeMatrix} * preImage;
-      vec4 rot = ${u.timeMatrix} * vec4(normalized, 1.);
-      vec3 image = rot.xyz;
-
-      /* recover spherical coords + polar */
-      vec3 spherical = getSpherical(normalized);
-      float rho = spherical.x; // should always be 1
-      float theta = spherical.y;
-      float phi = spherical.z;
-      float r = length(vec2(xNorm, yNorm));
-
-      float morph = blobAtSpherical(rho, theta, phi);
-
-      // get terrain color
-      vec4 terrainColor = getTerrainColor(image.xyz * morph, offW);
-
-      // check if it should be inside or not
-      bool isPlanet = isPlanet(r, theta);
-
-      // filter out the stuff that's not inside
-      vec4 planetColor = isPlanet ? terrainColor : vec4(0.0);
-
-      // finally, apply shadow
-      return getShadow(planetColor);
-    }
-
-    vec4 getCloudColor(float xPre, float yPre, float cloudIdx) {
-      float noiseW = cloudIdx * 0.2;
-
-      float cZ = sqrt(r - pow(xPre, 2.0) - pow(yPre, 2.0));
-      vec4 cPre = vec4(xPre, yPre, cZ, 1.0);
-
-      mat4 myMatrix = ${u.timeMatrix};
-
-      for (float i = 0.; i < cloudIdx * 0.5; i++) {
-        myMatrix = myMatrix * ${u.timeMatrix};
+      float beach = 1. - smoothstep(.0, .04 + .045 * ${v.showBeach}, abs(n));
+      vec3 sea = ${v.color2}.rgb * (.65 + .5 * smoothstep(-.6,.0,n));
+      vec3 land = mix(${v.color}.rgb, ${v.color3}.rgb, smoothstep(.12,.82,n));
+      vec3 ground = mix(sea, land, smoothstep(-.05,.05,n));
+      ground += beach * (.14 + .22 * detail) * ${v.color3}.rgb;
+      if (${v.numClouds} > 0. && detail > .0) {
+        vec4 air = vec4(p * vec3(2.6,5.,2.6), seed + ${u.time} * .17);
+        float cloud = snoise(air) + .46 * snoise(air * 2.12) + .25 * snoise(air * 4.2);
+        float cover = smoothstep(.35 - .04 * ${v.numClouds}, .88, cloud);
+        ground = mix(ground, vec3(.85,.94,1.), cover * .75 * detail);
       }
-
-      vec4 cImage = myMatrix * cPre;
-      vec3 cIn3 = cImage.xyz / 1.2;
-      cIn3.y = cIn3.y * 5.0;
-
-      float w = ${v.seed} + noiseW /*+ ${u.time}*/;
-      float cn1 = snoise(vec4(cIn3, w));
-      float cn2 = snoise(vec4(cIn3 * 2.0, w)) * 0.5;
-
-      float cn = cn1 + cn2;
-
-      vec4 cloudColor = cn > 0.5 ? vec4(vec3(1.0), 0.7) : vec4(0.0);
-
-      bool isIn = length(${v.rectPos}) <= r;
-
-      return isIn ? cloudColor : vec4(0.0);
+      return ground;
     }
 
     void main() {
-      float xPre = ${v.rectPos}.x;
-      float yPre = ${v.rectPos}.y;
-
-      // planet stuff
-      vec4 planetColor = getPlanetColor(xPre, yPre, ${u.time} * ${v.morphSpeed});
-
-      // do antialiasing
-      float ratio = (inR - length(${v.rectPos})) / ${v.eps};
-
-      if (ratio < 1.) {
-        planetColor.a *= ratio;
+      vec2 xy = ${v.rectPos};
+      float r = length(xy);
+      if (r >= 1.) discard;
+      float seed = mod(${v.seed}, 997.) * .036;
+      float radius = .88;
+      if (${v.distort} > .0) {
+        radius += ${v.distort} * .75 * snoise(vec4(xy * 3., seed, ${u.time}));
       }
-
-      // calculate cloud stuff
-      vec4 myColor = planetColor;
-      for (float i = 0.; i < ${v.numClouds}; i += 1.) {
-        vec4 cloudColor = getCloudColor(xPre, yPre, i);
-        myColor = blend(cloudColor, myColor);
+      float d = r - radius;
+      float aa = clamp(${v.eps} * .75, .002, .1);
+      float detail = 1. - smoothstep(.008,.09,${v.eps});
+      vec3 normal = vec3(xy / radius, sqrt(max(0., 1. - dot(xy,xy)/(radius*radius))));
+      vec3 sun = normalize(vec3(-.74,-.63,.36));
+      float daylight = smoothstep(-.24,.91,dot(normal, sun));
+      vec3 hue = mix(${v.color3}.rgb, vec3(.49,.84,1.),.42);
+      vec3 rim = mix(hue, vec3(.94,1.,1.), daylight * .8);
+      float disc = 1. - smoothstep(-aa,aa,d);
+      vec3 color = hue;
+      if (disc > 0.) {
+        vec3 p = mat3(${u.timeMatrix}) * normal;
+        vec3 albedo = surface(p, seed, detail);
+        vec3 night = vec3(.025,.027,.12) + albedo * (.23 + .16 * (1.-detail));
+        color = mix(night, albedo * .98 + vec3(.035,.032,.045), daylight);
+        float glint = max(0., dot(normal,normalize(sun + vec3(0.,0.,1.))));
+        color += vec3(.48,.74,1.) * (.21 * pow(glint,20.));
+        color += rim * pow(1. - normal.z, 2.2) * (.52 + daylight * .62);
+        color += hue * (.10 + daylight * .26) * smoothstep(.72,1.,r/radius);
       }
-
-      // discard fragments for depth buffer sorting
-      if (myColor.a < 0.5) discard; // clouds look slightly funky but whatever
-
-      myColor.a *= ${v.alpha};
-      outColor = myColor;
+      float glow = exp2(-max(d,0.) * 32.) * (1.-smoothstep(.95,1.,r));
+      color += rim * exp2(-abs(d) * 88.) * .58;
+      outColor = vec4(color, mix(glow * .68, 1., disc) * ${v.alpha});
     }
   `,
 };

@@ -1,6 +1,5 @@
 import styled from "styled-components";
 
-import dfstyles from "../../Styles/dfstyles";
 import mapUrl from "./space-type-map.png";
 
 /**
@@ -18,9 +17,9 @@ const Figure = styled.figure`
   margin: 0 auto 16px;
   max-width: 560px;
   padding: 14px 14px 10px;
-  border: 1px solid rgba(0, 220, 130, 0.28);
-  border-radius: 4px;
-  background: rgba(0, 220, 130, 0.06);
+  border: 1px solid var(--doc-border);
+  border-radius: 14px;
+  background: var(--doc-panel);
 `;
 
 const Map = styled.img`
@@ -34,7 +33,7 @@ const Key = styled.div`
   flex-wrap: wrap;
   gap: 8px 16px;
   margin: 10px 0 8px;
-  color: ${dfstyles.colors.subtext};
+  color: var(--doc-muted);
   font-size: 13px;
   line-height: 1.6;
 `;
@@ -53,7 +52,7 @@ const Swatch = styled.span.withConfig({
 
 const Caption = styled.figcaption`
   margin-top: 4px;
-  color: ${dfstyles.colors.subtext};
+  color: var(--doc-muted);
   font-size: 13px;
   line-height: 1.5;
 `;
@@ -63,6 +62,8 @@ export function SpaceTypeMapFigure() {
     <Figure>
       <Map
         src={mapUrl}
+        width={501}
+        height={501}
         alt="半径 100000 的圆盘。星云、太空、深空、死空成片分布。75000 到 87500 的一圈全部是星云。三条细圈是 37500、75000、87500。"
       />
       <Key>

@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import styled from "styled-components";
 
-import dfstyles from "../Styles/dfstyles";
+import { mapPanel } from "../Styles/mapPanel";
 import {
   displayMetric,
   displayPlayerName,
@@ -10,7 +10,6 @@ import {
   type HomeBoards,
   metricOf,
 } from "./homeLeaderboard";
-import { LobbyTitleText } from "./LobbyTitleText";
 
 const Panel = styled.div<{ $framed: boolean }>`
   display: flex;
@@ -21,7 +20,7 @@ const Panel = styled.div<{ $framed: boolean }>`
   background: ${(props) =>
     props.$framed ? "rgba(0, 0, 0, 0.45)" : "transparent"};
   border: ${(props) =>
-    props.$framed ? `1px solid ${dfstyles.colors.border}` : "none"};
+    props.$framed ? `1px solid var(--lobby-line)` : "none"};
 `;
 
 const TitleRow = styled.div`
@@ -32,11 +31,10 @@ const TitleRow = styled.div`
 `;
 
 const Title = styled.h2`
-  position: relative;
   margin: 0;
-  color: var(--lobby-accent, ${dfstyles.colors.dfgreen});
+  color: var(--lobby-text);
   font-size: 15px;
-  font-weight: 700;
+  font-weight: 600;
 `;
 
 const Modes = styled.div`
@@ -45,17 +43,18 @@ const Modes = styled.div`
 `;
 
 const ModeButton = styled.button<{ $active: boolean }>`
-  border: 1px solid ${dfstyles.colors.border};
+  border: 1px solid var(--lobby-line);
   background: ${(props) =>
-    props.$active ? dfstyles.colors.dfgreen : "transparent"};
-  color: ${(props) => (props.$active ? "#04110c" : dfstyles.colors.text)};
-  padding: 4px 10px;
+    props.$active ? "var(--lobby-accent)" : "transparent"};
+  color: ${(props) => (props.$active ? "#04110c" : "var(--lobby-text)")};
+  border-radius: 18px;
+  padding: 6px 14px;
   cursor: pointer;
 `;
 
 const Status = styled.p`
   margin: 12px 0 0;
-  color: ${dfstyles.colors.subtext};
+  color: var(--lobby-muted);
   font-size: 14px;
 `;
 
@@ -73,7 +72,7 @@ const Table = styled.table`
 
   th {
     padding: 6px 6px;
-    color: ${dfstyles.colors.subtext};
+    color: var(--lobby-muted);
     font-weight: 500;
     text-align: left;
   }
@@ -143,7 +142,7 @@ const Table = styled.table`
 `;
 
 const PlayerName = styled.div`
-  color: var(--podium-color, ${dfstyles.colors.text});
+  color: var(--podium-color, var(--lobby-text));
 `;
 
 const AddressButton = styled.button`
@@ -152,7 +151,7 @@ const AddressButton = styled.button`
   padding: 0;
   border: none;
   background: none;
-  color: ${dfstyles.colors.subtext};
+  color: var(--lobby-muted);
   font: inherit;
   font-size: 12px;
   text-align: left;
@@ -160,7 +159,7 @@ const AddressButton = styled.button`
   word-break: break-all;
 
   &:hover {
-    color: ${dfstyles.colors.dfgreen};
+    color: var(--lobby-accent);
     text-decoration: underline;
   }
 `;
@@ -181,32 +180,32 @@ const BoardFooter = styled.div`
 
 const MoreButton = styled.button`
   margin-top: 10px;
-  padding: 4px 10px;
-  border: 1px solid ${dfstyles.colors.dfgreen};
+  border-radius: 18px;
+  padding: 6px 14px;
+  border: 1px solid var(--lobby-line);
+  &:hover {
+    border-color: var(--lobby-accent);
+  }
   background: transparent;
-  color: ${dfstyles.colors.dfgreen};
+  color: var(--lobby-accent);
   font: inherit;
   cursor: pointer;
 `;
 
-const Overlay = styled.div`
-  position: fixed;
-  inset: 0;
-  z-index: 40;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  background: rgba(0, 0, 0, 0.72);
-`;
-
-const Modal = styled.div`
-  width: min(720px, 100%);
+const Modal = styled.dialog`
+  ${mapPanel}
+  margin: auto;
+  width: min(720px, calc(100% - 32px));
+  padding: 0;
   max-height: min(80vh, 720px);
   overflow: auto;
-  padding: 18px;
-  background: #0a1012;
-  border: 1px solid ${dfstyles.colors.dfgreen};
+
+  &::backdrop {
+    background: #040616cd;
+  }
+  > div {
+    padding: 20px;
+  }
 `;
 
 type ListedRow = HomeBoardRow & { name: string };
@@ -230,7 +229,7 @@ export function HomeLeaderboardPanel({
 }: Props) {
   // 首页预览固定分数榜；弹窗里才切换分数 / 击杀。
   const [modalMode, setModalMode] = useState<HomeBoardMode>("score");
-  const [open, setOpen] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
 
   const withName = (rows: HomeBoardRow[]) =>
     rows.map((row) => ({
@@ -244,7 +243,7 @@ export function HomeLeaderboardPanel({
   const killRows = withName(boards?.kills ?? []);
   let status = "";
   if (!boards) status = "正在读取";
-  else if (boards.unavailable) status = "排行榜读不到";
+  else if (boards.unavailable) status = "暂时无法读取排行榜";
   else if (scoreRows.length === 0) status = "还没有上榜的玩家";
 
   const preview =
@@ -259,9 +258,7 @@ export function HomeLeaderboardPanel({
       <Panel $framed={framed}>
         {showTitle ? (
           <TitleRow>
-            <Title>
-              <LobbyTitleText text="排行榜" />
-            </Title>
+            <Title>排行榜</Title>
           </TitleRow>
         ) : null}
         {status && <Status>{status}</Status>}
@@ -272,47 +269,52 @@ export function HomeLeaderboardPanel({
         )}
         {showMore && (
           <BoardFooter>
-            <MoreButton type="button" onClick={() => setOpen(true)}>
+            <MoreButton
+              type="button"
+              onClick={() => dialog.current?.showModal()}
+            >
               查看完整排行榜
             </MoreButton>
           </BoardFooter>
         )}
       </Panel>
-      {open && (
-        <Overlay role="dialog" aria-modal="true" onClick={() => setOpen(false)}>
-          <Modal onClick={(event) => event.stopPropagation()}>
-            <TitleRow>
-              <Title>
-                <LobbyTitleText text="排行榜" />
-              </Title>
-              <MoreButton type="button" onClick={() => setOpen(false)}>
-                关闭
-              </MoreButton>
-            </TitleRow>
-            <Modes style={{ marginTop: 12 }}>
-              <ModeButton
-                type="button"
-                $active={modalMode === "score"}
-                onClick={() => setModalMode("score")}
-              >
-                分数
-              </ModeButton>
-              <ModeButton
-                type="button"
-                $active={modalMode === "kills"}
-                onClick={() => setModalMode("kills")}
-              >
-                击杀
-              </ModeButton>
-            </Modes>
-            {modalRows.length > 0 ? (
-              <BoardTable mode={modalMode} rows={modalRows} variant="modal" />
-            ) : (
-              <Status>还没有上榜的玩家</Status>
-            )}
-          </Modal>
-        </Overlay>
-      )}
+      <Modal
+        ref={dialog}
+        aria-label="排行榜"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) dialog.current?.close();
+        }}
+      >
+        <div>
+          <TitleRow>
+            <Title>排行榜</Title>
+            <MoreButton type="button" onClick={() => dialog.current?.close()}>
+              关闭
+            </MoreButton>
+          </TitleRow>
+          <Modes style={{ marginTop: 12 }}>
+            <ModeButton
+              type="button"
+              $active={modalMode === "score"}
+              onClick={() => setModalMode("score")}
+            >
+              分数
+            </ModeButton>
+            <ModeButton
+              type="button"
+              $active={modalMode === "kills"}
+              onClick={() => setModalMode("kills")}
+            >
+              击杀
+            </ModeButton>
+          </Modes>
+          {modalRows.length > 0 ? (
+            <BoardTable mode={modalMode} rows={modalRows} variant="modal" />
+          ) : (
+            <Status>{status || "还没有上榜的玩家"}</Status>
+          )}
+        </div>
+      </Modal>
     </>
   );
 }

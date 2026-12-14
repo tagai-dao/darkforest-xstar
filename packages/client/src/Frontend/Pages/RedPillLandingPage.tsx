@@ -95,7 +95,7 @@ import type { MiniMapHandle } from "../Components/MiniMap";
 import { MiniMap } from "../Components/MiniMap";
 import { TextMask } from "../Components/TextMask";
 import Viewport from "../Game/Viewport";
-import dfstyles from "../Styles/dfstyles";
+import { mapPanel } from "../Styles/mapPanel";
 import { TopLevelDivProvider, UIManagerProvider } from "../Utils/AppHooks";
 import type { Incompatibility } from "../Utils/BrowserChecks";
 import { unsupportedFeatures } from "../Utils/BrowserChecks";
@@ -134,41 +134,60 @@ type TerminalStateOptions = {
 };
 
 const LoadingContent = styled.div`
-  width: 100%;
-  height: 100vh;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  color: ${dfstyles.colors.dfpink};
-  gap: 1em;
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  background:
+    linear-gradient(#080c24ab, #080921e6),
+    url("/lobby-nebula.webp") 70% center / cover;
 `;
 
-const LoadingText = styled.div`
-  font-size: 1.7em;
+const LoadingPanel = styled.div`
+  ${mapPanel}
+  width: min(410px, calc(100% - 36px));
+  padding: 32px;
   text-align: center;
-`;
-
-const LoadingNote = styled.div`
-  font-size: 1.5em;
-  color: ${dfstyles.colors.dfpink};
-  text-align: center;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.8;
+  color: #bbc4e7;
+  strong {
+    display: block;
+    color: white;
+    font-size: 19px;
+  }
+  progress {
+    display: block;
+    width: 100%;
+    height: 8px;
+    accent-color: #78f8df;
+    margin: 18px 0;
+  }
+  button {
+    margin-top: 20px;
+    color: white;
+    background: #7158ff;
+    padding: 8px 24px;
+    border-radius: 28px;
+    cursor: pointer;
+  }
 `;
 
 const Spinner = styled.div`
-  width: 50px;
-  height: 50px;
-  border: 4px solid ${dfstyles.colors.text};
-  border-top: 4px solid ${dfstyles.colors.dfpink};
+  width: 42px;
+  height: 42px;
+  border: 3px solid #3e4377;
+  border-top-color: #78f8df;
+  border-right-color: #966bff;
   border-radius: 50%;
-  animation: spin 1s linear infinite;
-  margin: 20px 0;
-
-  @keyframes spin {
-    0% {
-      transform: rotate(0deg);
-    }
-    100% {
+  margin: 0 auto 18px;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: orbit-spin 1s linear infinite;
+  }
+  @keyframes orbit-spin {
+    to {
       transform: rotate(360deg);
     }
   }
@@ -1831,17 +1850,16 @@ export function RedPillLandingPage() {
   if (!syncSign && gameManager) {
     return (
       <LoadingContent>
-        <Spinner />
-        <LoadingText>
-          Step: {syncProgress.step}
-          <br />
-          Progress: {syncProgress.percentage.toFixed()}%
-        </LoadingText>
-        <LoadingNote>
-          Please wait while the indexer syncs...
-          <br />
-          This may take a few minutes
-        </LoadingNote>
+        <LoadingPanel role="status">
+          <Spinner />
+          <strong>正在同步星图</strong>
+          <progress
+            aria-label="星图同步进度"
+            value={syncProgress.percentage}
+            max={100}
+          />
+          {syncProgress.step} · {syncProgress.percentage.toFixed()}%
+        </LoadingPanel>
       </LoadingContent>
     );
   }
@@ -1954,44 +1972,34 @@ export function RedPillLandingPage() {
     <>
       <Wrapper initRender={initRenderState} terminalEnabled={terminalVisible}>
         {folderLoad.kind !== "idle" && (
-          <div
-            style={{
-              position: "fixed",
-              inset: 0,
-              zIndex: 20,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              background: "rgba(0, 0, 0, 0.86)",
-              color: "#d7ffe4",
-              fontFamily: "'Start Press 2P', sans-serif",
-            }}
-          >
-            <div style={{ maxWidth: 560, lineHeight: 1.8, fontSize: 12 }}>
+          <LoadingContent>
+            <LoadingPanel role="status">
               {folderLoad.kind === "busy" ? (
                 <>
-                  <div>{folderLoad.label}</div>
-                  <div>
-                    {folderLoad.total > 0
-                      ? `${folderLoad.done} / ${folderLoad.total}`
-                      : "请稍候"}
-                  </div>
+                  <Spinner />
+                  <strong>{folderLoad.label}</strong>
+                  {folderLoad.total > 0 && (
+                    <>
+                      <progress
+                        aria-label={folderLoad.label}
+                        value={folderLoad.done}
+                        max={folderLoad.total}
+                      />
+                      {folderLoad.done} / {folderLoad.total}
+                    </>
+                  )}
                 </>
               ) : (
                 <>
-                  <div>{folderLoad.title}</div>
-                  <div style={{ marginTop: 12 }}>{folderLoad.detail}</div>
-                  <button
-                    type="button"
-                    style={{ marginTop: 18 }}
-                    onClick={returnToHome}
-                  >
+                  <strong>{folderLoad.title}</strong>
+                  <p>{folderLoad.detail}</p>
+                  <button type="button" onClick={returnToHome}>
                     回到首页
                   </button>
                 </>
               )}
-            </div>
-          </div>
+            </LoadingPanel>
+          </LoadingContent>
         )}
         {!gameManager && (
           <HomeLobby

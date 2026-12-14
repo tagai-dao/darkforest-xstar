@@ -1,11 +1,15 @@
-import { useEffect, useLayoutEffect, useState } from "react";
+import "../../Styles/reading.css";
+
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import styled from "styled-components";
 
-import { GameToolbarLink } from "../../Components/GameToolbarButton";
+import { DFPMark } from "../../Components/DFPMark";
 import { BiomeTable } from "./BiomeTable";
+import { ChapterIcon } from "./ChapterIcon";
 import { ContractsDocTable } from "./ContractsDocTable";
-import { DocTable, DocTableFrame } from "./DocTable";
+import { DocSearch } from "./DocSearch";
+import { DocTable, DocTableFrame, DocTerm } from "./DocTable";
 import { EnergyCurveFigure } from "./EnergyCurve";
 import {
   chapterHeadings,
@@ -17,232 +21,319 @@ import {
 import { SpaceTypeMapFigure } from "./SpaceTypeMap";
 
 const Shell = styled.div`
-  --doc-heading: #eff4fa;
-  --doc-text: #c3cedd;
-  --doc-muted: #9caec3;
-  --doc-border: #29374a;
-  --doc-accent: #86e4d7;
-
+  --doc-heading: #f6f6ff;
+  --doc-text: #cbd0ea;
+  --doc-muted: #a2accf;
+  --doc-border: #2a2d4c;
+  --doc-accent: #70f5dd;
+  --doc-panel: #12152e;
   min-height: 100vh;
-  background: #0a101b;
+  background: radial-gradient(ellipse at top right, #28215a50, transparent 52vw),
+    #080a1b;
   color: var(--doc-text);
-  font-family: system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
-  font-weight: 400;
-
-  a:focus-visible,
-  summary:focus-visible,
-  [role="region"]:focus-visible {
+  :is(a, button, [role="region"]):focus-visible {
     outline: 2px solid var(--doc-accent);
     outline-offset: 2px;
+  }
+  main {
+    min-width: 0;
+  }
+  ::selection {
+    color: white;
+    background: #5645bc;
   }
 `;
 
 const Header = styled.header`
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: #090b20ed;
+  backdrop-filter: blur(18px);
   border-bottom: 1px solid var(--doc-border);
-  background: #101824;
 `;
 
 const HeaderInner = styled.div`
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  max-width: 1360px;
-  min-height: 60px;
-  margin: 0 auto;
-  padding: 0 clamp(16px, 3.5vw, 44px);
+  min-height: 72px;
+  max-width: 1420px;
+  margin: auto;
+  padding: 0 clamp(18px, 4vw, 56px);
+  @media (max-width: 740px) {
+    min-height: 62px;
+    gap: 10px;
+    padding: 0 14px;
+  }
 `;
 
 const Brand = styled(Link)`
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 14px;
-  color: var(--doc-heading);
-  font-size: 15px;
-  font-weight: 650;
+  color: white;
   text-decoration: none;
-
-  img {
-    display: block;
-    width: 34px;
-    height: 34px;
+  white-space: nowrap;
+  svg {
+    width: 84px;
   }
-
   span {
-    padding-left: 14px;
-    border-left: 1px solid var(--doc-border);
+    font: 400 21px/1 var(--display-font);
+    margin-left: 18px;
+    padding-left: 18px;
+    letter-spacing: 0.05em;
+    border-left: 1px solid #424666;
+  }
+  @media (max-width: 740px) {
+    margin-right: auto;
+    svg {
+      width: 62px;
+    }
+    span {
+      font-size: 18px;
+      margin-left: 12px;
+      padding-left: 12px;
+    }
+  }
+  @media (max-width: 370px) {
+    span {
+      display: none;
+    }
+  }
+`;
+
+const ReturnLink = styled(Link)`
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 28px;
+  padding: 8px 19px;
+  border: 1px solid #7473a0;
+  color: white;
+  font-size: 14px;
+  text-decoration: none;
+  white-space: nowrap;
+  &:hover {
+    background: #302863;
+    border-color: #a687ff;
+  }
+  @media (max-width: 740px) {
+    padding: 6px 12px;
+    font-size: 13px;
+    span {
+      display: none;
+    }
   }
 `;
 
 const Layout = styled.div`
   display: grid;
-  grid-template-columns: 148px minmax(0, 1fr) 146px;
-  gap: clamp(24px, 4vw, 64px);
-  max-width: 1360px;
-  margin: 0 auto;
-  padding: 36px clamp(16px, 3.5vw, 44px) 72px;
-
+  grid-template-columns: 190px minmax(0, 1fr) 174px;
+  gap: clamp(24px, 3.5vw, 60px);
+  max-width: 1420px;
+  padding: 36px clamp(18px, 4vw, 56px) 80px;
+  margin: auto;
   @media (max-width: 1120px) {
-    grid-template-columns: 136px minmax(0, 1fr);
+    grid-template-columns: 166px minmax(0, 1fr);
   }
-
-  @media (max-width: 680px) {
+  @media (max-width: 740px) {
     grid-template-columns: minmax(0, 1fr);
-    gap: 26px;
     padding-top: 20px;
   }
 `;
 
 const Side = styled.nav`
   position: sticky;
-  top: 24px;
+  top: 104px;
   align-self: start;
-  display: grid;
-  gap: 3px;
-
-  @media (max-width: 680px) {
-    position: static;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    padding-bottom: 12px;
-    border-bottom: 1px solid var(--doc-border);
+  max-height: calc(100dvh - 120px);
+  overflow-y: auto;
+  padding: 4px;
+  @media (max-width: 740px) {
+    display: none;
   }
 `;
 
 const SideLabel = styled.div`
-  grid-column: 1 / -1;
-  margin-bottom: 9px;
+  margin: 0 0 15px 10px;
+  font-size: 14px;
+  letter-spacing: 0.1em;
   color: var(--doc-muted);
-  font-size: 13px;
-  font-weight: 600;
 `;
 
 const ChapterLink = styled(Link)`
-  display: block;
-  padding: 7px 10px;
-  border-radius: 5px;
-  color: var(--doc-text);
-  font-size: 14px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 9px 14px;
+  border-radius: 12px;
+  margin-bottom: 4px;
   text-decoration: none;
-
+  font-size: 15px;
+  color: var(--doc-text);
+  svg {
+    color: var(--doc-muted);
+    flex: none;
+  }
   &:hover {
-    background: #172232;
-    color: var(--doc-heading);
+    background: #191d39;
+    color: white;
   }
-
   &[aria-current] {
-    background: #173034;
     color: var(--doc-accent);
-    font-weight: 650;
-  }
-
-  @media (max-width: 680px) {
-    padding: 6px 3px;
-    text-align: center;
+    background: linear-gradient(110deg, #15323e, #12253a);
+    box-shadow: inset 0 0 0 1px #64f9dc33;
+    font-weight: 500;
+    svg {
+      color: inherit;
+    }
   }
 `;
 
 const Article = styled.article`
-  min-width: 0;
   overflow-wrap: anywhere;
+  font-size: 16px;
+  line-height: 1.91;
+  @media (max-width: 740px) {
+    font-size: 15px;
+  }
+`;
 
-  h1 + h2,
-  details + h2 {
-    margin-top: 22px;
+const Cover = styled.div`
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 28px clamp(22px, 3vw, 42px);
+  min-height: clamp(160px, 14vw, 206px);
+  margin: 0 0 28px;
+  background:
+    linear-gradient(90deg, #101434 0%, #10143497 38%, transparent 70%),
+    url("/lobby-game-map.webp") center 46% / cover;
+  box-shadow: inset 0 0 0 1px #b2b4ff32;
+  border-radius: 20px;
+  small {
+    font:
+      500 12px/1.4 "DFP Round",
+      sans-serif;
+    color: var(--doc-accent);
+    letter-spacing: 0.16em;
+  }
+  @media (max-width: 740px) {
+    min-height: 136px;
+    margin-bottom: 18px;
+    border-radius: 16px;
   }
 `;
 
 const Title = styled.h1`
-  margin: 0 0 22px;
-  color: var(--doc-heading);
-  font-size: clamp(32px, 4vw, 42px);
-  font-weight: 700;
-  line-height: 1.22;
+  margin: 10px 0 0;
+  color: white;
+  font: 400 clamp(34px, 4vw, 56px) / 1.2 var(--display-font);
+  letter-spacing: 0.04em;
+  text-shadow: 0 2px 16px #080a1b;
+  @media (max-width: 450px) {
+    font-size: 30px;
+  }
 `;
 
 const Paragraph = styled.p`
-  margin: 0 0 12px;
-  font-size: 15px;
-  line-height: 1.8;
+  margin: 0 0 14px;
 `;
 
 const SourceLink = styled.a`
   color: var(--doc-accent);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  text-underline-offset: 5px;
+  text-decoration-color: #70f5dd66;
+  &:hover {
+    text-decoration-color: currentColor;
+  }
 `;
 
 const SectionTitle = styled.h2`
-  margin: 34px 0 12px;
-  padding-top: 23px;
+  margin: 36px 0 16px;
+  padding: 28px 0 0 24px;
   border-top: 1px solid var(--doc-border);
+  position: relative;
   color: var(--doc-heading);
-  font-size: 22px;
-  font-weight: 650;
-  line-height: 1.35;
-  scroll-margin-top: 24px;
+  font: 400 clamp(23px, 2vw, 28px) / 1.32 var(--display-font);
+  letter-spacing: 0.035em;
+  scroll-margin-top: 82px;
+  &::before {
+    position: absolute;
+    content: "";
+    width: 5px;
+    height: 0.72em;
+    left: 3px;
+    margin-top: 0.29em;
+    background: var(--doc-accent);
+    box-shadow: 7px 0 #7560ff;
+    transform: skewX(-14deg);
+  }
+  nav + & {
+    margin-top: 24px;
+    border: 0;
+    padding-top: 0;
+  }
+  @media (max-width: 740px) {
+    margin-top: 28px;
+    padding-top: 23px;
+    scroll-margin-top: 66px;
+  }
 `;
 
 const List = styled.ul`
-  margin: 0 0 16px;
-  padding-left: 23px;
+  margin: 0 0 20px;
+  padding-left: 24px;
   list-style: disc;
-  font-size: 15px;
-  line-height: 1.8;
-
   &:is(ol) {
     list-style: decimal;
   }
-
-  li + li {
-    margin-top: 5px;
+  li {
+    padding-left: 4px;
   }
-
+  li + li {
+    margin-top: 8px;
+  }
   li::marker {
     color: var(--doc-accent);
-    font-weight: 600;
+    font-weight: 500;
   }
 `;
 
 const SectionNav = styled.nav`
   position: sticky;
-  top: 24px;
+  top: 104px;
   align-self: start;
-
+  max-height: calc(100dvh - 120px);
+  overflow-y: auto;
+  padding: 4px;
   @media (max-width: 1120px) {
     display: none;
   }
 `;
 
-const InlineSectionNav = styled.details`
-  margin: 0 0 18px;
-  padding: 8px 12px;
-  border: 1px solid var(--doc-border);
-  border-radius: 6px;
-  font-size: 14px;
-
-  summary {
-    color: var(--doc-heading);
-    cursor: pointer;
-  }
-
-  &[open] summary {
-    margin-bottom: 8px;
-  }
-
-  @media (min-width: 1121px) {
-    display: none;
+const InlineSectionNav = styled.nav`
+  display: none;
+  @media (min-width: 741px) and (max-width: 1120px) {
+    display: flex;
+    gap: 5px 16px;
+    flex-wrap: wrap;
+    margin: -10px 0 18px;
+    a {
+      border: none;
+      padding: 0;
+    }
   }
 `;
 
 const TocLink = styled(Link)`
   display: block;
-  padding: 4px 0 4px 11px;
-  border-left: 1px solid var(--doc-border);
+  padding: 7px 0 7px 14px;
+  border-left: 2px solid var(--doc-border);
   color: var(--doc-muted);
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: 14px;
+  line-height: 1.55;
   text-decoration: none;
-
   &:hover,
   &[aria-current] {
     border-color: var(--doc-accent);
@@ -250,8 +341,72 @@ const TocLink = styled(Link)`
   }
 `;
 
-const Term = styled.strong`
-  font-weight: 650;
+const MenuTrigger = styled.button`
+  display: none;
+  @media (max-width: 740px) {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 42px;
+    color: white;
+  }
+`;
+
+const MobileNav = styled.dialog`
+  inset: 0;
+  overscroll-behavior: contain;
+  margin: 0;
+  padding: 20px;
+  width: min(86vw, 360px);
+  height: 100dvh;
+  max-height: none;
+  background: #0f122a;
+  color: var(--doc-heading);
+  border-right: 1px solid var(--doc-border);
+  &::backdrop {
+    background: #020419bf;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+  }
+  button {
+    padding: 4px 8px;
+    color: var(--doc-accent);
+  }
+  nav + nav {
+    margin-top: 26px;
+  }
+`;
+
+const Pager = styled.nav`
+  display: flex;
+  gap: 12px;
+  margin-top: 46px;
+  a {
+    display: grid;
+    flex: 1;
+    gap: 3px;
+    padding: 15px 20px;
+    border-radius: 14px;
+    color: var(--doc-heading);
+    background: var(--doc-panel);
+    border: 1px solid var(--doc-border);
+    font-size: 16px;
+    text-decoration: none;
+  }
+  a:hover {
+    border-color: #8c82ee;
+  }
+  a[rel="next"] {
+    text-align: right;
+  }
+  small {
+    font-size: 13px;
+    color: var(--doc-accent);
+  }
 `;
 
 const TermDetail = styled.small`
@@ -285,7 +440,7 @@ function DocRunView({ run }: { run: DocRun }) {
 
   return (
     <>
-      <Term style={{ color: run.color }}>{run.text}</Term>
+      <DocTerm $color={run.color}>{run.text}</DocTerm>
       {run.detail && <TermDetail lang="en">{run.detail}</TermDetail>}
     </>
   );
@@ -395,18 +550,37 @@ export function DocsPage() {
   const { pathname, hash, key } = useLocation();
   const chapter = findChapter(section);
   const headings = chapterHeadings(chapter);
+  const index = gameDocs.indexOf(chapter);
+  const previous = gameDocs[index - 1];
+  const next = gameDocs[index + 1];
+  const menu = useRef<HTMLDialogElement>(null);
+  const article = useRef<HTMLElement>(null);
   const [current, setCurrent] = useState<string | undefined>(headings[0]?.id);
 
   useLayoutEffect(() => {
+    menu.current?.close();
     const id = hash.slice(1);
     const target = chapterHeadings(chapter).some((heading) => heading.id === id)
       ? document.getElementById(id)
       : null;
-    if (target) {
-      target.scrollIntoView();
-    } else {
+    if (!target || !article.current) {
       window.scrollTo(0, 0);
+      return;
     }
+    // Fonts and the contract table may settle after a direct link opens.
+    // Keep the heading in view only until the reader starts navigating.
+    target.scrollIntoView();
+    const observer = new ResizeObserver(() => target.scrollIntoView());
+    observer.observe(article.current);
+    const events = ["wheel", "touchstart", "keydown", "pointerdown"];
+    const stop = () => {
+      observer.disconnect();
+      events.forEach((event) => window.removeEventListener(event, stop));
+    };
+    events.forEach((event) =>
+      window.addEventListener(event, stop, { passive: true }),
+    );
+    return stop;
   }, [chapter, hash, key]);
 
   useEffect(() => {
@@ -417,7 +591,7 @@ export function DocsPage() {
 
     const update = () => {
       const visible = nodes.find(
-        (node) => node.getBoundingClientRect().top <= 80,
+        (node) => node.getBoundingClientRect().top <= 120,
       );
       const atBottom =
         window.scrollY > 0 &&
@@ -447,41 +621,96 @@ export function DocsPage() {
     </TocLink>
   ));
 
+  const chapters = gameDocs.map((item) => (
+    <ChapterLink
+      key={item.id}
+      to={`/docs/${item.id}`}
+      aria-current={item.id === chapter.id ? "page" : undefined}
+    >
+      <ChapterIcon id={item.id} />
+      {item.title}
+    </ChapterLink>
+  ));
+
   return (
-    <Shell>
+    <Shell lang="zh-CN" className="df-reading">
       <Header>
         <HeaderInner>
-          <Brand to="/docs/overview">
-            <img src="/darkforest-punk-logo-v2.png" alt="Dark Forest Punk" />
+          <MenuTrigger
+            type="button"
+            aria-label="打开目录"
+            onClick={() => menu.current?.showModal()}
+          >
+            <svg
+              width="22"
+              height="22"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth="2"
+              aria-hidden="true"
+            >
+              <path d="M2 5h20M2 12h20M2 19h14" />
+            </svg>
+          </MenuTrigger>
+          <Brand to="/docs/overview" aria-label="Dark Forest Punk 游戏文档">
+            <DFPMark />
             <span>游戏文档</span>
           </Brand>
-          <GameToolbarLink to="/">
-            <span aria-hidden="true">←</span> 返回游戏
-          </GameToolbarLink>
+          <DocSearch />
+          <ReturnLink to="/">
+            <span aria-hidden="true">←</span>返回游戏
+          </ReturnLink>
         </HeaderInner>
       </Header>
+      <MobileNav
+        ref={menu}
+        aria-label="游戏文档目录"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) menu.current?.close();
+        }}
+      >
+        <header>
+          本页目录
+          <button type="button" onClick={() => menu.current?.close()}>
+            关闭
+          </button>
+        </header>
+        <nav aria-label="本页目录">{sectionLinks}</nav>
+        <nav aria-label="文档章节">
+          <SideLabel>文档章节</SideLabel>
+          {chapters}
+        </nav>
+      </MobileNav>
       <Layout>
         <Side aria-label="文档章节">
           <SideLabel>文档章节</SideLabel>
-          {gameDocs.map((item) => (
-            <ChapterLink
-              key={item.id}
-              to={`/docs/${item.id}`}
-              aria-current={item.id === chapter.id ? "page" : undefined}
-            >
-              {item.title}
-            </ChapterLink>
-          ))}
+          {chapters}
         </Side>
         <main>
-          <Article aria-labelledby="doc-title">
-            <Title id="doc-title">{chapter.title}</Title>
-            <InlineSectionNav key={chapter.id}>
-              <summary>本页目录</summary>
-              <nav aria-label="本页目录">{sectionLinks}</nav>
+          <Article ref={article} aria-labelledby="doc-title">
+            <Cover>
+              <small>CHAPTER {String(index + 1).padStart(2, "0")}</small>
+              <Title id="doc-title">{chapter.title}</Title>
+            </Cover>
+            <InlineSectionNav aria-label="本页目录">
+              {sectionLinks}
             </InlineSectionNav>
             <Blocks blocks={chapter.blocks} />
           </Article>
+          <Pager aria-label="章节翻页">
+            {previous && (
+              <Link rel="prev" to={`/docs/${previous.id}`}>
+                <small>← 上一章</small>
+                {previous.title}
+              </Link>
+            )}
+            {next && (
+              <Link rel="next" to={`/docs/${next.id}`}>
+                <small>下一章 →</small>
+                {next.title}
+              </Link>
+            )}
+          </Pager>
         </main>
         <SectionNav aria-label="本页目录">
           <SideLabel>本页目录</SideLabel>

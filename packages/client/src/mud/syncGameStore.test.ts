@@ -197,6 +197,7 @@ it("hands off a local animation once the retry succeeds and the fleet queue is a
       getIsHighPerfMode: () => false,
     },
     getViewport: () => ({
+      scale: 1,
       viewportWidth: 320,
       viewportHeight: 240,
       worldToCanvasCoords: (point: object) => point,
@@ -256,6 +257,15 @@ it("hands off a local animation once the retry succeeds and the fleet queue is a
     voyageRenderer.queueVoyages();
     expect(drawFleetMarker).toHaveBeenCalledTimes(1);
     expect(drawFleetMarker.mock.calls[0][0]).toEqual({ x: 60, y: 50 });
+    expect(queueLineWorld).toHaveBeenCalledTimes(1);
+    expect(queueLineWorld).toHaveBeenCalledWith(
+      origin,
+      destination,
+      expect.any(Array),
+      expect.any(Number),
+      expect.any(Number),
+      { length: 7, gap: 6 },
+    );
     drawFleetMarker.mockClear();
     queueLineWorld.mockClear();
 
@@ -277,6 +287,12 @@ it("hands off a local animation once the retry succeeds and the fleet queue is a
       expect.any(Number),
       expect.any(Number),
     );
+    for (const [start, end, , , , dash] of queueLineWorld.mock.calls) {
+      expect(dash).toBeUndefined();
+      for (const point of [start, end]) {
+        expect(Number.isFinite(point.x) && Number.isFinite(point.y)).toBe(true);
+      }
+    }
     expect(drawFleetMarker).toHaveBeenCalledWith(
       { x: 60, y: 50 },
       origin,

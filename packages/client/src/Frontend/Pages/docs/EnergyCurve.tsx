@@ -52,14 +52,14 @@ const Den = styled.span`
 const Figure = styled.figure`
   margin: 0 0 16px;
   padding: 14px 14px 10px;
-  border: 1px solid rgba(0, 220, 130, 0.28);
-  border-radius: 4px;
-  background: rgba(0, 220, 130, 0.06);
+  border: 1px solid var(--doc-border);
+  border-radius: 14px;
+  background: var(--doc-panel);
 `;
 
 const FormulaLabel = styled.div`
   margin: 8px 0 2px;
-  color: ${dfstyles.colors.subtext};
+  color: var(--doc-muted);
   font-size: 13px;
 `;
 
@@ -77,7 +77,7 @@ const MathLine = styled.div`
 
 const Legend = styled.p`
   margin: 0 0 8px;
-  color: ${dfstyles.colors.subtext};
+  color: var(--doc-muted);
   font-size: 13px;
   line-height: 1.6;
 `;
@@ -90,7 +90,7 @@ const Chart = styled.svg`
 
 const Caption = styled.figcaption`
   margin-top: 4px;
-  color: ${dfstyles.colors.subtext};
+  color: var(--doc-muted);
   font-size: 13px;
   line-height: 1.5;
 `;

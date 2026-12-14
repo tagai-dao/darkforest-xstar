@@ -1,13 +1,20 @@
 import styled from "styled-components";
 
+// Keep the map hue while making darker materials readable on the navy background.
+export const DocTerm = styled.strong<{ $color: string }>`
+  font-weight: 600;
+  color: ${({ $color }) => $color};
+  color: oklch(from ${({ $color }) => $color} max(l, 0.72) c h);
+`;
+
 export const DocTableFrame = styled.div`
   margin: 16px 0 22px;
   overflow-x: auto;
   scrollbar-width: thin;
   scrollbar-color: #52657a #111a28;
   border: 1px solid var(--doc-border);
-  border-radius: 8px;
-  background: #101824;
+  border-radius: 14px;
+  background: var(--doc-panel);
 
   &::-webkit-scrollbar {
     display: block;
@@ -36,7 +43,7 @@ export const DocTable = styled.table`
   }
 
   thead th {
-    background: #1a2535;
+    background: #212445;
     color: var(--doc-heading);
     font-weight: 650;
   }
@@ -47,7 +54,11 @@ export const DocTable = styled.table`
   }
 
   tbody tr:nth-child(even) {
-    background: #131e2c;
+    background: #191c37;
+  }
+
+  tbody tr:hover {
+    background: #242748;
   }
 
   tbody tr:last-child > * {

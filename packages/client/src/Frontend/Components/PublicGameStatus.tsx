@@ -17,6 +17,7 @@ import {
 } from "../../Backend/GameLogic/moveOrder";
 import { engineConsts } from "../../Shared/renderer/EngineConsts";
 import Viewport from "../Game/Viewport";
+import { mapPanel } from "../Styles/mapPanel";
 import { useUIManager } from "../Utils/AppHooks";
 import { getMaterialColor } from "../Utils/materialColor";
 import UIEmitter, {
@@ -58,15 +59,11 @@ const Panel = styled.div`
   box-sizing: border-box;
   width: min(288px, calc(100% - 32px));
   padding: 12px 14px;
-  background: linear-gradient(155deg, rgb(19 32 51 / 97%), rgb(10 17 29 / 97%));
-  border: 1px solid #2b4058;
-  border-radius: 9px;
-  box-shadow: 0 12px 32px rgb(2 5 12 / 36%);
-  color: #dce8f6;
-  font-family: system-ui, "PingFang SC", sans-serif;
+  max-height: calc(100dvh - 70px);
+  overflow-y: auto;
+  ${mapPanel}
   font-size: 12px;
   line-height: 1.7;
-  font-variant-numeric: tabular-nums;
 `;
 
 const HomeNotice = styled.div`
@@ -108,9 +105,9 @@ const InfoGroup = styled.div`
   gap: 2px;
   margin: 6px 0;
   padding: 6px 8px;
-  border: 1px solid #2c435d;
-  border-radius: 5px;
-  background: #101c2d;
+  border: 1px solid #404977;
+  border-radius: 8px;
+  background: #0c122b;
 `;
 
 const RewardLine = styled.div`
@@ -129,10 +126,12 @@ const RefreshButton = styled.button`
   background: none;
   border: none;
   padding: 0;
-  color: #9be7ff;
+  color: #78f8df;
   font: inherit;
   cursor: pointer;
-  text-decoration: underline;
+  &:hover {
+    text-decoration: underline;
+  }
 
   &:disabled {
     color: #6d7b8c;
@@ -147,20 +146,24 @@ const CollapseButton = styled.button`
   background: none;
   border: none;
   padding: 0;
-  color: #9be7ff;
+  color: #78f8df;
   font: inherit;
   cursor: pointer;
-  text-decoration: underline;
+  &:hover {
+    text-decoration: underline;
+  }
 `;
 
 const ClaimButton = styled.button`
   background: none;
   border: none;
   padding: 0;
-  color: #9be7ff;
+  color: #78f8df;
   font: inherit;
   cursor: pointer;
-  text-decoration: underline;
+  &:hover {
+    text-decoration: underline;
+  }
 
   &:disabled {
     color: #6d7b8c;
@@ -179,7 +182,7 @@ const WalletAction = styled(ClaimButton)`
   }
 
   &:focus-visible {
-    outline: 1px solid #9be7ff;
+    outline: 1px solid #78f8df;
     outline-offset: 3px;
   }
 `;
@@ -191,9 +194,9 @@ const CombatStats = styled.dl`
   column-gap: 12px;
   margin: 6px 0;
   padding: 4px 8px 5px;
-  border: 1px solid #344966;
-  border-radius: 5px;
-  background: linear-gradient(120deg, #172941, #111d2c);
+  border: 1px solid #484882;
+  border-radius: 8px;
+  background: linear-gradient(120deg, #30285f, #1a2444);
   color: #bfd6ed;
 
   dd {
@@ -245,9 +248,9 @@ const OpenButton = styled.button`
   width: 100%;
   min-height: 54px;
   padding: 6px 9px;
-  background: #14263b;
-  border: 1px solid #2c435d;
-  border-radius: 5px;
+  background: #242b54;
+  border: 1px solid #404977;
+  border-radius: 8px;
   color: #d8eafb;
   font: inherit;
   cursor: pointer;
@@ -266,8 +269,8 @@ const OpenButton = styled.button`
 
   &:hover,
   &[aria-expanded="true"] {
-    background: #203b55;
-    border-color: #496984;
+    background: #343d78;
+    border-color: #8d8fff;
   }
 
   &:focus-visible {
@@ -308,9 +311,9 @@ const WalletDetails = styled.dl`
   gap: 2px 12px;
   margin: 6px 0;
   padding: 6px 8px;
-  background: #101c2d;
-  border: 1px solid #25394e;
-  border-radius: 5px;
+  background: #0c122b;
+  border: 1px solid #32365c;
+  border-radius: 8px;
 
   dt {
     color: #a9bdd4;
@@ -464,6 +467,7 @@ export function PublicGameStatus({
   const pass = useComponentValue(GamePassNFT, singletonEntity);
   const account = uiManager.getAccount()?.toLowerCase() as Address | undefined;
   const guild = useCurrentGuild(account);
+  const noGuildLabel = guild.ready ? "未加入" : "同步中…";
   const claimKey = [publicClient.uid, worldAddress, account].join(":");
   const currentClaim = claimCopy?.key === claimKey ? claimCopy : undefined;
   const canCheckClaim = Boolean(
@@ -904,11 +908,7 @@ export function PublicGameStatus({
                 }}
               >
                 <AssetValue title={guild.guildId ? guild.name : undefined}>
-                  {guild.guildId
-                    ? guild.name
-                    : guild.ready
-                      ? "未加入"
-                      : "同步中…"}
+                  {guild.guildId ? guild.name : noGuildLabel}
                 </AssetValue>
                 <AssetLabel>公会</AssetLabel>
               </OpenButton>
