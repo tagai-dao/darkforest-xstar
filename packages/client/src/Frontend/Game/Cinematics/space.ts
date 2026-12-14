@@ -197,7 +197,7 @@ export function sky(scene: T.Scene) {
   mat.side = T.BackSide;
   const dome = mesh(scene, new T.SphereGeometry(58, 64, 36), mat);
   dome.rotation.y = 1.69;
-  const texture = new T.TextureLoader().load("/lobby-nebula.webp");
+  const texture = new T.TextureLoader().load("/cosmos-2048.webp");
   texture.colorSpace = T.SRGBColorSpace;
   texture.repeat.set(2.65, 2.25);
   texture.offset.set(-0.77, -0.59);

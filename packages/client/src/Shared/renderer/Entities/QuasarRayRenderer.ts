@@ -24,14 +24,9 @@ export class QuasarRayRenderer
 
   constructor(manager: GameGLManager) {
     super(manager, QUASARRAY_PROGRAM_DEFINITION);
-    const { gl } = this.manager;
-
     this.quad3Buffer = EngineUtils.makeEmptyQuad();
     this.quad2BufferTop = EngineUtils.makeQuadVec2(-1, 1, 1, 0);
     this.quad2BufferBot = EngineUtils.makeQuadVec2(-1, 0, 1, -1);
-
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
   }
 
   public queueQuasarRayScreen(

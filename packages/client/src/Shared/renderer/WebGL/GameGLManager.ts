@@ -20,6 +20,31 @@ export class GameGLManager extends WebGLManager {
     );
   }
 
+  // Input, camera, text and overlay positions stay in CSS pixels. Only the GPU
+  // buffer scales with the display. Bound fill cost on dense mobile screens.
+  pixelRatio = 1;
+
+  public prepareFrame(
+    width: number,
+    height: number,
+    deviceScale: number,
+    fast: boolean,
+  ) {
+    if (width <= 0 || height <= 0) return;
+    const scale = fast
+      ? 1
+      : Math.max(
+          1,
+          Math.min(deviceScale, 2, Math.sqrt(4200000 / (width * height))),
+        );
+    const w = Math.round(width * scale);
+    const h = Math.round(height * scale);
+    if (this.canvas.width !== w) this.canvas.width = w;
+    if (this.canvas.height !== h) this.canvas.height = h;
+    this.pixelRatio = w / width;
+    this.setProjectionMatrix(width, height);
+  }
+
   public clear() {
     const { gl } = this;
     super.clear(

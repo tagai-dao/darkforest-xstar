@@ -424,7 +424,7 @@ const Page = styled.main`
     inset: 0;
     background:
       linear-gradient(180deg, rgb(10 14 23 / 18%), rgb(10 14 23 / 75%)),
-      url("/lobby-starfield.webp") center top / cover no-repeat;
+      var(--cosmos) center top / cover no-repeat;
     pointer-events: none;
     content: "";
   }

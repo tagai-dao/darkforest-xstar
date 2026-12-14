@@ -259,8 +259,9 @@ export const SPACE_PROGRAM_DEFINITION = {
       // Shared world coordinates keep the terrain fixed beneath the range rings.
       float mist = cnoise(vec3(world / 3300., ${u.time} * .005));
       float density = smoothstep(-.62, .72, mist);
-      vec3 lit = vec3(.015,.023,.063) + sector * (.80 + .56 * density);
-      outColor = vec4(lit, .47);
+      // Tint explored sectors without covering the faint stars in a gray veil.
+      vec3 lit = vec3(.005,.009,.025) + sector * (.67 + .45 * density);
+      outColor = vec4(lit, .31);
     }
   `,
 };

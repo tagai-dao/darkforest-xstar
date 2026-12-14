@@ -404,8 +404,15 @@ export class Renderer {
        an early flush() somewhere. */
 
   private draw() {
-    // write matrix uniform
-    this.glManager.setProjectionMatrix();
+    const isHighPerfMode = this.context.getBooleanSetting(
+      Setting.HighPerformanceRendering,
+    );
+    this.glManager.prepareFrame(
+      this.viewport.viewportWidth,
+      this.viewport.viewportHeight,
+      window.devicePixelRatio || 1,
+      isHighPerfMode,
+    );
 
     // clear all
     this.overlay2dRenderer.clear();
@@ -430,9 +437,6 @@ export class Renderer {
       Setting.RendererColorDeadSpace,
     );
 
-    const isHighPerfMode = this.context.getBooleanSetting(
-      Setting.HighPerformanceRendering,
-    );
     const disableEmojis = this.context.getBooleanSetting(
       Setting.DisableEmojiRendering,
     );

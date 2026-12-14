@@ -38,7 +38,7 @@ const CanvasWrapper = styled.div`
       rgb(4 8 19 / 64%) 100%
     ),
     linear-gradient(rgb(6 12 24 / 31%), rgb(6 12 24 / 56%)),
-    url("/lobby-starfield.webp") center / cover no-repeat #080e1d;
+    var(--cosmos) center / cover no-repeat #080e1d;
 
   canvas {
     width: 100%;
@@ -55,14 +55,6 @@ const CanvasWrapper = styled.div`
       height: auto;
       display: none;
     }
-  }
-  // TODO put this into a global style
-  canvas,
-  img {
-    image-rendering: -moz-crisp-edges;
-    image-rendering: -webkit-crisp-edges;
-    image-rendering: pixelated;
-    image-rendering: crisp-edges;
   }
 `;
 

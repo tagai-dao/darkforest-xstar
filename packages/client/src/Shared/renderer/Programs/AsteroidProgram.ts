@@ -24,6 +24,7 @@ export const ASTEROID_PROGRAM_DEFINITION = {
   uniforms: {
     matrix: { name: u.matrix, type: UniformType.Mat4 },
     now: { name: u.now, type: UniformType.Float },
+    pixelRatio: { name: "u_pixelRatio", type: UniformType.Float },
   },
   attribs: {
     position: {
@@ -65,6 +66,7 @@ export const ASTEROID_PROGRAM_DEFINITION = {
     in float ${a.seed};
 
     uniform mat4 ${u.matrix};
+    uniform float u_pixelRatio;
     uniform float ${u.now};
 
     out vec4 ${v.color};
@@ -101,7 +103,7 @@ export const ASTEROID_PROGRAM_DEFINITION = {
 
       float delRad = 1.0 + 0.3 * sin(theta);
       ${v.darken} = 0.8 + 0.2 * sin(theta);
-      gl_PointSize = 2.0 * radius * delRad;
+      gl_PointSize = 2.0 * radius * delRad * u_pixelRatio;
 
       ${v.seed} = mod(${a.seed}, 997.);
     }

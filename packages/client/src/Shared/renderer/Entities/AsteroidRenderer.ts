@@ -14,7 +14,7 @@ import type { GameGLManager } from "../WebGL/GameGLManager";
 import { GenericRenderer } from "../WebGL/GenericRenderer";
 
 export class AsteroidRenderer
-  extends GenericRenderer<typeof ASTEROID_PROGRAM_DEFINITION>
+  extends GenericRenderer<typeof ASTEROID_PROGRAM_DEFINITION, GameGLManager>
   implements AsteroidRendererType
 {
   viewport: GameViewport;
@@ -64,6 +64,7 @@ export class AsteroidRenderer
   public setUniforms() {
     this.uniformSetters.matrix(this.manager.projectionMatrix);
     this.uniformSetters.now(EngineUtils.getNow());
+    this.uniformSetters.pixelRatio(this.manager.pixelRatio);
   }
 
   public flush() {

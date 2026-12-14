@@ -1,3 +1,15 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+:root {
+  --cosmos: url("/cosmos-2048.webp");
+}
+
+@media (min-width: 2049px),
+  (min-height: 1153px),
+  (min-resolution: 1.25dppx) and (min-width: 701px) {
+  :root {
+    --cosmos: url("/cosmos-4096.webp");
+  }
+}

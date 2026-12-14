@@ -23,9 +23,10 @@ export class WebGLManager {
     this.setProjectionMatrix();
   }
 
-  public setProjectionMatrix(): void {
-    const height = this.canvas.height;
-    const width = this.canvas.width;
+  public setProjectionMatrix(
+    width = this.canvas.width,
+    height = this.canvas.height,
+  ): void {
     const depth = 100; // arbitrary # which represents max zidx
 
     // projects xy onto clip space and also compresses z

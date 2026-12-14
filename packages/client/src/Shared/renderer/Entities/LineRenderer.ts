@@ -62,10 +62,11 @@ export class LineRenderer
 
     const { x: dX, y: dY } = this.getOffset(start, end);
 
-    // Calculate half-width for centered line
-    const halfWidth = width / 2;
-    // note that width actually scales 2x - it goes 1, 3, 5, etc
-    for (let i = -halfWidth; i <= halfWidth; i++) {
+    // WebGL lines are one physical pixel wide, even on a Retina display.
+    const ratio = this.manager.pixelRatio;
+    const strokes = Math.max(1, Math.round((Math.floor(width) + 1) * ratio));
+    for (let j = 0; j < strokes; j++) {
+      const i = (j - (strokes - 1) * 0.5) / ratio;
       posA.setVertex(
         // prettier-ignore
         [

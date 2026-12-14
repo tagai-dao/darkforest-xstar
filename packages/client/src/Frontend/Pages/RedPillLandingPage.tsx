@@ -141,7 +141,7 @@ const LoadingContent = styled.div`
   place-items: center;
   background:
     linear-gradient(#080c24ab, #080921e6),
-    url("/lobby-nebula.webp") 70% center / cover;
+    var(--cosmos) 70% center / cover;
 `;
 
 const LoadingPanel = styled.div`
