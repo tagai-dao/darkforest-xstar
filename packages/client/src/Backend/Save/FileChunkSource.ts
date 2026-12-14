@@ -12,15 +12,19 @@ import type {
   WorldLocation,
 } from "@df/types";
 
-import type { PersistedChunk } from "../../_types/darkforest/api/ChunkStoreTypes";
-import { MAX_CHUNK_SIZE } from "../../Frontend/Utils/constants";
+import type {
+  ChunkId,
+  PersistedChunk,
+} from "../../_types/darkforest/api/ChunkStoreTypes";
+import { MAX_CHUNK_SIZE, MIN_CHUNK_SIZE } from "../../Frontend/Utils/constants";
 import {
+  addToChunkMap,
   getChunkKey,
   getChunkOfSideLengthContainingPoint,
   toExploredChunk,
 } from "../Miner/ChunkUtils";
 import type { SerializedPlugin } from "../Plugins/SerializedPlugin";
-import { BOARD_LOG_NAME, parseBoardLog } from "./BoardLog";
+import { BOARD_LOG_NAME, type BoardPosition, readBoardFile } from "./BoardLog";
 import { type GameSaveFiles, parseGameSave } from "./GameSave";
 
 const GRID_CELL = 1024;
@@ -155,19 +159,83 @@ export interface WatchChunkStore {
 }
 
 export function memoryChunkStoreFromSave(save: GameSaveFiles): WatchChunkStore {
-  const chunks = new Map<string, Chunk>();
+  const chunks = new Map<ChunkId, Chunk>();
   const grid = new ChunkGrid();
   let homes = save.homeLocations.map((location) => location as WorldLocation);
 
-  function addChunk(chunk: Chunk): void {
-    // 日志里已经是合成后的块。按文件原样放进画面。
+  function putChunk(chunk: Chunk): void {
     const key = getChunkKey(chunk.chunkFootprint);
-    const previous = chunks.get(key);
-    if (previous) {
-      grid.remove(previous);
-    }
     chunks.set(key, chunk);
     grid.add(chunk);
+  }
+
+  function deleteChunk(chunk: Chunk): void {
+    const key = getChunkKey(chunk.chunkFootprint);
+    const stored = chunks.get(key);
+    if (stored) {
+      grid.remove(stored);
+      chunks.delete(key);
+    }
+  }
+
+  function addChunk(chunk: Chunk): void {
+    const {
+      bottomLeft: { x, y },
+      sideLength,
+    } = chunk.chunkFootprint;
+    // Old per-file saves may have nonstandard footprints. Keep them as-is.
+    if (
+      !Number.isSafeInteger(x) ||
+      !Number.isSafeInteger(y) ||
+      !Number.isSafeInteger(sideLength) ||
+      sideLength < MIN_CHUNK_SIZE ||
+      sideLength > MAX_CHUNK_SIZE ||
+      sideLength & (sideLength - 1) ||
+      x % sideLength ||
+      y % sideLength
+    ) {
+      deleteChunk(chunk);
+      putChunk(chunk);
+      return;
+    }
+    const parent = getChunkByFootprint(chunk.chunkFootprint);
+    if (parent) {
+      if (chunk.planetLocations.length === 0) return;
+      const planets = new Map(
+        parent.planetLocations.map((location) => [location.hash, location]),
+      );
+      for (const location of chunk.planetLocations)
+        planets.set(location.hash, location);
+      deleteChunk(parent);
+      putChunk({ ...parent, planetLocations: [...planets.values()] });
+      return;
+    }
+    if (sideLength > MIN_CHUNK_SIZE) {
+      const planets = new Map(
+        chunk.planetLocations.map((location) => [location.hash, location]),
+      );
+      for (const child of grid.near(
+        x,
+        y,
+        x + sideLength - 1,
+        y + sideLength - 1,
+      )) {
+        const { bottomLeft, sideLength: size } = child.chunkFootprint;
+        if (
+          bottomLeft.x < x ||
+          bottomLeft.y < y ||
+          bottomLeft.x + size > x + sideLength ||
+          bottomLeft.y + size > y + sideLength
+        )
+          continue;
+        for (const location of child.planetLocations) {
+          if (!planets.has(location.hash)) planets.set(location.hash, location);
+        }
+        deleteChunk(child);
+      }
+      chunk = { ...chunk, planetLocations: [...planets.values()] };
+    }
+    addToChunkMap(chunks, chunk, putChunk, deleteChunk, MAX_CHUNK_SIZE);
   }
 
   for (const persisted of save.chunks) {
@@ -198,14 +266,7 @@ export function memoryChunkStoreFromSave(save: GameSaveFiles): WatchChunkStore {
     chunksNear: (left, bottom, right, top) =>
       grid.near(left, bottom, right, top),
     addChunk,
-    deleteChunk(chunk) {
-      const key = getChunkKey(chunk.chunkFootprint);
-      const stored = chunks.get(key);
-      if (stored) {
-        grid.remove(stored);
-        chunks.delete(key);
-      }
-    },
+    deleteChunk,
     async getHomeLocations() {
       return homes;
     },
@@ -261,8 +322,7 @@ export function pathsToReread(
   return next;
 }
 
-export type BoardCursor = {
-  offset: number;
+export type BoardCursor = BoardPosition & {
   homeModified: number;
   homeSize: number;
   /** actions.ndjson 已读完的字节。 */
@@ -392,21 +452,11 @@ export async function readWalletTail(
   homeText?: string;
   priceText?: string;
 }> {
-  const chunks: PersistedChunk[] = [];
+  let chunks: PersistedChunk[] = [];
   let replace = false;
   try {
     const handle = await root.getFileHandle(BOARD_LOG_NAME);
-    const file = await handle.getFile();
-    if (file.size < cursor.offset) {
-      cursor.offset = 0;
-      replace = true;
-    }
-    if (file.size > cursor.offset) {
-      const text = await file.slice(cursor.offset).text();
-      const parsed = parseBoardLog(text);
-      chunks.push(...parsed.chunks);
-      cursor.offset += parsed.byteLength;
-    }
+    ({ chunks, replace } = await readBoardFile(await handle.getFile(), cursor));
   } catch {
     // 日志还没出现。下一轮再看。
   }

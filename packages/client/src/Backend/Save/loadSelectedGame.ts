@@ -2,7 +2,7 @@ import { createPublicClient, type Hex, http } from "viem";
 
 import type { NetworkConfig } from "../../mud/getNetworkConfig";
 
-import { BOARD_LOG_NAME, parseBoardLog } from "./BoardLog";
+import { BOARD_LOG_NAME, type BoardPosition, readBoardFile } from "./BoardLog";
 import {
   decideGameStatus,
   endedGameNotice,
@@ -46,8 +46,7 @@ export type LoadedGame = {
   save: GameSaveFiles;
   homeReady: boolean;
   directory: DirectoryHandle;
-  /** knownBoard.ndjson 里已经读完的字节。下一轮只读这之后的内容。 */
-  boardOffset: number;
+  boardPosition: BoardPosition;
 };
 
 export type RejectedGame = {
@@ -66,6 +65,14 @@ async function listFiles(
 ): Promise<{ path: string; handle: FileSystemFileHandle }[]> {
   const files: { path: string; handle: FileSystemFileHandle }[] = [];
   for await (const [name, handle] of dir.entries()) {
+    if (
+      prefix === "" &&
+      (name === BOARD_LOG_NAME ||
+        name === `${BOARD_LOG_NAME}.lock` ||
+        (name.startsWith(`${BOARD_LOG_NAME}.compact-`) &&
+          name.endsWith(".tmp")))
+    )
+      continue;
     // 地图已经收成一个日志时，不再打开 knownBoard 里的旧文件。
     if (skipBoardDir && prefix === "" && name === "knownBoard") {
       continue;
@@ -211,14 +218,13 @@ export async function loadSelectedGame(
     };
   }
 
-  let hasBoardLog = false;
+  let boardHandle: FileSystemFileHandle | undefined;
   try {
-    await wallet.getFileHandle(BOARD_LOG_NAME);
-    hasBoardLog = true;
+    boardHandle = await wallet.getFileHandle(BOARD_LOG_NAME);
   } catch {
-    hasBoardLog = false;
+    // Older saves put their map in the knownBoard directory.
   }
-  const entries = await listFiles(wallet, "", hasBoardLog);
+  const entries = await listFiles(wallet, "", boardHandle !== undefined);
   const files = await readFiles(entries, onProgress);
   if (!files.has("agent.json")) {
     return {
@@ -256,12 +262,13 @@ export async function loadSelectedGame(
     }
   }
 
-  let boardOffset = 0;
-  const log = files.get(BOARD_LOG_NAME);
-  if (log !== undefined) {
-    const parsed = parseBoardLog(log);
-    save.chunks = parsed.chunks;
-    boardOffset = parsed.byteLength;
+  const boardPosition: BoardPosition = { offset: 0 };
+  if (boardHandle) {
+    const { chunks } = await readBoardFile(
+      await boardHandle.getFile(),
+      boardPosition,
+    );
+    save.chunks = chunks;
   }
   return {
     ok: true,
@@ -269,6 +276,6 @@ export async function loadSelectedGame(
     save,
     homeReady: save.homeLocations.length > 0,
     directory: wallet,
-    boardOffset,
+    boardPosition,
   };
 }

@@ -1771,15 +1771,13 @@ export function RedPillLandingPage() {
     const watch = async () => {
       while (!stopped) {
         try {
-          const { chunks, replace, homeText } = await readWalletTail(
-            handle,
-            boardCursorRef.current,
-          );
-          if (stopped) {
-            return;
-          }
           const manager = gameManagerRef.current;
           if (manager) {
+            const { chunks, replace, homeText } = await readWalletTail(
+              handle,
+              boardCursorRef.current,
+            );
+            if (stopped) return;
             if (replace) {
               manager.replaceWatchedChunks(chunks.map(toExploredChunk));
             } else {
@@ -1810,10 +1808,8 @@ export function RedPillLandingPage() {
         } catch (error) {
           console.error(error);
         }
-        // 等这一帧画完再读下一轮。没有新字节时也不会空等 1 秒。
-        await new Promise<void>((resolve) => {
-          requestAnimationFrame(() => resolve());
-        });
+        // Match the explorer's append interval instead of probing files every frame.
+        await new Promise<void>((resolve) => setTimeout(resolve, 500));
       }
     };
     void watch();
@@ -1922,7 +1918,7 @@ export function RedPillLandingPage() {
       gateSeededRef.current = true;
       folderHandleRef.current = result.directory;
       boardCursorRef.current = {
-        offset: result.boardOffset,
+        ...result.boardPosition,
         homeModified: 0,
         homeSize: 0,
         actionsOffset: 0,
