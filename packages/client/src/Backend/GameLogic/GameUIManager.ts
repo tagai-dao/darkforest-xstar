@@ -103,6 +103,8 @@ import { ViewportEntities } from "./ViewportEntities";
 // Hover delay in milliseconds
 const MULTI_MOVE_HOVER_DELAY = 500;
 
+const STOPWATCH = "/sounds/stopwatch.wav";
+const GEAR_TEETH = ["/sounds/ratchet-a.wav", "/sounds/ratchet-b.wav"];
 // 爆炸声的最短间隔：一次可能连炸好几颗，间隔内只响一次
 const EXPLOSION_COOLDOWN_MS = 800;
 
@@ -2814,6 +2816,8 @@ export class GameUIManager extends EventEmitter {
     }
   }
 
+  private nextGearTooth = 0;
+
   // 看见过还在飞的自己的舰队。落地只响一次，进页面时已经到了的不响。
   private readonly arrivalMemory = {
     flying: new Set<string>(),
@@ -2842,9 +2846,9 @@ export class GameUIManager extends EventEmitter {
     return getBooleanSetting(this.soundConfig(), Setting.EffectsEnabled);
   }
 
-  private playUiEffect(src: string) {
+  private playUiEffect(src: string, maxDelayMs?: number) {
     if (!this.uiSoundOn()) return;
-    playEffect(src, this.effectVolume());
+    playEffect(src, this.effectVolume(), maxDelayMs);
   }
 
   /** 星球被炸毁：间隔够长才响，避免一次连炸几颗时声音叠成一片。 */
@@ -2857,7 +2861,8 @@ export class GameUIManager extends EventEmitter {
   }
 
   private startArrivalWatch() {
-    preloadEffect("/sounds/hover.ogg");
+    preloadEffect(STOPWATCH);
+    for (const sound of GEAR_TEETH) preloadEffect(sound);
     preloadEffect("/sounds/click.ogg");
     preloadEffect("/sounds/arrive.ogg");
     this.arrivalWatch = window.setInterval(() => this.noteArrivals(), 400);
@@ -2879,7 +2884,12 @@ export class GameUIManager extends EventEmitter {
   }
 
   public playHoverSound() {
-    this.playUiEffect("/sounds/hover.ogg");
+    this.playUiEffect(STOPWATCH, 70);
+  }
+
+  public playGearSound() {
+    this.playUiEffect(GEAR_TEETH[this.nextGearTooth], 70);
+    this.nextGearTooth = (this.nextGearTooth + 1) % GEAR_TEETH.length;
   }
 
   public playClickSound() {

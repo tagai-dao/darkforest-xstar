@@ -5,7 +5,18 @@ const buffers = new Map<string, Promise<AudioBuffer | undefined>>();
 
 function audioContext(): AudioContext {
   if (!context) {
-    context = new AudioContext();
+    const ctx = new AudioContext();
+    context = ctx;
+    // 首次点击时解锁，避免进入星图后第一下悬停要等设备启动。
+    if (ctx.state === "suspended") {
+      document.addEventListener(
+        "click",
+        () => {
+          if (ctx.state === "suspended") void ctx.resume();
+        },
+        { capture: true, once: true },
+      );
+    }
   }
   return context;
 }
@@ -86,12 +97,23 @@ export function playExplosion(volume: number): void {
   });
 }
 
-export function playEffect(src: string, volume: number): void {
+export function playEffect(
+  src: string,
+  volume: number,
+  maxDelayMs = Infinity,
+): void {
   if (volume <= 0) return;
+  const requested = performance.now();
   const ctx = audioContext();
   // 第一次要在用户点击里 resume，之后定时器里的到达音才能放。
   void Promise.all([ctx.resume(), loadBuffer(src)]).then(([_, buffer]) => {
-    if (!buffer || ctx.state !== "running") return;
+    // 浏览器解锁音频或首次下载较慢时，不要补播积压的悬停声和齿轮声。
+    if (
+      !buffer ||
+      ctx.state !== "running" ||
+      performance.now() - requested > maxDelayMs
+    )
+      return;
     const source = ctx.createBufferSource();
     const gain = ctx.createGain();
     source.buffer = buffer;

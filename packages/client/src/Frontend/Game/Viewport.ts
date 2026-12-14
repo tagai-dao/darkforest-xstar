@@ -94,6 +94,8 @@ class Viewport {
 
   scale: number;
   private isSending = false;
+  private lastGearPoint?: CanvasCoords;
+  private lastGearAt = -Infinity;
 
   private constructor(
     gameUIManager: GameUIManager,
@@ -427,6 +429,7 @@ class Viewport {
     }
 
     this.mousedownCoords = canvasCoords;
+    this.lastGearPoint = undefined;
 
     const uiManager = this.gameUIManager;
     const uiEmitter = UIEmitter.getInstance();
@@ -448,9 +451,9 @@ class Viewport {
   onMouseMove(canvasCoords: CanvasCoords) {
     const uiEmitter = UIEmitter.getInstance();
 
-    const launching = this.gameUIManager.canLaunchFrom(
-      this.gameUIManager.getMouseDownPlanet(),
-    );
+    const ui = this.gameUIManager;
+    const origin = ui.getMouseDownPlanet();
+    const launching = ui.canLaunchFrom(origin);
     // 从自己的星球拖出去时要画攻击线，不能把这次移动当成平移地图。
     if (this.isPanning && this.mouseLastCoords && !launching) {
       // if panning, don't need to emit mouse move event
@@ -463,8 +466,39 @@ class Viewport {
     } else {
       const worldCoords = this.canvasToWorldCoords(canvasCoords);
       uiEmitter.emit(UIEmitterEvent.WorldMouseMove, worldCoords);
+
+      if (
+        launching &&
+        origin &&
+        this.mousedownCoords &&
+        !this.cinematic &&
+        !ui.getIsChoosingTargetPlanet() &&
+        !ui.isPickingWormholeTarget() &&
+        !ui.isAbandoning() &&
+        distL2(canvasCoords, this.mousedownCoords) >= 3 ** 2
+      ) {
+        this.soundLaunchLine(
+          origin.location.coords,
+          ui.getHoveringOverCoords(),
+        );
+      }
     }
     this.mouseLastCoords = canvasCoords;
+  }
+
+  // 按吸附后的进攻线端点位移计齿。快速移动也限制频率，静止时无需定时器。
+  private soundLaunchLine(from: WorldCoords, to?: WorldCoords) {
+    if (!to || (to.x === from.x && to.y === from.y)) {
+      this.lastGearPoint = undefined;
+      return;
+    }
+    const tip = this.worldToCanvasCoords(to);
+    const now = performance.now();
+    if (now - this.lastGearAt < 78) return;
+    if (this.lastGearPoint && distL2(tip, this.lastGearPoint) < 14 ** 2) return;
+    this.gameUIManager.playGearSound();
+    this.lastGearAt = now;
+    this.lastGearPoint = tip;
   }
 
   onMouseUp(canvasCoords: CanvasCoords) {

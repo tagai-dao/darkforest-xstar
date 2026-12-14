@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import Viewport, { chooseInitialView } from "./Viewport";
 
@@ -99,5 +99,73 @@ describe("world overview", () => {
       expect(after.x).toBeCloseTo(point.x);
       expect(after.y).toBeCloseTo(point.y);
     }
+  });
+});
+
+describe("launch line audio", () => {
+  function drag() {
+    const origin = { x: 0, y: 0 };
+    const source = { location: { coords: origin } };
+    const ui = {
+      getMouseDownPlanet: () => source,
+      canLaunchFrom: () => true,
+      getHoveringOverCoords: () => origin,
+      getIsChoosingTargetPlanet: () => false,
+      isPickingWormholeTarget: () => false,
+      isAbandoning: () => false,
+      playGearSound: vi.fn(),
+    };
+    const view: Viewport = Object.assign(Object.create(Viewport.prototype), {
+      gameUIManager: ui,
+      mousedownCoords: origin,
+      mouseLastCoords: origin,
+      worldToCanvasCoords: (p: typeof origin) => p,
+      canvasToWorldCoords: (p: typeof origin) => p,
+      lastGearAt: -Infinity,
+    });
+    const move = (x: number, tip = x) => {
+      ui.getHoveringOverCoords = () => ({ x: tip, y: 0 });
+      view.onMouseMove({ x, y: 0 });
+    };
+    return { ui, view, move };
+  }
+  it("ticks by screen distance, throttles fast movement and stays silent while snapped", () => {
+    const now = vi.spyOn(performance, "now").mockReturnValue(10);
+    try {
+      const { ui, move } = drag();
+      move(2);
+      move(18, 0);
+      expect(ui.playGearSound).not.toHaveBeenCalled();
+      move(24);
+      move(115);
+      expect(ui.playGearSound).toHaveBeenCalledTimes(1);
+      now.mockReturnValue(100);
+      move(116);
+      now.mockReturnValue(200);
+      move(140, 116);
+      move(146, 125);
+      expect(ui.playGearSound).toHaveBeenCalledTimes(2);
+      move(151, 131);
+      expect(ui.playGearSound).toHaveBeenCalledTimes(3);
+    } finally {
+      now.mockRestore();
+    }
+  });
+  it("does not tick on pan, special targeting, release or pointer cancellation", () => {
+    const { ui, view, move } = drag();
+    ui.canLaunchFrom = () => false;
+    view.isPanning = true;
+    Object.assign(view, { pan: vi.fn() });
+    move(33);
+    ui.canLaunchFrom = () => true;
+    ui.getIsChoosingTargetPlanet = () => true;
+    move(55);
+    ui.getIsChoosingTargetPlanet = () => false;
+    view.onMouseUp({ x: 55, y: 0 });
+    move(90);
+    view.mousedownCoords = { x: 0, y: 0 };
+    view.onMouseOut();
+    move(117);
+    expect(ui.playGearSound).not.toHaveBeenCalled();
   });
 });

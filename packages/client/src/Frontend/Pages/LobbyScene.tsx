@@ -113,7 +113,7 @@ function SoundControl() {
     <>
       <audio
         ref={audio}
-        src="/sounds/bgm-v3.ogg"
+        src="/sounds/crossing.mp3"
         preload="none"
         loop
         onPlaying={() => setPlaying(true)}
