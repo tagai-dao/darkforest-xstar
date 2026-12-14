@@ -1,4 +1,3 @@
-import { MAX_PLANET_LEVEL } from "@df/constants";
 import type {
   CanvasCoords,
   MineRendererType,
@@ -30,62 +29,18 @@ export class MineRenderer implements MineRendererType {
     radius: number,
     z: number,
   ) {
-    const {
-      white,
-      belt: { silver },
-    } = engineConsts.colors;
     const { beltRenderer, mineBodyRenderer } = this.renderer;
     mineBodyRenderer.queueMineScreen(planet, center, radius, z);
-    const level = planet.planetLevel;
-
-    const now = EngineUtils.getNow() * 0.3;
-
-    if (level >= 1) {
+    if (radius >= 10) {
       beltRenderer.queueBeltAtIdx(
         planet,
         center,
         radius,
-        white,
+        engineConsts.colors.white,
         0,
-        now * 0.5,
+        -0.24,
         true,
       );
-    }
-    if (level >= 3) {
-      beltRenderer.queueBeltAtIdx(
-        planet,
-        center,
-        radius,
-        white,
-        0,
-        -now * 0.5,
-        true,
-      );
-    }
-    if (level >= 5) {
-      beltRenderer.queueBeltAtIdx(
-        planet,
-        center,
-        radius,
-        white,
-        0,
-        -now * 0.3,
-        true,
-      );
-    }
-    if (level >= 7) {
-      beltRenderer.queueBeltAtIdx(
-        planet,
-        center,
-        radius,
-        white,
-        0,
-        now * 0.3,
-        true,
-      );
-    }
-    if (level === MAX_PLANET_LEVEL) {
-      beltRenderer.queueBeltAtIdx(planet, center, radius, silver, 2, 0, true);
     }
   }
 

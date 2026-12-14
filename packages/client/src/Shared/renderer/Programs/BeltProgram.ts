@@ -100,70 +100,21 @@ export const BELT_PROGRAM_DEFINITION = {
     in float ${v.perturb};
     in float ${v.astRad};
 
-    ${ShaderMixins.arcTan}
-    ${ShaderMixins.mod2pi}
-
     void main() {
-      float r = ${v.astRad};
-
-      float num = ${v.num};
-      float xRad = ${v.xRad};
-      float yRad = ${v.yRad};
-      // do all calculations in rectPos
-
-      float interval = (2.0 * PI) / num;
-
-      bool disc = true;
-
-      float trueZ = -99.0;
-      float trueTheta = 0.0;
-
-      float rX = ${v.rectPos}.x;
-      float rY = ${v.rectPos}.y;
-
-      // calculate x, y position
-      float theta = ${u.now};
-      float x = xRad * cos(theta);
-      float y = yRad * sin(theta);
-
-      bool isIn = false;
-      vec4 myColor = vec4(1.);
-
-      float distFromCenter = length(${v.rectPos} - vec2(x, y));
-      if (distFromCenter < r) {
-        myColor = ${v.color};
-        isIn = true;
-      }
-
-
-      float eps = r * 0.3;
-
-      if (
-        !isIn &&
-        pow(rX / (xRad - eps), 2.0) + 
-        pow(rY / (yRad - eps), 2.0) > 1. &&
-        pow(rX / (xRad + eps), 2.0) + 
-        pow(rY / (yRad + eps), 2.0) < 1.
-      ) {
-        /* this code /should/ let you add a gradient, it's broken because theta1 - theta2
-         doesn't take into account that there are two differences (since we're mod 2pi) - fix by adding a min */
-
-        // float posOnArc = arcTan(rY / yRad, rX / xRad);
-        // float gradient = (posOnArc - mod2pi(theta)) / (2. * PI); // 0 to 1
-        // myColor.rgb = ${v.color}.rgb * (1. - vec3(gradient));
-        myColor.rgb = ${v.color}.rgb * 0.8;
-        isIn = true;
-      }
-
-      float posOnArc = arcTan(rY / yRad, rX / xRad);
-      float darken = 0.7 + 0.3 * sin(posOnArc);
-
-
-      if (!isIn) discard;
-
-      myColor.rgb *= darken;
-
-      outColor = myColor;
+      vec2 p = ${v.rectPos} / vec2(${v.xRad}, ${v.yRad});
+      float r = length(p);
+      if (abs(r - 1.) > .25) discard;
+      float a = atan(p.y,p.x) / (2.*PI) + .5;
+      float t = a - ${u.now} * .06;
+      float id = floor(t * ${v.num});
+      float seed = fract(sin(id*39.24)*556.1);
+      float d = length(vec2((r-1.) + (seed-.5)*.22, (fract(t*${v.num})-.5)*.13));
+      float aa = max(.005, fwidth(r)*.45);
+      float pebble = 1. - smoothstep(.0, aa + .008 + seed*.022, d);
+      float line = .11 * (1. - smoothstep(.0, aa+.009, abs(r-1.)));
+      float alpha = (line + pebble) * (.6 - p.y*.36);
+      if (alpha < .025) discard;
+      outColor = vec4(${v.color}.rgb*vec3(.7,.81,1.),alpha);
     }
   `,
 };
@@ -173,7 +124,7 @@ export type BeltProps = [number, number, number, number];
 // num, xRad, yRad,
 export const propsFromIdx = (idx: number): BeltProps => [
   50 + 10 * idx,
-  1.7 + 0.7 * idx,
-  0.3 + 0.25 * idx,
+  1.27 + 0.7 * idx,
+  0.57 + 0.25 * idx,
   0.05,
 ];

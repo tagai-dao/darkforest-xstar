@@ -37,7 +37,7 @@ export class QuasarBodyRenderer
   ) {
     const { position, color, rectPos } = this.attribManagers;
 
-    const h = radius * (0.65 + Math.cos(angle) * 0.35);
+    const h = radius;
     const w = radius;
 
     const x1 = -w;
@@ -45,7 +45,7 @@ export class QuasarBodyRenderer
     const x2 = +w;
     const y2 = +h;
 
-    const effAngle = Math.sin(angle) * (Math.PI / 6);
+    const effAngle = -0.27 + Math.sin(angle) * 0.12;
 
     EngineUtils.makeQuadBuffered(this.quad3Buffer, x1, y1, x2, y2, z);
     EngineUtils.rotateQuad(this.quad3Buffer, effAngle);

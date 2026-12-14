@@ -105,12 +105,12 @@ export class PerlinRenderer
     const { x: xW, y: yW } = bottomLeft;
 
     const viewport = this.manager.renderer.getViewport();
-    const { x: xC, y: yC } = viewport.worldToCanvasCoords(bottomLeft);
-    const dim = viewport.worldToCanvasDist(sideLength);
-    const { x1, y1 } = { x1: xC, y1: yC - dim };
-    const { x2, y2 } = { x2: xC + dim, y2: yC };
+    const { x: x1, y: y2 } = viewport.worldToCanvasCoords(bottomLeft);
+    const { x: x2, y: y1 } = viewport.worldToCanvasCoords({
+      x: xW + sideLength,
+      y: yW + sideLength,
+    });
 
-    // queue it
     const {
       position: posA,
       p0topGrad,
@@ -122,13 +122,7 @@ export class PerlinRenderer
       worldCoords: worldCoordsA,
     } = this.attribManagers;
 
-    EngineUtils.makeQuadVec2Buffered(
-      this.posBuffer,
-      Math.round(x1),
-      Math.round(y1),
-      Math.round(x2),
-      Math.round(y2),
-    );
+    EngineUtils.makeQuadVec2Buffered(this.posBuffer, x1, y1, x2, y2);
     posA.setVertex(this.posBuffer, this.verts);
 
     EngineUtils.makeQuadVec2Buffered(

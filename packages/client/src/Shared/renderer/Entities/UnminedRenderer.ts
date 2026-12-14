@@ -16,7 +16,7 @@ export class UnminedRenderer
   constructor(manager: GameGLManager) {
     super(manager, UNMINED_PROGRAM_DEFINITION);
     this.quad3Buffer = EngineUtils.makeEmptyQuad();
-    this.quad2Buffer = EngineUtils.makeQuadVec2(0, 0, 1, 1);
+    this.quad2Buffer = EngineUtils.makeEmptyQuadVec2();
   }
 
   public queueRect(
@@ -36,6 +36,10 @@ export class UnminedRenderer
 
     EngineUtils.makeQuadBuffered(this.quad3Buffer, x1, y1, x2, y2, zIdx);
     posA.setVertex(this.quad3Buffer, this.verts);
+    const viewport = this.manager.renderer.getViewport();
+    const a = viewport.canvasToWorldCoords({ x: x1, y: y1 });
+    const b = viewport.canvasToWorldCoords({ x: x2, y: y2 });
+    EngineUtils.makeQuadVec2Buffered(this.quad2Buffer, a.x, a.y, b.x, b.y);
     rectPosA.setVertex(this.quad2Buffer, this.verts);
 
     for (let i = 0; i < 6; i++) {
@@ -52,7 +56,6 @@ export class UnminedRenderer
     this.uniformSetters.time(time);
 
     const viewport = this.manager.renderer.getViewport();
-    const { x, y } = viewport.centerWorldCoords;
-    this.uniformSetters.viewportCenter([x, y, 0]);
+    this.uniformSetters.worldPerPixel(viewport.scale);
   }
 }

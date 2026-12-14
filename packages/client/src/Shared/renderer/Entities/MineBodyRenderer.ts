@@ -70,8 +70,8 @@ export class MineBodyRenderer
       const delS = -20 + rand1 * 40;
       const delL = -20 + rand2 * 40;
 
-      const ptColor = hslToRgb([h, s + delS, l + delL]);
-      this.queuePoint(center, z, radius, ptColor, seed + i, offset);
+      const ptColor = hslToRgb([h + 13, 0.78 * (s + delS), l + delL]);
+      this.queuePoint(center, z, radius, ptColor, (seed % 997) + i, offset);
     }
   }
 

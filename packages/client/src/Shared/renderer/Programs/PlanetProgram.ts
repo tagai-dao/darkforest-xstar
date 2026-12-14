@@ -162,7 +162,7 @@ export const PLANET_PROGRAM_DEFINITION = {
     out vec4 outColor;
 
     ${ShaderMixins.simplex4}
-    // Terrain rotates on the sphere. Lighting and limb scattering stay in camera space.
+    // Terrain rotates on the sphere. Lighting and highlights stay in camera space.
     vec3 surface(vec3 p, float seed, float detail) {
       vec4 q = vec4(p * 1.73, seed + ${u.time} * ${v.morphSpeed});
       float n = snoise(q);
@@ -197,28 +197,19 @@ export const PLANET_PROGRAM_DEFINITION = {
         radius += ${v.distort} * .75 * snoise(vec4(xy * 3., seed, ${u.time}));
       }
       float d = r - radius;
-      float aa = clamp(${v.eps} * .75, .002, .1);
+      float aa = min(.5 * ${v.eps}, .12);
+      if (d >= aa) discard;
       float detail = 1. - smoothstep(.008,.09,${v.eps});
       vec3 normal = vec3(xy / radius, sqrt(max(0., 1. - dot(xy,xy)/(radius*radius))));
       vec3 sun = normalize(vec3(-.74,-.63,.36));
       float daylight = smoothstep(-.24,.91,dot(normal, sun));
-      vec3 hue = mix(${v.color3}.rgb, vec3(.49,.84,1.),.42);
-      vec3 rim = mix(hue, vec3(.94,1.,1.), daylight * .8);
-      float disc = 1. - smoothstep(-aa,aa,d);
-      vec3 color = hue;
-      if (disc > 0.) {
-        vec3 p = mat3(${u.timeMatrix}) * normal;
-        vec3 albedo = surface(p, seed, detail);
-        vec3 night = vec3(.025,.027,.12) + albedo * (.23 + .16 * (1.-detail));
-        color = mix(night, albedo * .98 + vec3(.035,.032,.045), daylight);
-        float glint = max(0., dot(normal,normalize(sun + vec3(0.,0.,1.))));
-        color += vec3(.48,.74,1.) * (.21 * pow(glint,20.));
-        color += rim * pow(1. - normal.z, 2.2) * (.52 + daylight * .62);
-        color += hue * (.10 + daylight * .26) * smoothstep(.72,1.,r/radius);
-      }
-      float glow = exp2(-max(d,0.) * 32.) * (1.-smoothstep(.95,1.,r));
-      color += rim * exp2(-abs(d) * 88.) * .58;
-      outColor = vec4(color, mix(glow * .68, 1., disc) * ${v.alpha});
+      vec3 p = mat3(${u.timeMatrix}) * normal;
+      vec3 albedo = surface(p, seed, detail);
+      vec3 night = vec3(.026,.036,.09) + albedo * (.26 + .16 * (1.-detail));
+      vec3 color = mix(night, albedo + vec3(.035,.032,.045), daylight);
+      float glint = max(0., dot(normal,normalize(sun + vec3(0.,0.,1.))));
+      color += vec3(.48,.74,1.) * (.21 * pow(glint,20.));
+      outColor = vec4(color, (1. - smoothstep(-aa, aa, d)) * ${v.alpha});
     }
   `,
 };

@@ -74,14 +74,14 @@ export const MINE_PROGRAM_DEFINITION = {
     ${ShaderMixins.mod2pi}
   
     void main() {
-      float radius = ${a.radius} * 0.5;
+      float radius = ${a.radius} * 0.55;
   
       float theta = mod2pi(${u.now} + ${a.offset});
   
       // these are all in screen coords
       float dX = 0.7 * ${a.radius} * cos(theta);
-      float dY = 0.35 * ${a.radius} * sin(theta);
-      float dZ = -0.00001 * sin(theta); // essentially flat
+      float dY = 0.45 * ${a.radius} * sin(theta);
+      float dZ = -0.009 * sin(theta);
   
       vec4 dVec = vec4(dX, dY, dZ, 0.0);
       vec4 realPos = ${a.position} + dVec;
@@ -90,10 +90,10 @@ export const MINE_PROGRAM_DEFINITION = {
       ${v.color} = ${a.color};
   
       float delRad = 1.0 + 0.3 * sin(theta);
-      ${v.darken} = 0.7 + 0.3 * sin(theta);
+      ${v.darken} = 0.85 + 0.15 * sin(theta);
       gl_PointSize = 2.0 * radius * delRad;
   
-      ${v.seed} = ${a.seed};
+      ${v.seed} = mod(${a.seed}, 997.);
     }
   `,
   fragmentShader: glsl`
@@ -106,22 +106,11 @@ export const MINE_PROGRAM_DEFINITION = {
     in float ${v.darken};
     in float ${v.seed};
   
-    ${ShaderMixins.noiseVec3}
-    ${ShaderMixins.radAtAngle}
-    ${ShaderMixins.mod2pi}
-    ${ShaderMixins.seededRandom}
-  
+    ${ShaderMixins.perlin3}
+    ${ShaderMixins.rock}
+
     void main() {
-      vec2 rectPos = 2.0 * gl_PointCoord - vec2(1.0);
-  
-  
-      float angle = atan(rectPos.y, rectPos.x) + ${u.now};
-      angle = mod2pi(angle);
-      float radAtAngle = radAtAngle(angle, 10. * seededRandom(${v.seed} + length(${v.color})));
-  
-      if (length(rectPos) > pow(radAtAngle, 2.0)) discard;
-  
-      outColor = vec4(${v.darken} * ${v.color}.xyz, 1.0);
+      outColor = rock(2. * gl_PointCoord - 1., ${v.seed}, ${u.now}, ${v.color}.rgb, ${v.darken});
     }
   `,
 };

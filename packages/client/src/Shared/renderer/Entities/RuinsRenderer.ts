@@ -2,7 +2,6 @@ import { getPlanetCosmetic } from "@df/procedural";
 import type {
   CanvasCoords,
   Planet,
-  PlanetLevel,
   RGBVec,
   RuinsRendererType,
   WorldCoords,
@@ -38,30 +37,14 @@ export class RuinsRenderer
   ) {
     const cosmetic = getPlanetCosmetic(planet);
 
-    const interval = 1 / (planet.planetLevel + 1);
-
-    const c1 = cosmetic.baseColor;
-    const c2 = cosmetic.baseColor2;
-    const c3 = cosmetic.baseColor3;
-
-    for (let i = 0; i < planet.planetLevel + 1; i++) {
-      if (!cosmetic.ruins) {
-        break;
-      }
-
-      const idx = i as PlanetLevel;
-
-      const weights = cosmetic.ruins[idx].weights;
-      const props = cosmetic.ruins[idx].props;
-
-      const myColor = [c1, c2, c3][i % 3];
-
-      props[0] = i + 2;
-
-      const r = (i + 1) * interval;
-      const myZ = z + 0.0001 * (i + 1);
-      this.queueBloom(center, r * radius, myZ, myColor, weights, props);
-    }
+    if (!cosmetic.ruins) return;
+    const bloom = cosmetic.ruins[planet.planetLevel];
+    this.queueBloom(center, radius, z, cosmetic.baseColor, bloom.weights, [
+      6 + planet.planetLevel,
+      bloom.props[1],
+      bloom.props[2],
+      0,
+    ]);
   }
 
   private queueBloom(

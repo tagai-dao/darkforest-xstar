@@ -131,9 +131,7 @@ class Viewport {
     this.isPanning = false;
     autoBind(this);
 
-    // fixes issue where viewport inits weirdly - TODO figure out why
     this.setWorldWidth(this.widthInWorldUnits);
-    this.onScroll(0);
   }
 
   public setDiagnosticUpdater(diagnosticUpdater: DiagnosticUpdater) {
@@ -154,7 +152,12 @@ class Viewport {
   }
 
   get maxWorldWidth(): number {
-    return this.gameUIManager.getWorldRadius() * 4;
+    // The outer world circle fits the shorter side, regardless of orientation.
+    const diameter = 2 * this.gameUIManager.getWorldRadius();
+    return (
+      (diameter * this.viewportWidth) /
+      Math.min(this.viewportWidth, this.viewportHeight)
+    );
   }
 
   public getViewportPosition() {
@@ -275,17 +278,12 @@ class Viewport {
       .on(UIEmitterEvent.MoveRight, viewport.moveRight)
       .on(UIEmitterEvent.SendInitiated, viewport.onSendInit)
       .on(UIEmitterEvent.SendCancelled, viewport.onSendComplete)
-      .on(UIEmitterEvent.SendCompleted, viewport.onSendComplete)
-      .on(UIEmitterEvent.WindowResize, viewport.onResize);
+      .on(UIEmitterEvent.SendCompleted, viewport.onSendComplete);
 
     viewport.intervalId = setInterval(viewport.setStorage, 5000);
     Viewport.instance = viewport;
 
     return viewport;
-  }
-
-  onResize() {
-    this.onScroll(0);
   }
 
   private getStorageKey(): string {
@@ -343,28 +341,49 @@ class Viewport {
     if (!planet || !isLocatable(planet)) {
       return;
     }
-    this.centerPlanet(planet);
     // in world coords
     const rad = this.gameUIManager.getRadiusOfPlanetLevel(planet.planetLevel);
 
     if (radii !== undefined) {
       this.setWorldHeight(radii * rad);
     }
+    this.centerPlanet(planet);
   }
 
   centerCoords(coords: WorldCoords): void {
     if (typeof coords.x !== "number" || typeof coords.y !== "number") {
       throw new Error("please pass in an object that looks like {x: 0, y: 0}");
     }
+    // Ease the camera back towards the origin over the last half of zoom-out.
+    // At the limit, even an off-centre wheel event must show the whole world.
+    const maxWidth = this.maxWorldWidth;
+    if (this.widthInWorldUnits >= maxWidth) {
+      this.centerWorldCoords = { x: 0, y: 0 };
+      return;
+    }
+    if (this.widthInWorldUnits > maxWidth / 2) {
+      const limit =
+        2 *
+        this.gameUIManager.getWorldRadius() *
+        (1 - this.widthInWorldUnits / maxWidth);
+      const distance = Math.hypot(coords.x, coords.y);
+      if (distance > limit) {
+        this.centerWorldCoords = {
+          x: (coords.x * limit) / distance,
+          y: (coords.y * limit) / distance,
+        };
+        return;
+      }
+    }
     this.centerWorldCoords = { ...coords };
   }
 
   centerChunk(chunk: Chunk): void {
     const { bottomLeft, sideLength } = chunk.chunkFootprint;
-    this.centerWorldCoords = {
+    this.centerCoords({
       x: bottomLeft.x + sideLength / 2,
       y: bottomLeft.y + sideLength / 2,
-    };
+    });
   }
 
   zoomIn(): void {
@@ -375,25 +394,27 @@ class Viewport {
     this.onScroll(600, true);
   }
 
-  // Keyboard movement methods
+  private pan(dx: number, dy: number) {
+    this.centerCoords({
+      x: this.centerWorldCoords.x + dx,
+      y: this.centerWorldCoords.y + dy,
+    });
+  }
+
   moveUp(): void {
-    const moveDistance = this.heightInWorldUnits * 0.005; // Move 0.5% of viewport height per frame for slower movement
-    this.centerWorldCoords.y += moveDistance;
+    this.pan(0, this.heightInWorldUnits * 0.005);
   }
 
   moveDown(): void {
-    const moveDistance = this.heightInWorldUnits * 0.005;
-    this.centerWorldCoords.y -= moveDistance;
+    this.pan(0, -this.heightInWorldUnits * 0.005);
   }
 
   moveLeft(): void {
-    const moveDistance = this.widthInWorldUnits * 0.005; // Move 0.5% of viewport width per frame for slower movement
-    this.centerWorldCoords.x -= moveDistance;
+    this.pan(-this.widthInWorldUnits * 0.005, 0);
   }
 
   moveRight(): void {
-    const moveDistance = this.widthInWorldUnits * 0.005;
-    this.centerWorldCoords.x += moveDistance;
+    this.pan(this.widthInWorldUnits * 0.005, 0);
   }
 
   // Event handlers
@@ -435,8 +456,7 @@ class Viewport {
 
       this.velocity = { x: dx * BASE_VEL, y: dy * BASE_VEL };
 
-      this.centerWorldCoords.x += dx;
-      this.centerWorldCoords.y += dy;
+      this.pan(dx, dy);
     } else {
       const worldCoords = this.canvasToWorldCoords(canvasCoords);
       uiEmitter.emit(UIEmitterEvent.WorldMouseMove, worldCoords);
@@ -478,40 +498,34 @@ class Viewport {
   }
 
   onScroll(deltaY: number, forceZoom = false) {
-    if (this.mouseLastCoords !== undefined || forceZoom) {
-      const base = this.mouseSensitivity;
-      const newWidth = this.widthInWorldUnits * base ** deltaY;
-      if (!this.isValidWorldWidth(newWidth)) {
-        return;
-      }
+    if (!this.mouseLastCoords && !forceZoom) return;
+    const width = this.clampWorldWidth(
+      this.widthInWorldUnits * this.mouseSensitivity ** deltaY,
+    );
+    if (!Number.isFinite(width) || width === this.widthInWorldUnits) return;
 
-      let mouseWorldCoords = this.centerWorldCoords;
-      if (this.mouseLastCoords) {
-        mouseWorldCoords = this.canvasToWorldCoords(this.mouseLastCoords);
-      }
-      const centersDiff = {
-        x: this.centerWorldCoords.x - mouseWorldCoords.x,
-        y: this.centerWorldCoords.y - mouseWorldCoords.y,
+    // Anchor the cursor using the actual clamped scale, even for large wheel steps.
+    const cursor = this.mouseLastCoords;
+    if (cursor) {
+      const shift = this.scale - width / this.viewportWidth;
+      this.centerWorldCoords = {
+        x:
+          this.centerWorldCoords.x +
+          (cursor.x - this.viewportWidth / 2) * shift,
+        y:
+          this.centerWorldCoords.y -
+          (cursor.y - this.viewportHeight / 2) * shift,
       };
-      const newCentersDiff = {
-        x: centersDiff.x * base ** deltaY,
-        y: centersDiff.y * base ** deltaY,
-      };
-      const newCenter = {
-        x: mouseWorldCoords.x + newCentersDiff.x,
-        y: mouseWorldCoords.y + newCentersDiff.y,
-      };
-      this.centerWorldCoords.x = newCenter.x;
-      this.centerWorldCoords.y = newCenter.y;
-
-      this.setWorldWidth(newWidth);
     }
+    this.setWorldWidth(width);
   }
 
   onWindowResize() {
+    if (!this.canvas.width || !this.canvas.height) return;
+    const overview = this.widthInWorldUnits >= this.maxWorldWidth;
     this.viewportHeight = this.canvas.height;
     this.viewportWidth = this.canvas.width;
-    this.scale = this.widthInWorldUnits / this.viewportWidth;
+    this.setWorldWidth(overview ? this.maxWorldWidth : this.widthInWorldUnits);
   }
 
   // Camera utility functions
@@ -604,31 +618,27 @@ class Viewport {
   }
 
   public focus(coords: WorldCoords, width?: number): void {
-    this.centerCoords(coords);
     if (width !== undefined) {
       this.setWorldWidth(width);
     }
+    this.centerCoords(coords);
   }
 
-  private isValidWorldWidth(width: number) {
-    return width >= this.minWorldWidth && width <= this.maxWorldWidth;
+  private clampWorldWidth(width: number): number {
+    return Math.min(this.maxWorldWidth, Math.max(this.minWorldWidth, width));
   }
 
   private setWorldWidth(width: number): void {
-    if (this.isValidWorldWidth(width)) {
-      this.widthInWorldUnits = width;
-      this.heightInWorldUnits =
-        (width * this.viewportHeight) / this.viewportWidth;
-      this.scale = this.widthInWorldUnits / this.viewportWidth;
-      this.updateDiagnostics();
-    }
+    if (!Number.isFinite(width)) return;
+    this.widthInWorldUnits = this.clampWorldWidth(width);
+    this.scale = this.widthInWorldUnits / this.viewportWidth;
+    this.heightInWorldUnits = this.scale * this.viewportHeight;
+    this.centerCoords(this.centerWorldCoords);
+    this.updateDiagnostics();
   }
 
   public setWorldHeight(height: number): void {
-    this.heightInWorldUnits = height;
-    this.widthInWorldUnits =
-      (height * this.viewportWidth) / this.viewportHeight;
-    this.updateDiagnostics();
+    this.setWorldWidth((height * this.viewportWidth) / this.viewportHeight);
   }
 
   private updateDiagnostics() {

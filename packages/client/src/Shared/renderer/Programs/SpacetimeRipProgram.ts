@@ -112,28 +112,39 @@ export const SPACETIMERIP_PROGRAM_DEFINITION = {
 
     out vec4 outColor;
 
-    ${ShaderMixins.simplex4}
+    ${ShaderMixins.perlin3}
     void main() {
-      vec2 p = ${v.rectPos};
-      float r = length(p);
-      if (r > 1.) discard;
-      float theta = atan(p.y, p.x + .00001);
-      float angle = theta + 5.8 * r - ${u.time} * 2.7;
-      vec2 curl = r * vec2(cos(angle), sin(angle));
-      float turbulence = snoise(vec4(curl * 4., ${u.time}, 0.));
-      float arm = .5 + .5 * sin(3.*angle + turbulence * 2.);
-      float dust = .5 + .5 * snoise(vec4(curl * 9., ${u.time}, 1.));
-      float disk = (.2 + .8 * arm) * (.34 + .85 * dust);
-      float lens = exp2(-abs(r - .405) * 23.);
-      float edge = exp2(-abs(r - .39) * 94.);
-      vec3 gas = mix(${v.inColor1}.rgb, ${v.inColor2}.rgb, arm);
-      gas = mix(gas, ${v.inColor3}.rgb, dust * .66);
-      vec3 accretion = gas * disk * 1.65 + vec3(.09,.2,.5) * dust;
-      vec3 hole = vec3(.008,.008,.033) + .12 * ${v.color}.rgb;
-      vec3 color = mix(hole, accretion, smoothstep(.38,.415,r));
-      color += vec3(.36,.65,1.) * lens + vec3(1.,.94,.8) * edge;
-      float alpha = 1. - smoothstep(.49, 1., r);
-      outColor = vec4(color, alpha);
+      vec2 p = mat2(.954,-.3,.3,.954) * ${v.rectPos};
+      float d = length(p);
+      if(d>1.) discard;
+      float aa = min(.06, .6*length(dFdx(p)));
+      float hole = .343;
+      // Bend the far side over the event horizon, keeping the nearer
+      // stream in front. The approaching limb is hotter and brighter.
+      float bend = exp2(-p.x*p.x*6.);
+      vec2 q = vec2(p.x, (p.y - bend * (.083+.163*smoothstep(-.23,.18,p.y)))/.305);
+      float r = length(q);
+      float a = atan(q.y,q.x+.00001);
+      float flow = a + 6.5*r - ${u.time}*2.4;
+      vec2 spiral = vec2(cos(flow),sin(flow))*r;
+      float dust = cnoise(vec3(spiral*6.,${u.time}*.44));
+      float striation = .55+.21*sin(103.*r+1.8*dust)+.19*sin(47.*r+flow*2.);
+      vec3 gas = mix(${v.inColor1}.rgb,${v.inColor2}.rgb,striation);
+      gas = mix(gas,${v.inColor3}.rgb,.27+.23*dust);
+      vec3 hot = mix(gas,vec3(.95,.91,.79),.67);
+      vec3 dark = vec3(.005,.008,.023)+${v.color}.rgb*.055;
+      float disk = smoothstep(.39,.48,r)*(1.-smoothstep(.76,.99,r));
+      float back = smoothstep(-.17,.05,p.y);
+      float horizon = 1.-smoothstep(hole-aa,hole+aa,d);
+      disk *= 1.-back*horizon;
+      float lens = exp2(-abs(d-hole-.017)*85.) * (.52+.45*back);
+      vec3 c = mix(gas,hot,.69*(1.-smoothstep(.43,.65,r))) *
+        (.57 + striation*.62 + dust*.48) * (1.-p.x*.6);
+      float alpha = max(horizon,max(disk,lens));
+      if(alpha<.015) discard;
+      c = mix(dark,c,disk/max(.001,alpha));
+      c += hot * lens;
+      outColor=vec4(c,alpha);
     }
   `,
 };

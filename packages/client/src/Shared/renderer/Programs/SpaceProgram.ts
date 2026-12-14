@@ -22,7 +22,6 @@ const u = {
   matrix: "u_matrix", // matrix to convert from world coords to clipspace
   thresholds: "u_thresholds",
   lengthScale: "u_lengthScale",
-  viewportZoom: "u_viewportZoom",
   time: "u_time",
 
   innerNebulaColor: "u_innerNebulaColor",
@@ -48,7 +47,6 @@ const v = {
   p2botRightGrad: "v_p2botRightGrad",
 
   worldCoords: "v_worldCoords", // 0 to 1
-  position: "v_position",
 };
 
 const gradProps = {
@@ -62,7 +60,6 @@ export const SPACE_PROGRAM_DEFINITION = {
     matrix: { name: u.matrix, type: UniformType.Mat4 },
     thresholds: { name: u.thresholds, type: UniformType.Vec3 },
     lengthScale: { name: u.lengthScale, type: UniformType.Float },
-    viewportZoom: { name: u.viewportZoom, type: UniformType.Float },
     time: { name: u.time, type: UniformType.Float },
     innerNebulaColor: { name: u.innerNebulaColor, type: UniformType.Vec3 },
     nebulaColor: { name: u.nebulaColor, type: UniformType.Vec3 },
@@ -141,13 +138,11 @@ export const SPACE_PROGRAM_DEFINITION = {
     out vec2 ${v.p2botRightGrad};
 
     out vec2 ${v.worldCoords};
-    out vec4 ${v.position};
 
     void main() {
       gl_Position = ${u.matrix} * ${a.position};
 
       ${v.worldCoords} = ${a.worldCoords};
-      ${v.position} = ${a.position};
 
       ${v.p0topLeftGrad} = ${a.p0topGrad}.xy;
       ${v.p0topRightGrad} = ${a.p0topGrad}.zw;
@@ -185,12 +180,10 @@ export const SPACE_PROGRAM_DEFINITION = {
     in vec2 ${v.p2botRightGrad};
 
     in vec2 ${v.worldCoords};
-    in vec4 ${v.position};
 
     uniform vec3 ${u.thresholds};
 
     uniform float ${u.lengthScale};
-    uniform float ${u.viewportZoom};
     uniform float ${u.time};
 
     // space type palette
@@ -263,17 +256,11 @@ export const SPACE_PROGRAM_DEFINITION = {
       float spawnBand = smoothstep(74400.0, 75600.0, distanceFromCenter) *
         (1.0 - smoothstep(86900.0, 88100.0, distanceFromCenter));
       vec3 sector = spacePalette(noise, spawnBand);
-      // Fade out navigation marks before their spacing becomes too small.
-      float detail = 1. - smoothstep(12., 60., ${u.viewportZoom});
-      vec2 uv = world / 3300. + ${v.position}.xy * .0006;
-      float mist = cnoise(vec3(uv, ${u.time} * .005));
+      // Shared world coordinates keep the terrain fixed beneath the range rings.
+      float mist = cnoise(vec3(world / 3300., ${u.time} * .005));
       float density = smoothstep(-.62, .72, mist);
-      vec3 lit = vec3(.015,.023,.076) + sector * (.74 + .77 * density);
-      vec2 grid = abs(fract(world / 512. + .5) - .5) * 512. / max(.001, ${u.viewportZoom});
-      float crosshair = (1. - smoothstep(.25, 1., min(grid.x,grid.y))) *
-        (1. - smoothstep(2., 5., max(grid.x,grid.y)));
-      lit += vec3(.22,.62,.8) * crosshair * detail;
-      outColor = vec4(lit, .51);
+      vec3 lit = vec3(.015,.023,.063) + sector * (.80 + .56 * density);
+      outColor = vec4(lit, .47);
     }
   `,
 };

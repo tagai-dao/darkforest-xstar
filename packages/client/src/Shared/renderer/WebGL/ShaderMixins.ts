@@ -2,6 +2,50 @@
  * these are 'includes' that you can add into shader template strings as in `${include}`
  */
 export class ShaderMixins {
+  // Intersect a view ray with a tumbling rock, clipping the sphere by
+  // pairs of mineral facets. The same solid is used for bonus satellites.
+  public static rock = `
+    vec4 rock(vec2 xy, float seed, float time, vec3 tint, float light) {
+      float aa = min(.13, .55 * fwidth(xy.x));
+      float d = dot(xy, xy);
+      if (d > 1.) discard;
+      float z = sqrt(1. - d);
+      vec3 normal = vec3(xy, z);
+      float back = -z;
+      float a = mod(seed, 73.) + time * .36;
+      vec2 spin = vec2(cos(a), sin(a));
+      mat2 turn = mat2(spin, -spin.y, spin.x);
+      for (int i = 0; i < 9; i++) {
+        float longitude = float(i) * 2.39996;
+        float h = (float(i) + .5) / 9.;
+        vec3 axis = vec3(vec2(cos(longitude), sin(longitude)) * sqrt(1. - h*h), h);
+        axis.xz = turn * axis.xz;
+        if (axis.z < 0.) axis = -axis;
+        float plane = .68 + .19 * fract(seed * .071 + float(i) * .618);
+        float slope = dot(xy, axis.xy);
+        float inv = 1. / max(.00001, axis.z);
+        float hit = (plane - slope) * inv;
+        if (hit < z) {
+          z = hit;
+          normal = axis;
+        }
+        back = max(back, (-plane - slope) * inv);
+      }
+      if (back > z) discard;
+      vec3 p = vec3(xy, z);
+      p.xz = transpose(turn) * p.xz;
+      float stone = cnoise(p * 4.1);
+      float grit = cnoise(p * 15. + stone);
+      vec3 sun = normalize(vec3(-.66,-.7,.55));
+      float diffuse = max(0.,dot(normal, sun));
+      vec3 base = mix(vec3(.25,.26,.3), tint,.43);
+      vec3 mineral = mix(base, vec3(.91,.66,.33), smoothstep(.42,.7, stone + grit*.38));
+      vec3 rgb = mineral * (.31 + diffuse * 1.06) * (1. + .29*stone + .31*grit);
+      rgb += vec3(.10,.16,.25) * max(0.,normal.y - normal.x * .4);
+      return vec4(rgb * light, smoothstep(0.,aa,z-back));
+    }
+  `;
+
   public static PI = `
     #define PI 3.1415926535
   `;

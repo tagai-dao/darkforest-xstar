@@ -71,58 +71,18 @@ export const QUASARRAY_PROGRAM_DEFINITION = {
 
     out vec4 outColor;
 
-    ${ShaderMixins.simplex4}
-    ${ShaderMixins.modFloat}
-    ${ShaderMixins.mod2pi}
-    ${ShaderMixins.arcTan}
-    ${ShaderMixins.fade}
-
     void main() {
-      float yP = ${v.rectPos}.y;
-      float xP = ${v.rectPos}.x;
-
-      /* calculate positions on noise map, assuming rectPos is [x', y'] */
-      float nX = xP / (0.5 * yP);
-
-      float offsetDir = ${v.rectPos}.y > 0. ? -1. : 1.;
-      float timeOffset = ${u.time} * 1.5 * offsetDir;
-      float nY = yP + timeOffset;
-
-      float nZ = ${u.time};
-      vec4 nIn = vec4(nX, nY, nZ, 0.);
-
-      /* calculate noise value */
-      float n = snoise(3. * nIn) * 0.5 + 0.7;
-
-      /* calculate alpha from midline using theta */
-      float theta = arcTan(yP, xP);
-      float dist1 = abs(theta - PI / 2.);
-      float dist2 = abs(theta - 3. * PI / 2.);
-      float distFromMid = min(dist1, dist2);
-
-      const float interval = PI / 14.;
-
-      float baseAlpha = (distFromMid > interval) ? 0. : 1.;
-      float midAlpha = baseAlpha * fade(distFromMid / interval, 0.15);
-
-      /* calculate alpha from height */
-      float heightAlpha = fade(abs(yP), 0.8) * fade(abs(yP), 0.3);
-
-      /* calculate total alpha */
-      float alpha = midAlpha * heightAlpha;
-
-      /* select color based on noise value */
-      vec4 c1 = ${v.color} * 0.95;
-      vec4 c2 = ${v.color} * 0.7;
-      vec4 c3 = ${v.color} * 0.2;
-
-      vec4 nColor = n > 0.9 ? c1 : n > 0.33 ? c2 : c3;
-
-      /* calculate final color */
-      vec4 myColor = nColor;
-      myColor.a *= alpha;
-
-      outColor = myColor;
+      vec2 p = ${v.rectPos};
+      float dist = abs(p.y);
+      float width = .048 + .092*dist;
+      float x = p.x / width;
+      if(abs(x)>1.) discard;
+      float shell = sqrt(max(0.,1.-x*x));
+      float knots = .5+.5*cos(dist*37. - ${u.time}*18. + x*x*2.);
+      float jet = exp2(-x*x*12.);
+      vec3 stream = mix(${v.color}.rgb,vec3(.09,.61,1.),.62);
+      vec3 c = stream * (.53+.45*knots) + vec3(.94,.98,1.)*jet;
+      outColor=vec4(c, shell*(.51+.39*knots+.28*jet)*(1.-smoothstep(.38,.99,dist)));
     }
   `,
 };

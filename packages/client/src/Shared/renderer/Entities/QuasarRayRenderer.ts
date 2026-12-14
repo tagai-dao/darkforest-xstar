@@ -56,7 +56,7 @@ export class QuasarRayRenderer
 
     const eps = top ? -0.01 : 0.01;
 
-    const effAngle = Math.sin(angle) * (Math.PI / 6);
+    const effAngle = -0.27 + Math.sin(angle) * 0.12;
 
     EngineUtils.makeQuadBuffered(this.quad3Buffer, x1, y1, x2, y2, z + eps);
     EngineUtils.rotateQuad(this.quad3Buffer, effAngle);

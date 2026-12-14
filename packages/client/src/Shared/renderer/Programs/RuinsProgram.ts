@@ -95,59 +95,80 @@ export const RUINS_PROGRAM_DEFINITION = {
 
     out vec4 outColor;
 
-    ${ShaderMixins.arcTan}
-    ${ShaderMixins.modFloat}
-
-    float rotSymmetric(float theta, float segments, bool shouldReflect) {
-      float interval = (2. * PI) / segments;
-      float midpoint = interval / 2.;
-      float modT = modF(theta, interval);
-
-      float tPrime = modT;
-
-      if (shouldReflect) {
-        bool isSecond = modT > midpoint;
-        if (isSecond) tPrime = midpoint - (modT - midpoint);
-      }
-
-      return tPrime;
+    // Axial cut through the rotating housing. All parts share one depth test.
+    float profile(vec2 p, vec2 halfSize) {
+      vec2 d = abs(p) - halfSize;
+      return length(max(d,0.)) + min(max(d.x,d.y),0.);
     }
-
-    // r(t) contour function
-    float contour(float tPrime) {
-      float w1 = ${v.weights}.x * sin(tPrime + 0.2 * sin(1.1 * ${u.time} + 1.0 * PI));
-      float w2 = ${v.weights}.y * cos(tPrime + 0.3 * sin(1.2 * ${u.time} + 1.5 * PI));
-      float w3 = 0.8 * ${v.weights}.z * 1. / sin(0.7 * tPrime + sin(0.9 * ${u.time} + 0.5 * PI));
-      float w4 = 0.8 * ${v.weights}.w * 1. / cos(0.7 * tPrime + cos(1.3 * ${u.time}));
-
-      return w1 + w2 + w3 + w4;
+    float forge(vec3 p, float phase) {
+      float r = length(p.xy);
+      float angle = atan(p.y,p.x+.00001) + phase;
+      float n = ${v.props}.x;
+      float seam = (abs(fract(angle*n / (2.*PI))-.5)-.408)*(6.28/n)*.82;
+      float armor = max(profile(vec2(r-.78,p.z),vec2(.136,.12)),seam)-.021;
+      float ring = profile(vec2(r-.62,p.z+.038),vec2(.081,.101))-.018;
+      float spindle = profile(vec2(r-.385,p.z-.01),vec2(.08,.179))-.016;
+      float brace = max(profile(vec2(r-.505,p.z+.06),vec2(.14,.057)),
+        (abs(fract((angle-2.*phase)*.955)-.5)-.109)*.48)-.014;
+      float core = length(p)-.278;
+      return min(core,min(min(armor,ring),min(brace,spindle)));
     }
-
 
     void main() {
-      // unwrap props - leaves, reflect, mvt velocity
-      float numSegments = ${v.props}.x;
-      bool shouldReflect = ${v.props}.y > 0.;
-      float vel = ${v.props}.z;
-
-      // do calculations
-      float r = length(${v.rectPos});
-      if (r > 1.) discard;
-
-      float theta = arcTan(${v.rectPos}.y, ${v.rectPos}.x);
-      float tPrime = rotSymmetric(theta + ${u.time} * vel, numSegments, shouldReflect);
-
-      /*
-      float wiggle1 = 0.3 + 0.2 * cos(2.8 * ${u.time});
-      float wiggle2 = 0.7 + 0.3 * sin(1.7 * ${u.time});
-      */
-
-      vec4 myColor = vec4(${v.color}.rgb, 0.);
-      if (r < contour(tPrime)) myColor.a = 1.;
-      if (r < 0.15 * cos(tPrime)) myColor.a = 1.;
-
-      if (myColor.a < 0.5) discard;
-      outColor = myColor;
+      vec2 xy = ${v.rectPos};
+      if(dot(xy,xy)>1.) discard;
+      float px = length(dFdx(xy));
+      vec3 axis = normalize(vec3(.27,.74,.75));
+      vec3 right = normalize(cross(vec3(0.,1.,0.),axis));
+      mat3 view = transpose(mat3(right, cross(axis,right), axis));
+      vec3 ray = view * vec3(0.,0.,1.);
+      vec3 p = view * vec3(xy,.96);
+      float phase = ${u.time} * (.15 + .04*${v.props}.z) + ${v.weights}.x * 4.;
+      float eps = clamp(px * .26,.002,.036);
+      bool hit = false;
+      for(int i=0;i<32;i++) {
+        float d = forge(p,phase);
+        if(d<eps){hit=true;break;}
+        p -= ray*d;
+        if(dot(p,ray)<-.94) break;
+      }
+      if(!hit) discard;
+      vec2 e = vec2(max(.005,eps),0.);
+      vec3 normal = normalize(vec3(
+        forge(p+e.xyy,phase) - forge(p-e.xyy,phase),
+        forge(p+e.yxy,phase) - forge(p-e.yxy,phase),
+        forge(p+e.yyx,phase) - forge(p-e.yyx,phase)));
+      vec3 sun = view * normalize(vec3(-.6,.74,.5));
+      float light = max(0.,dot(normal,sun));
+      float spec = pow(max(0., dot(normal,normalize(ray+sun))),32.);
+      float r = length(p.xy);
+      float a = atan(p.y,p.x+.0001)+phase;
+      vec3 tint = .18 + ${v.color}.rgb * .85;
+      vec3 plasma = vec3(1.0,.39,.039);
+      float slots = abs(fract(a *${v.props}.x/(2.*PI))-.5);
+      float unit = floor((a/6.283+.5)*${v.props}.x);
+      float trim = mod(unit,3.);
+      vec3 metal = vec3(.22,.285,.38) + tint*.06;
+      if (r > .68) {
+        metal = vec3(.37,.445,.548) + tint*.05 + trim*.055;
+        if (r > .85 && r < .877) metal *= .27;
+        if (r < .746 || slots > .366) metal *= .53;
+        if (slots<.31 && r>.754 && r<.835) metal *= .24;
+        if (r>.795 && r<.823 && slots<.265 && trim>0.) metal += .24;
+        if(r>.89 && slots<.185)metal*=.75;
+      }
+      vec3 rgb = metal * (.21 + light*.89) + vec3(.72,.87,1.)*spec;
+      rgb += vec3(.06,.13,.22)*max(0.,dot(normal,view*vec3(.6,-.66,.2)));
+      if(r>.752 && r<.793 && slots<.245) rgb = plasma*(.66+.66*smoothstep(-.4,.9,cos(a*3.)));
+      if( r>.89 && r<.923 && slots<.18) rgb = vec3(.12,.18,.29);
+      if(abs(r-.57)<.017 || abs(r-.347)<.016) rgb = plasma*1.6;
+      if(abs(r-.643)<.008)rgb=vec3(.55,.68,.9);
+      if(length(p)<.302) {
+        float facing = max(dot(normal,ray),0.);
+        rgb = mix(vec3(.61,.10,.015), vec3(1.15,.86,.34),pow(facing,3.)) + plasma*.37*light;
+        rgb += vec3(.27,.086,.006)*sin(p.y*99.+${u.time}*2.);
+      }
+      outColor=vec4(rgb,1.);
     }
   `,
 };

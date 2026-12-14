@@ -71,54 +71,41 @@ export const QUASARBODY_PROGRAM_DEFINITION = {
 
     out vec4 outColor;
 
-    ${ShaderMixins.simplex4}
-    ${ShaderMixins.modFloat}
-    ${ShaderMixins.mod2pi}
-    ${ShaderMixins.arcTan}
-    ${ShaderMixins.fade}
-
+    ${ShaderMixins.perlin3}
     void main() {
-      /* calculate [x, y] from [x, y]' (rectPos) */
+      vec2 p = ${v.rectPos};
 
-      vec2 pos = vec2(${v.rectPos}.x, ${v.rectPos}.y * 3.0);
-
-      /* calculate [r, theta] from [x, y] */
-      float r = length(pos);
-      float theta = arcTan(pos.y, pos.x);
-
-      /* offset theta in proportion to r */
-      float timeOffset = mod2pi(${u.time}) * 2.;
-      float tPrime = theta - 3. * pow(r, 1.4) + timeOffset;
-
-      /* map back onto x, y space */
-      float nX = cos(tPrime) * r;
-      float nY = sin(tPrime) * r;
-      float nZ = ${u.time};
-      vec4 nIn = vec4(nX, nY, nZ, 0.);
-
-      float n = snoise(3. * nIn) * 0.5 + 0.7;
-
-      // outColor = ${v.color};
-      float alpha = n;
-      if (r > 1.) alpha = 0.;
-
-      /* calculate edge alpha */
-      float edgeAlpha = r > 1. ? 0. : 1.;
-      edgeAlpha *= fade(r, 0.1);
-
-      /* select color based on noise value */
-      vec4 c1 = vec4(${v.color}.rgb * 1.2, 0.95);
-      vec4 c2 = ${v.color} * 0.7;
-      vec4 c3 = ${v.color} * 0.2;
-      vec4 c4 = vec4(0.);
-
-      vec4 nColor = n > 0.85 ? c1 : n > 0.50 ? c2 : n > 0.25 ? c3 : c4;
-
-      /* calculate final color */
-      vec4 myColor = nColor;
-      myColor.a *= edgeAlpha;
-
-      outColor = myColor;
+      float core = length(p);
+      // Ray intersection with the oblique plasma plane. Its near rim
+      // occludes the star, and the star eclipses the far rim.
+      vec2 q = vec2(p.x,p.y/.35);
+      float r = length(q);
+      float z = sqrt(max(0., .375*.375-core*core));
+      float theta = atan(q.y,q.x+.00001);
+      bool sphere = core < .375;
+      vec3 hue = vec3(.025,.275,.7) + ${v.color}.rgb*.19;
+      vec3 c = vec3(0.);
+      float alpha=0.;
+      if(sphere){
+        vec3 n=vec3(p,z)/.375;
+        float grain = cnoise(n*5. + vec3(0.,0.,${u.time})) + .48*cnoise(n*11.-${u.time});
+        c = mix(hue*.86, vec3(1.09,1.34,1.35), pow(n.z,1.7)*.89+.32*grain);
+        c += .25 * max(0.,dot(n,vec3(-.7,.61,.4)));
+        alpha = 1.;
+      }
+      if(r<1. && (!sphere || -q.y*.937>z)){
+        float inner = smoothstep(.34,.43,r);
+        float wave = theta*3. - r*17. + ${u.time}*6.;
+        float lines = .47+.24*sin(72.*r + 1.3*sin(wave))+.22*sin(140.*r+wave);
+        float power = smoothstep(1.,1.72,1.98-r);
+        vec3 disk = mix(hue,vec3(.8,.97,1.),power*.43) * (.30+lines);
+        disk += vec3(.24,.61,1.)*exp2(-abs(r-.925)*111.);
+        float fog = inner * (1.-smoothstep(.94,1.,r));
+        c=mix(c,disk,fog);
+        alpha=max(alpha,fog);
+      }
+      if(alpha<.01) discard;
+      outColor=vec4(c,alpha);
     }
   `,
 };
