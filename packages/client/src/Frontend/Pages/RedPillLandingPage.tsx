@@ -268,7 +268,9 @@ export function RedPillLandingPage() {
     priceModified: 0,
     priceSize: 0,
   });
-  const gateSeededRef = useRef(false);
+  const [resumePending, setResumePending] = useState(false);
+  const importSession = useRef<number>();
+  const startupSession = useRef<number>();
   const gameManagerRef = useRef(gameManager);
   gameManagerRef.current = gameManager;
 
@@ -985,26 +987,144 @@ export function RedPillLandingPage() {
     [ethConnection],
   );
 
-  const advanceStateFromFetchingEthData = useCallback(
-    async (terminal: React.MutableRefObject<TerminalHandle | undefined>) => {
-      let newGameManager: GameManager;
+  const returnToHome = useCallback(() => {
+    setResumePending(false);
+    setImporting(false);
+    folderHandleRef.current = undefined;
+    boardCursorRef.current = {
+      offset: 0,
+      homeModified: 0,
+      homeSize: 0,
+      actionsOffset: 0,
+      priceModified: 0,
+      priceSize: 0,
+    };
+    setActionLog([]);
+    setWatchToken(0);
+    setFolderSave(undefined);
+    setHomeReady(false);
+    setFolderLoad({ kind: "idle" });
+  }, []);
 
-      try {
-        if (!ethConnection) {
-          throw new Error("no eth connection");
-        }
+  const leaveGame = useCallback(() => {
+    sessionRef.current += 1;
+    try {
+      gameUIManagerRef.current?.destroy();
+    } catch (error) {
+      console.error(error);
+    }
+    gameUIManagerRef.current = null;
+    window.df = undefined;
+    window.ui = undefined;
+    setGameManager(undefined);
+    setInitRenderState(InitRenderState.NONE);
+    setTerminalVisible(false);
+    setStep(TerminalPromptStep.SPECTATING);
+    returnToHome();
+  }, [returnToHome]);
 
-        if (spectate && !folderSave) {
-          terminal.current?.println(t("打开这一局的钱包目录。"));
+  const openWalletFolder = useCallback(async (forcePick: boolean) => {
+    const session = sessionRef.current;
+    if (importSession.current === session) return;
+    importSession.current = session;
+    setResumePending(false);
+    const picker = (
+      window as Window & {
+        showDirectoryPicker?: (options: {
+          mode: "read";
+        }) => Promise<FileSystemDirectoryHandle>;
+      }
+    ).showDirectoryPicker;
+    try {
+      // 选目录必须发生在第一次 await 之前，否则浏览器会丢掉这次点击。
+      let handle = !forcePick ? grantedFolderRef.current : undefined;
+      if (!handle) {
+        if (!picker) {
+          setImportNotice(t("这个浏览器没有目录选择窗口。"));
           return;
         }
+        handle = await picker({ mode: "read" });
+      }
+      if (session !== sessionRef.current) return;
+      setImporting(true);
+      setFolderLoad({
+        kind: "busy",
+        done: 0,
+        total: 0,
+        label: t("正在读取进度"),
+      });
+      setImportNotice(undefined);
+      const network = getNetworkConfig();
+      const result = await loadSelectedGame(handle, network, () => undefined);
+      if (session !== sessionRef.current) return;
+      if (!result.ok) {
+        const sentence =
+          result.reason === "ended"
+            ? `${result.title}，${result.detail}`
+            : `${result.title}。${result.detail}`;
+        setFolderLoad({ kind: "idle" });
+        setImportNotice(sentence);
+        return;
+      }
+      setImportNotice(undefined);
+      grantedFolderRef.current = result.directory;
+      await saveWalletDirectory(result.directory);
+      const card = await readFolderCard(result.directory);
+      if (session !== sessionRef.current) return;
+      setFolderCard(card);
+      folderHandleRef.current = result.directory;
+      boardCursorRef.current = {
+        ...result.boardPosition,
+        homeModified: 0,
+        homeSize: 0,
+        actionsOffset: 0,
+        priceModified: 0,
+        priceSize: 0,
+      };
+      setActionLog([]);
+      setHomeReady(result.homeReady);
+      setFolderSave(result.save);
+      setWatchToken((token) => token + 1);
+      setFolderLoad({
+        kind: "busy",
+        done: 1,
+        total: 1,
+        label: t("正在进入游戏"),
+      });
+    } catch (error) {
+      if (session !== sessionRef.current) return;
+      setFolderLoad({ kind: "idle" });
+      if (error instanceof DOMException && error.name === "AbortError") {
+        return;
+      }
+      console.error(error);
+      setImportNotice(
+        error instanceof Error
+          ? t("无法打开目录。{0}", error.message)
+          : t("无法打开目录。请再选一次钱包目录。"),
+      );
+    } finally {
+      if (importSession.current === session) importSession.current = undefined;
+      if (session === sessionRef.current) setImporting(false);
+    }
+  }, []);
 
-        const mainAccount = folderSave
-          ? (folderSave.agent.address as EthAddress)
-          : ethConnection.getAddress();
+  const advanceStateFromFetchingEthData = useCallback(
+    async (terminal: React.MutableRefObject<TerminalHandle | undefined>) => {
+      if (folderSave && !syncSign) return;
+      if (spectate && !folderSave) return;
 
+      const session = sessionRef.current;
+      if (startupSession.current === session) return;
+      startupSession.current = session;
+      let newGameManager: GameManager | undefined;
+      let newGameUIManager: GameUIManager;
+      try {
+        if (!ethConnection) throw new Error("no eth connection");
         newGameManager = await GameManager.create({
-          mainAccount: mainAccount,
+          mainAccount: folderSave
+            ? (folderSave.agent.address as EthAddress)
+            : ethConnection.getAddress(),
           connection: ethConnection,
           terminal,
           contractAddress,
@@ -1012,40 +1132,48 @@ export function RedPillLandingPage() {
           spectate,
           fileSave: folderSave,
         });
-      } catch (e) {
-        console.error(e);
 
-        setStep(TerminalPromptStep.ERROR);
-
-        terminal.current?.print(
-          "Network under heavy load. Please refresh the page, and check ",
-          TerminalTextStyle.Red,
+        if (session !== sessionRef.current) {
+          newGameManager.destroy();
+          return;
+        }
+        newGameUIManager = await GameUIManager.create(
+          newGameManager,
+          terminal,
+          localVoyages,
         );
-
-        terminal.current?.printLink(
-          BLOCK_EXPLORER_URL,
-          () => {
-            window.open(BLOCK_EXPLORER_URL);
-          },
-          TerminalTextStyle.Red,
-        );
-
-        terminal.current?.println("");
-
+        if (session !== sessionRef.current) {
+          newGameUIManager.destroy();
+          return;
+        }
+      } catch (error) {
+        console.error(error);
+        try {
+          newGameManager?.destroy();
+        } catch (cleanupError) {
+          console.error(cleanupError);
+        }
+        if (session !== sessionRef.current) return;
+        if (folderSave) {
+          leaveGame();
+          setImportNotice(t("无法载入游戏进度，请重试。"));
+        } else {
+          setStep(TerminalPromptStep.ERROR);
+          terminal.current?.println(
+            "Unable to initialize the game. Please try again.",
+            TerminalTextStyle.Red,
+          );
+        }
         return;
+      } finally {
+        if (startupSession.current === session)
+          startupSession.current = undefined;
       }
 
-      setGameManager(newGameManager);
-
+      gameUIManagerRef.current = newGameUIManager;
       window.df = newGameManager;
-
-      const newGameUIManager = await GameUIManager.create(
-        newGameManager,
-        terminal,
-        localVoyages,
-      );
-
       window.ui = newGameUIManager;
+      setGameManager(newGameManager);
 
       terminal.current?.newline();
       terminal.current?.println("Connected to " + WORLD_NAME + " Contract");
@@ -1068,7 +1196,6 @@ export function RedPillLandingPage() {
       // terminal.current?.println('in the Settings pane.');
       // terminal.current?.newline();
 
-      gameUIManagerRef.current = newGameUIManager;
       if (!newGameManager.hasJoinedGame() && spectate === false) {
         setStep(TerminalPromptStep.NO_HOME_PLANET);
       } else {
@@ -1102,6 +1229,8 @@ export function RedPillLandingPage() {
       folderSave,
       components,
       localVoyages,
+      syncSign,
+      leaveGame,
     ],
   );
 
@@ -1731,17 +1860,36 @@ export function RedPillLandingPage() {
           return;
         }
         grantedFolderRef.current = handle;
-        if (shouldResumeGame()) {
-          void openWalletFolder(false);
-          return;
-        }
-        setFolderCard(await readFolderCard(handle));
+        setResumePending(shouldResumeGame());
+        const card = await readFolderCard(handle);
+        if (!stopped) setFolderCard(card);
       })
       .catch((error) => console.error(error));
     return () => {
       stopped = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (
+      resumePending &&
+      syncSign &&
+      browserCompatibleState === "supported" &&
+      ethConnection &&
+      !importing &&
+      !folderSave
+    ) {
+      void openWalletFolder(false);
+    }
+  }, [
+    resumePending,
+    syncSign,
+    browserCompatibleState,
+    ethConnection,
+    importing,
+    folderSave,
+    openWalletFolder,
+  ]);
 
   useEffect(() => {
     const handle = folderHandleRef.current;
@@ -1845,12 +1993,12 @@ export function RedPillLandingPage() {
   useEffect(() => {
     if (
       gameManager &&
-      folderLoad.kind === "busy" &&
-      folderLoad.label === t("正在进入游戏")
+      initRenderState === InitRenderState.COMPLETE &&
+      folderLoad.kind === "busy"
     ) {
       setFolderLoad({ kind: "idle" });
     }
-  }, [gameManager, folderLoad]);
+  }, [gameManager, initRenderState, folderLoad]);
 
   if (!syncSign && gameManager) {
     return (
@@ -1864,113 +2012,14 @@ export function RedPillLandingPage() {
             max={100}
           />
           {syncProgress.step} · {syncProgress.percentage.toFixed()}%
+          <div>
+            <button type="button" onClick={leaveGame}>
+              {t("回到首页")}
+            </button>
+          </div>
         </LoadingPanel>
       </LoadingContent>
     );
-  }
-
-  function returnToHome() {
-    gateSeededRef.current = false;
-    folderHandleRef.current = undefined;
-    boardCursorRef.current = {
-      offset: 0,
-      homeModified: 0,
-      homeSize: 0,
-      actionsOffset: 0,
-      priceModified: 0,
-      priceSize: 0,
-    };
-    setActionLog([]);
-    setWatchToken(0);
-    setFolderSave(undefined);
-    setHomeReady(false);
-    setFolderLoad({ kind: "idle" });
-  }
-
-  function leaveGame() {
-    sessionRef.current += 1;
-    try {
-      gameUIManagerRef.current?.destroy();
-    } catch (error) {
-      console.error(error);
-    }
-    gameUIManagerRef.current = null;
-    window.df = undefined;
-    window.ui = undefined;
-    setGameManager(undefined);
-    setInitRenderState(InitRenderState.NONE);
-    setTerminalVisible(false);
-    setStep(TerminalPromptStep.SPECTATING);
-    returnToHome();
-  }
-
-  async function openWalletFolder(forcePick: boolean) {
-    const picker = (
-      window as Window & {
-        showDirectoryPicker?: (options: {
-          mode: "read";
-        }) => Promise<FileSystemDirectoryHandle>;
-      }
-    ).showDirectoryPicker;
-    try {
-      // 选目录必须发生在第一次 await 之前，否则浏览器会丢掉这次点击。
-      let handle = !forcePick ? grantedFolderRef.current : undefined;
-      if (!handle) {
-        if (!picker) {
-          setImportNotice(t("这个浏览器没有目录选择窗口。"));
-          return;
-        }
-        handle = await picker({ mode: "read" });
-      }
-      setImporting(true);
-      setImportNotice(undefined);
-      const network = getNetworkConfig();
-      const result = await loadSelectedGame(handle, network, () => undefined);
-      if (!result.ok) {
-        const sentence =
-          result.reason === "ended"
-            ? `${result.title}，${result.detail}`
-            : `${result.title}。${result.detail}`;
-        setImportNotice(sentence);
-        return;
-      }
-      setImportNotice(undefined);
-      grantedFolderRef.current = result.directory;
-      await saveWalletDirectory(result.directory);
-      setFolderCard(await readFolderCard(result.directory));
-      gateSeededRef.current = true;
-      folderHandleRef.current = result.directory;
-      boardCursorRef.current = {
-        ...result.boardPosition,
-        homeModified: 0,
-        homeSize: 0,
-        actionsOffset: 0,
-        priceModified: 0,
-        priceSize: 0,
-      };
-      setActionLog([]);
-      setHomeReady(result.homeReady);
-      setFolderSave(result.save);
-      setWatchToken((token) => token + 1);
-      setFolderLoad({
-        kind: "busy",
-        done: 1,
-        total: 1,
-        label: t("正在进入游戏"),
-      });
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") {
-        return;
-      }
-      console.error(error);
-      setImportNotice(
-        error instanceof Error
-          ? t("无法打开目录。{0}", error.message)
-          : t("无法打开目录。请再选一次钱包目录。"),
-      );
-    } finally {
-      setImporting(false);
-    }
   }
 
   return (
@@ -1993,6 +2042,11 @@ export function RedPillLandingPage() {
                       {folderLoad.done} / {folderLoad.total}
                     </>
                   )}
+                  <div>
+                    <button type="button" onClick={leaveGame}>
+                      {t("回到首页")}
+                    </button>
+                  </div>
                 </>
               ) : (
                 <>
