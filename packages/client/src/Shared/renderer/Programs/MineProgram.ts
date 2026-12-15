@@ -22,6 +22,7 @@ const v = {
 
 export const MINE_PROGRAM_DEFINITION = {
   uniforms: {
+    pixelRatio: { name: "u_pixelRatio", type: UniformType.Float },
     matrix: { name: u.matrix, type: UniformType.Mat4 },
     now: { name: u.now, type: UniformType.Float },
   },
@@ -51,7 +52,7 @@ export const MINE_PROGRAM_DEFINITION = {
       name: a.seed,
     },
     offset: {
-      dim: 1,
+      dim: 3,
       type: AttribType.Float,
       normalize: false,
       name: a.offset,
@@ -62,8 +63,9 @@ export const MINE_PROGRAM_DEFINITION = {
     in vec4 ${a.color};
     in float ${a.radius};
     in float ${a.seed};
-    in float ${a.offset};
+    in vec3 ${a.offset};
   
+    uniform float u_pixelRatio;
     uniform mat4 ${u.matrix};
     uniform float ${u.now};
   
@@ -74,13 +76,14 @@ export const MINE_PROGRAM_DEFINITION = {
     ${ShaderMixins.mod2pi}
   
     void main() {
-      float radius = ${a.radius} * 0.55;
+      float radius = ${a.radius} * ${a.offset}.y;
+      float orbit = ${a.offset}.z;
   
-      float theta = mod2pi(${u.now} + ${a.offset});
+      float theta = mod2pi(${u.now} * (.32/max(.33,orbit)) + ${a.offset}.x);
   
       // these are all in screen coords
-      float dX = 0.7 * ${a.radius} * cos(theta);
-      float dY = 0.45 * ${a.radius} * sin(theta);
+      float dX = orbit * ${a.radius} * cos(theta);
+      float dY = orbit * ${a.radius} * (.62*sin(theta) + (orbit-.68)*cos(theta));
       float dZ = -0.009 * sin(theta);
   
       vec4 dVec = vec4(dX, dY, dZ, 0.0);
@@ -91,7 +94,7 @@ export const MINE_PROGRAM_DEFINITION = {
   
       float delRad = 1.0 + 0.3 * sin(theta);
       ${v.darken} = 0.85 + 0.15 * sin(theta);
-      gl_PointSize = 2.0 * radius * delRad;
+      gl_PointSize = 2.0 * radius * delRad * u_pixelRatio;
   
       ${v.seed} = mod(${a.seed}, 997.);
     }

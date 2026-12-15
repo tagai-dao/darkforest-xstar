@@ -10,6 +10,7 @@ import { DFZIndex } from "../../Utils/constants";
 import { materialNames } from "../../Utils/materialColor";
 import Viewport from "../Viewport";
 import { duration, type Playback } from "./director";
+import { soundtrack } from "./soundtrack";
 import type { stage as renderStage } from "./stage";
 
 const Frame = styled.div`
@@ -159,14 +160,18 @@ function captions(run: Playback) {
 }
 
 export function Player({
+  volume,
   run,
   skip,
   done,
 }: {
+  volume: number;
   run: Playback;
   skip: () => void;
   done: () => void;
 }) {
+  const level = useRef(volume);
+  level.current = volume;
   const canvas = useRef<HTMLCanvasElement>(null);
   const screen = useRef<HTMLDivElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
@@ -200,6 +205,8 @@ export function Player({
       closingAt: number | undefined,
       fadeStart = 1;
     let stage: ReturnType<typeof renderStage> | undefined;
+    const audio = soundtrack(run);
+    audio.prepare(level.current);
     const approach = view && target ? 0.85 : 0;
     const move = (k: number) => {
       if (!view || !original || !target || view !== Viewport.instance) return;
@@ -259,6 +266,7 @@ export function Player({
           : smooth(elapsed / 0.2);
         el.style.opacity = String(opacity * fade);
         if (elapsed >= approach - 0.4) stage?.draw(run.time);
+        if (elapsed >= approach) audio.update(level.current);
         const texts = captions(run);
         [code.current, title.current, detail.current].forEach((node, i) => {
           if (node && node.textContent !== texts[i])
@@ -301,6 +309,7 @@ export function Player({
         view.cinematic = false;
         if (original && view === Viewport.instance) view.focus(original, width);
       }
+      audio.stop();
       stage?.dispose();
     };
   }, [run, done, skip]);

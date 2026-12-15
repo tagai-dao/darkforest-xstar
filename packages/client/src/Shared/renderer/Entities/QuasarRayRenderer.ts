@@ -63,8 +63,9 @@ export class QuasarRayRenderer
     const myBuffer = top ? this.quad2BufferTop : this.quad2BufferBot;
     rectPos.setVertex(myBuffer, this.verts);
 
-    // push the same color 6 times
+    const rank = [planet.planetLevel / 9];
     for (let i = 0; i < 6; i++) {
+      this.attribManagers.rank.setVertex(rank, this.verts + i);
       color.setVertex(cosmetic.landRgb, this.verts + i);
     }
 

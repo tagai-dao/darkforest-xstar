@@ -3,7 +3,7 @@
 let context: AudioContext | undefined;
 const buffers = new Map<string, Promise<AudioBuffer | undefined>>();
 
-function audioContext(): AudioContext {
+export function audioContext(): AudioContext {
   if (!context) {
     const ctx = new AudioContext();
     context = ctx;
@@ -21,7 +21,7 @@ function audioContext(): AudioContext {
   return context;
 }
 
-function loadBuffer(src: string): Promise<AudioBuffer | undefined> {
+export function loadBuffer(src: string): Promise<AudioBuffer | undefined> {
   const cached = buffers.get(src);
   if (cached) return cached;
 

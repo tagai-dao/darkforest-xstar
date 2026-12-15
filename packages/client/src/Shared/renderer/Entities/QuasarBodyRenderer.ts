@@ -56,8 +56,9 @@ export class QuasarBodyRenderer
 
     const cosmetic = getPlanetCosmetic(planet);
 
-    // push the same color 6 times
+    const rank = [planet.planetLevel / 9];
     for (let i = 0; i < 6; i++) {
+      this.attribManagers.rank.setVertex(rank, this.verts + i);
       color.setVertex(cosmetic.oceanRgb, this.verts + i);
     }
 

@@ -110,7 +110,16 @@ export const RUINS_PROGRAM_DEFINITION = {
       float spindle = profile(vec2(r-.385,p.z-.01),vec2(.08,.179))-.016;
       float brace = max(profile(vec2(r-.505,p.z+.06),vec2(.14,.057)),
         (abs(fract((angle-2.*phase)*.955)-.5)-.109)*.48)-.014;
-      float core = length(p)-.278;
+      // Raised radial gantries and a second, counter-rotating crown.
+      if(n>=9.) {
+        float rails = (abs(fract(angle*4./(2.*PI))-.5)-.067)*1.03;
+        armor=min(armor,max(profile(vec2(r-.735,p.z-.158),vec2(.218,.06)),rails)-.012);
+      }
+      if(n>=12.) {
+        float jaws = (abs(fract((angle-2.*phase)*8./(2.*PI))-.5)-.23)*.33;
+        ring=min(ring,max(profile(vec2(r-.43,p.z-.24),vec2(.084,.059)),jaws)-.012);
+      }
+      float core = length(p)-(.217+.006*(n-6.));
       return min(core,min(min(armor,ring),min(brace,spindle)));
     }
 
@@ -144,7 +153,8 @@ export const RUINS_PROGRAM_DEFINITION = {
       float r = length(p.xy);
       float a = atan(p.y,p.x+.0001)+phase;
       vec3 tint = .18 + ${v.color}.rgb * .85;
-      vec3 plasma = vec3(1.0,.39,.039);
+      float rank = (${v.props}.x-6.)/9.;
+      vec3 plasma = mix(vec3(1.,.25,.035), vec3(1.,.66,.16),rank);
       float slots = abs(fract(a *${v.props}.x/(2.*PI))-.5);
       float unit = floor((a/6.283+.5)*${v.props}.x);
       float trim = mod(unit,3.);
@@ -163,9 +173,27 @@ export const RUINS_PROGRAM_DEFINITION = {
       if( r>.89 && r<.923 && slots<.18) rgb = vec3(.12,.18,.29);
       if(abs(r-.57)<.017 || abs(r-.347)<.016) rgb = plasma*1.6;
       if(abs(r-.643)<.008)rgb=vec3(.55,.68,.9);
-      if(length(p)<.302) {
+      if(rank>.31 && p.z>.151 && r>.51) {
+        rgb = mix(vec3(.4,.48,.6), vec3(1.,.61,.23),rank)*(.47+light);
+        float panel=abs(fract(a*4./(2.*PI))-.5);
+        if(panel<.036 && r<.90) rgb*=.21;
+        if(panel<.016 && r>.65 && r<.80) rgb=plasma*1.32;
+        if(abs(r-.84)<.013)rgb=vec3(.47,1.,1.);
+        if(r>.928)rgb*=.46;
+      }
+      if(rank>.64 && p.z>.2 && r<.54 && r>.32) {
+        rgb=vec3(.65,.74,.89)*(.46+light);
+        if(r<.39 || r>.49) rgb*=.25;
+        if(abs(r-.376)<.012 || abs(r-.467)<.008) rgb=vec3(.12,.91,1.);
+      }
+      if(rank>.84 && r>.89 && slots<.22 && p.z<.13) {
+        rgb*=.36;
+        if(abs(p.z-.03)<.023 || abs(p.z+.065)<.015)rgb=vec3(.42,.91,1.);
+      }
+      if(length(p)<.242+.054*rank) {
         float facing = max(dot(normal,ray),0.);
         rgb = mix(vec3(.61,.10,.015), vec3(1.15,.86,.34),pow(facing,3.)) + plasma*.37*light;
+        rgb+=vec3(.21,.35,.31)*rank*rank;
         rgb += vec3(.27,.086,.006)*sin(p.y*99.+${u.time}*2.);
       }
       outColor=vec4(rgb,1.);

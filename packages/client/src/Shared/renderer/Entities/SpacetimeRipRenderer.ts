@@ -61,8 +61,9 @@ export class SpacetimeRipRenderer
 
     const cosmetic = getPlanetCosmetic(planet);
 
-    // push the same color 6 times
+    const rank = [planet.planetLevel / 9];
     for (let i = 0; i < 6; i++) {
+      this.attribManagers.rank.setVertex(rank, this.verts + i);
       color.setVertex(c, this.verts + i);
       inColor1.setVertex(cosmetic.spacetime1, this.verts + i);
       inColor2.setVertex(cosmetic.spacetime2, this.verts + i);

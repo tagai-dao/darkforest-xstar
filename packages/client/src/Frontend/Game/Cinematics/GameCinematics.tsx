@@ -1,4 +1,4 @@
-import { playEffect } from "@backend/GameLogic/effectSound";
+import { audioContext } from "@backend/GameLogic/effectSound";
 import { EMPTY_ADDRESS } from "@df/constants";
 import { PlanetType, Setting } from "@df/types";
 import { getComponentValue } from "@latticexyz/recs";
@@ -193,18 +193,22 @@ export function GameCinematics({
         disabled={disabled}
         change={(items) => save(items.join(",") || "none")}
         preview={(sample) => {
+          if (effects && typeof AudioContext !== "undefined")
+            void audioContext()
+              .resume()
+              .catch(() => {});
           start(sample);
-          if (effects && typeof AudioContext !== "undefined") {
-            const fleet = sample.kind === "attack" || sample.kind === "support";
-            playEffect(
-              fleet ? "/sounds/arrive.ogg" : "/sounds/click.ogg",
-              fxVolume / 10,
-            );
-          }
         }}
         busy={!!run || !ready || blocked}
       />
-      {run && <Player run={run} skip={skip} done={done} />}
+      {run && (
+        <Player
+          volume={effects ? fxVolume / 10 : 0}
+          run={run}
+          skip={skip}
+          done={done}
+        />
+      )}
     </>
   );
 }

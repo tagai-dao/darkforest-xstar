@@ -30,6 +30,8 @@ export class MineBodyRenderer
     color: RGBVec,
     seed: number,
     offset: number,
+    size: number,
+    orbit: number,
   ) {
     const {
       position: posA,
@@ -43,7 +45,7 @@ export class MineBodyRenderer
     radiusA.setVertex([radius], this.verts);
     colorA.setVertex(color, this.verts);
     seedA.setVertex([seed], this.verts);
-    offsetA.setVertex([offset], this.verts);
+    offsetA.setVertex([offset, size, orbit], this.verts);
 
     this.verts += 1;
   }
@@ -56,10 +58,24 @@ export class MineBodyRenderer
   ) {
     const cosmetic = getPlanetCosmetic(planet);
     const { seed } = cosmetic;
-    const numAsteroids = planet.planetLevel + 1;
+    const rank = planet.planetLevel;
+    const numAsteroids = 3 + rank;
+    const detail = radius >= 20;
     const interval = (2 * Math.PI) / numAsteroids;
     const [h, s, l] = cosmetic.asteroidHsl;
 
+    if (rank >= 8) {
+      this.queuePoint(
+        center,
+        z,
+        radius,
+        [255, 185, 81],
+        seed % 971,
+        0.2,
+        0.24 + 0.075 * (rank - 8),
+        0.035,
+      );
+    }
     const p = 5;
 
     for (let i = 0; i < numAsteroids; i++) {
@@ -68,10 +84,44 @@ export class MineBodyRenderer
       const rand2 = ((seed + 1741 * (i + 10)) % p) / p; // bad deterinistic random
 
       const delS = -20 + rand1 * 40;
-      const delL = -20 + rand2 * 40;
+      const delL = -12 + rand2 * 24;
 
       const ptColor = hslToRgb([h + 13, 0.78 * (s + delS), l + delL]);
-      this.queuePoint(center, z, radius, ptColor, (seed % 997) + i, offset);
+      const size = (0.44 - 0.014 * rank) * (0.75 + 0.48 * rand1);
+      this.queuePoint(
+        center,
+        z,
+        radius,
+        ptColor,
+        (seed % 997) + i,
+        offset,
+        size,
+        0.68,
+      );
+      if (detail && rank >= 3) {
+        this.queuePoint(
+          center,
+          z,
+          radius,
+          [185, 202, 222],
+          (seed % 991) + i,
+          offset + 0.34,
+          0.083 + rand2 * 0.083,
+          1.03,
+        );
+      }
+      if (detail && rank >= 6) {
+        this.queuePoint(
+          center,
+          z,
+          radius,
+          [255, 181, 62],
+          (seed % 983) + i,
+          offset - 0.31,
+          0.08 + rand1 * 0.049,
+          0.395,
+        );
+      }
     }
   }
 
@@ -88,6 +138,7 @@ export class MineBodyRenderer
   }
 
   public setUniforms() {
+    this.uniformSetters.pixelRatio(this.manager.pixelRatio);
     this.uniformSetters.matrix(this.manager.projectionMatrix);
     this.uniformSetters.now(EngineUtils.getNow());
   }
