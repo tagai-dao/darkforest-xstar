@@ -181,10 +181,147 @@
   margin: 0 0 0 -0.025em;
   white-space: nowrap;
 }
+/* The eclipse replaces the O while the headline remains selectable text. */
+.forest {
+  display: block;
+  background:
+    linear-gradient(
+        108deg,
+        transparent 41%,
+        #aefff8 48%,
+        white 51%,
+        transparent 60%
+      )
+      110% 0 / 260% 100% no-repeat,
+    linear-gradient(#fff 7%, #eaf8ffef 40%, #8cc1ff9c 74%, #716aff26 94%),
+    var(--cosmos) center 45% / 145% auto;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-stroke: 0.006em #d3f7ff;
+}
+.eclipse {
+  position: relative;
+  display: inline-block;
+  vertical-align: bottom;
+  width: 0.94em;
+  height: 1em;
+  text-indent: -10em;
+}
+.eclipse::before,
+.eclipse::after {
+  content: "";
+  position: absolute;
+  inset: 0.055em 0.045em auto;
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+.eclipse::before {
+  background: radial-gradient(
+    circle at 42% 65%,
+    #030418 41%,
+    #0b1544 60%,
+    #287cb1 69%,
+    #befffb 72%
+  );
+  border: 0.026em solid #cefffc;
+  box-shadow:
+    0 0 0.065em #65eaff,
+    inset 0 0 0.06em #56baff;
+}
+.eclipse::after {
+  background: radial-gradient(
+      ellipse 10% 2% at center 17%,
+      white 16%,
+      transparent
+    ),
+    radial-gradient(
+      circle at center 17%,
+      white 1%,
+      #79fffd94 4%,
+      transparent 11%
+    );
+  inset: -0.164em -0.174em auto;
+  transform: rotate(-38deg);
+}
+.corona {
+  position: absolute;
+  width: 160%;
+  height: 100%;
+  top: -2%;
+  left: -30%;
+  transform: rotate(-22deg);
+  fill: none;
+  stroke: #93fffd;
+  overflow: visible;
+}
+.signal {
+  stroke: white;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-dasharray: 1 2 10 87;
+  filter: drop-shadow(0 0 2px #5bfffb);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .forest {
+    animation:
+      revealStars 1.5s ease-out,
+      starlight 9s ease-in-out infinite;
+  }
+  .eclipse::after {
+    animation: occultation 10s linear infinite;
+  }
+  .signal {
+    animation: transmission 4.5s linear infinite;
+  }
+}
+@keyframes revealStars {
+  from {
+    opacity: 0.36;
+    transform: translateY(0.055em);
+  }
+}
+@keyframes starlight {
+  0% {
+    background-position-x: 110%, center, 46%;
+  }
+  35% {
+    background-position-x: -10%, center, 54%;
+  }
+  100% {
+    background-position-x: -10%, center, 46%;
+  }
+}
+@keyframes occultation {
+  to {
+    transform: rotate(322deg);
+  }
+}
+@keyframes transmission {
+  from {
+    stroke-dashoffset: 14;
+  }
+  to {
+    stroke-dashoffset: -86;
+  }
+}
+@media (forced-colors: active) {
+  .forest {
+    color: CanvasText;
+    -webkit-text-stroke: 0;
+  }
+  .eclipse {
+    display: inline;
+  }
+  .eclipse::before,
+  .eclipse::after,
+  .corona {
+    display: none;
+  }
+}
 .punk {
   color: #60ffe0;
-  width: 2.92em;
-  margin: -0.13em 0 0 0.01em;
+  width: 2.78em;
+  margin: -0.08em 0 0 0.01em;
   transform: rotate(-5deg);
   filter: drop-shadow(0 5px 1px #0a164596);
 }
@@ -282,8 +419,8 @@
     padding: 5vh 0 32px;
   }
   .main h1 {
-    font-size: 13.6vw;
-    text-shadow: 0 2px 12px #1115386b;
+    font-size: 12.6vw;
+    filter: drop-shadow(0 2px 6px #1115386b);
   }
   .genre {
     font-size: 11px;

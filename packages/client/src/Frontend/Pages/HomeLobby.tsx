@@ -151,15 +151,20 @@ export function HomeLobby({
   } = useMUD();
   const chainId = publicClient.chain?.id ?? 56;
   const canImport = !syncing && !importing;
-  let importLabel = "导入游戏数据";
-  if (syncing) importLabel = "正在同步游戏数据";
-  if (importing) importLabel = "正在读取游戏数据";
+  let importLabel = "载入游戏进度";
+  if (syncing) importLabel = "正在同步进度";
+  if (importing) importLabel = "正在读取进度";
 
   return (
     <Page>
       <LobbyScene>
         <HeroActions>
-          <ImportButton type="button" disabled={!canImport} onClick={onImport}>
+          <ImportButton
+            title={importLabel}
+            type="button"
+            disabled={!canImport}
+            onClick={onImport}
+          >
             {importLabel}
             {canImport && <span aria-hidden="true">→</span>}
           </ImportButton>
@@ -216,6 +221,7 @@ export function HomeLobby({
               </p>
               <CopyArea>
                 <StepImportButton
+                  title={importLabel}
                   type="button"
                   disabled={!canImport}
                   onClick={onImport}
