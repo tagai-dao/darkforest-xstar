@@ -72,6 +72,7 @@ function Menu() {
   const [open, setOpen] = useState(false);
   const nav = useRef<HTMLElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
+  const close = () => setOpen(false);
 
   useEffect(() => {
     if (!open) return;
@@ -110,11 +111,19 @@ function Menu() {
         {t("菜单")}
       </button>
       {open && (
-        <div className={styles.links} onClick={() => setOpen(false)}>
-          <a href="#getting-started">{t("如何开始")}</a>
-          <a href="#how-to-play">{t("怎么玩")}</a>
-          <a href="#game-data">{t("游戏数据")}</a>
-          <Link to="/docs/overview">{t("游戏文档 ↗")}</Link>
+        <div className={styles.links}>
+          <a href="#getting-started" onClick={close}>
+            {t("如何开始")}
+          </a>
+          <a href="#how-to-play" onClick={close}>
+            {t("怎么玩")}
+          </a>
+          <a href="#game-data" onClick={close}>
+            {t("游戏数据")}
+          </a>
+          <Link to="/docs/overview" onClick={close}>
+            {t("游戏文档 ↗")}
+          </Link>
           <div className={styles.language}>
             <span>{t("游戏设置")}</span>
             <LanguageSelect />
