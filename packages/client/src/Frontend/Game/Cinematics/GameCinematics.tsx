@@ -22,6 +22,7 @@ import {
   type Playback,
   type Shot,
 } from "./director";
+import { FleetEffect } from "./FleetEffect";
 import { Player } from "./Player";
 import { Settings } from "./Settings";
 
@@ -57,11 +58,11 @@ export function GameCinematics({
   const start = useCallback(
     (shot: Shot) => {
       const view = Viewport.instance;
+      const fleet = shot.kind === "attack" || shot.kind === "support";
       const available =
         !document.hidden &&
         !preferences.current.blocked &&
-        !view?.isPanning &&
-        !view?.mousedownCoords;
+        (fleet ? !!view : !view?.isPanning && !view?.mousedownCoords);
       const accepted = director.offer(
         shot,
         !!shot.preview || !preferences.current.disabled.includes(shot.kind),
@@ -202,14 +203,21 @@ export function GameCinematics({
         }}
         busy={!!run || !ready || blocked}
       />
-      {run && (
-        <Player
-          volume={effects ? fxVolume / 10 : 0}
-          run={run}
-          skip={skip}
-          done={done}
-        />
-      )}
+      {run &&
+        (run.shot.kind === "attack" || run.shot.kind === "support" ? (
+          <FleetEffect
+            volume={effects ? fxVolume / 10 : 0}
+            run={run}
+            done={done}
+          />
+        ) : (
+          <Player
+            volume={effects ? fxVolume / 10 : 0}
+            run={run}
+            skip={skip}
+            done={done}
+          />
+        ))}
     </>
   );
 }

@@ -1,7 +1,6 @@
 import * as T from "three";
 
 import type { Playback } from "./director";
-import { fleet } from "./fleet";
 import { foundry } from "./foundry";
 import { rift } from "./rift";
 import { dispose, illuminate, sky } from "./space";
@@ -18,11 +17,8 @@ export function stage(canvas: HTMLCanvasElement, run: Playback) {
   scene.background = new T.Color(0x040716);
   illuminate(scene);
   sky(scene);
-  const kind = run.shot.kind;
   let step: (time: number) => void;
   if (run.shot.kind === "score") step = rift(scene, camera, run.shot.material);
-  else if (kind === "attack" || kind === "support")
-    step = fleet(scene, camera, kind === "support");
   else step = foundry(scene, camera, run);
   function resize() {
     const w = Math.max(canvas.clientWidth, 1),

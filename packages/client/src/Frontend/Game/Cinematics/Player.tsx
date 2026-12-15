@@ -140,15 +140,6 @@ function captions(run: Playback) {
       detail,
     ];
   }
-  if (shot.kind === "attack" || shot.kind === "support") {
-    const attack = shot.kind === "attack";
-    return [
-      attack ? "FLEET   /   IMPACT" : "FLEET   /   SUPPORT",
-      attack ? t("舰队攻击") : t("舰队增援"),
-      t("抵达能量  ") +
-        shot.energy.toLocaleString("zh-CN", { maximumFractionDigits: 2 }),
-    ];
-  }
   return time < 1.12
     ? ["01   /   FOUNDRY", t("聚焦铸造厂"), t("进入中央炉井")]
     : [
