@@ -2,6 +2,7 @@ import { EMPTY_ADDRESS } from "@df/constants";
 import { isLocatable } from "@df/gamelogic";
 import { isUnconfirmedAddJunkTx, isUnconfirmedClearJunkTx } from "@df/serde";
 import type { Planet } from "@df/types";
+import { t } from "@frontend/i18n/locale";
 import { useCallback, useMemo } from "react";
 import styled from "styled-components";
 
@@ -14,8 +15,8 @@ import type { Wrapper } from "../../Backend/Utils/Wrapper";
 import { LoadingSpinner } from "../Components/LoadingSpinner";
 import { MaybeShortcutButton } from "../Components/MaybeShortcutButton";
 import { useUIManager } from "../Utils/AppHooks";
-import UIEmitter, { UIEmitterEvent } from "../Utils/UIEmitter";
 import { TOGGLE_MANAGE_JUNK } from "../Utils/ShortcutConstants";
+import UIEmitter, { UIEmitterEvent } from "../Utils/UIEmitter";
 
 const TextWrapper = styled.span`
   text-align: center;
@@ -73,7 +74,7 @@ export function ManageJunkButton({
       UIEmitter.getInstance().emit(UIEmitterEvent.MoveOrderCopied, {
         text,
         copied,
-        label: "已复制登记单，直接粘贴给 agent",
+        label: t("已复制登记单，直接粘贴给 agent"),
       });
     });
   }, [planet, uiManager]);
@@ -104,7 +105,7 @@ export function ManageJunkButton({
       UIEmitter.getInstance().emit(UIEmitterEvent.MoveOrderCopied, {
         text,
         copied,
-        label: "已复制清除单，直接粘贴给 agent",
+        label: t("已复制清除单，直接粘贴给 agent"),
       });
     });
   }, [planet, uiManager, account]);
@@ -141,7 +142,7 @@ export function ManageJunkButton({
               {adding ? (
                 <LoadingSpinner initialText="Adding Junk..." />
               ) : (
-                "登记"
+                t("登记")
               )}
             </TextWrapper>
           )}
@@ -151,7 +152,7 @@ export function ManageJunkButton({
               {clearing ? (
                 <LoadingSpinner initialText="Clearing Junk..." />
               ) : (
-                "取消登记"
+                t("取消登记")
               )}
             </TextWrapper>
           )}

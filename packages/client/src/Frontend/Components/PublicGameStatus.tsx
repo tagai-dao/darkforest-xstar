@@ -2,6 +2,7 @@ import { CONTRACT_PRECISION, EMPTY_ADDRESS } from "@df/constants";
 import { formatWholeToken, getMaterialScoreMultiplier } from "@df/gamelogic";
 import { locationIdFromHexStr } from "@df/serde";
 import type { MaterialType, Planet } from "@df/types";
+import { t } from "@frontend/i18n/locale";
 import { useComponentValue, useEntityQuery } from "@latticexyz/react";
 import { Has } from "@latticexyz/recs";
 import { singletonEntity } from "@latticexyz/store-sync/recs";
@@ -390,7 +391,7 @@ function sumMaterials(planets: Planet[]): MaterialLine[] {
   }
   return [...totals.entries()].map(([id, amount]) => ({
     id: id as MaterialType,
-    name: MATERIAL_NAME[id] ?? `材料${id}`,
+    name: MATERIAL_NAME[id] ?? t("材料{0}", id),
     amount,
   }));
 }
@@ -467,7 +468,7 @@ export function PublicGameStatus({
   const pass = useComponentValue(GamePassNFT, singletonEntity);
   const account = uiManager.getAccount()?.toLowerCase() as Address | undefined;
   const guild = useCurrentGuild(account);
-  const noGuildLabel = guild.ready ? "未加入" : "同步中…";
+  const noGuildLabel = guild.ready ? t("未加入") : t("同步中…");
   const claimKey = [publicClient.uid, worldAddress, account].join(":");
   const currentClaim = claimCopy?.key === claimKey ? claimCopy : undefined;
   const canCheckClaim = Boolean(
@@ -498,13 +499,13 @@ export function PublicGameStatus({
     wallet?.native.symbol ??
     publicClient.chain?.nativeCurrency?.symbol ??
     "BNB";
-  const tokenSymbol = wallet?.aipro?.symbol ?? "游戏代币";
+  const tokenSymbol = wallet?.aipro?.symbol ?? t("游戏代币");
   const tokenBalance = wallet?.aipro
     ? formatWholeToken(wallet.aipro.amount, wallet.aipro.decimals)
     : "—";
   const stakedNftId = wallet?.stakedNftId;
   let stakedNftLabel = "—";
-  if (stakedNftId === null) stakedNftLabel = "未质押";
+  if (stakedNftId === null) stakedNftLabel = t("未质押");
   else if (stakedNftId !== undefined) stakedNftLabel = `#${stakedNftId}`;
 
   // 余额、质押和待领奖励共享同一个链上快照。
@@ -576,7 +577,7 @@ export function PublicGameStatus({
 
     try {
       if (!isActiveGame())
-        throw new RewardClaimQuoteError("当前钱包或 World 已变化，请重试");
+        throw new RewardClaimQuoteError(t("当前钱包或 World 已变化，请重试"));
       const quote = await readRewardClaimQuote(publicClient, {
         kind,
         worldAddress: worldAddress as Address,
@@ -584,18 +585,18 @@ export function PublicGameStatus({
       });
       if (claimRequest.current !== request) return;
       if (!isActiveGame())
-        throw new RewardClaimQuoteError("当前钱包或 World 已变化，请重试");
+        throw new RewardClaimQuoteError(t("当前钱包或 World 已变化，请重试"));
 
       if (kind === "game") {
         copyOrder(
           formatClaimRewardsOrder(quote),
-          "已复制游戏奖励领取单，直接粘贴给 agent",
+          t("已复制游戏奖励领取单，直接粘贴给 agent"),
           "claim-rewards",
         );
       } else {
         copyOrder(
           formatClaimCommunityOrder(quote),
-          "已复制社区奖励领取单，直接粘贴给 agent",
+          t("已复制社区奖励领取单，直接粘贴给 agent"),
         );
       }
       setClaimCopy(undefined);
@@ -606,7 +607,7 @@ export function PublicGameStatus({
           error:
             error instanceof RewardClaimQuoteError
               ? error.message
-              : "无法核对链上领奖信息，请重试",
+              : t("无法核对链上领奖信息，请重试"),
         });
       }
     } finally {
@@ -708,12 +709,12 @@ export function PublicGameStatus({
     <>
       <Panel data-public-status>
         <TitleRow data-expanded={!collapsed}>
-          <Title>游戏信息</Title>
+          <Title>{t("游戏信息")}</Title>
           <RefreshButton type="button" disabled={refreshing} onClick={refresh}>
-            {refreshing ? "刷新中" : "刷新"}
+            {refreshing ? t("刷新中") : t("刷新")}
           </RefreshButton>
           <RefreshButton type="button" onClick={onOpenGuide}>
-            新手指引
+            {t("新手指引")}
           </RefreshButton>
           <CollapseButton
             type="button"
@@ -721,14 +722,14 @@ export function PublicGameStatus({
             aria-expanded={!collapsed}
             onClick={toggleCollapsed}
           >
-            {collapsed ? "展开" : "收起"}
+            {collapsed ? t("展开") : t("收起")}
           </CollapseButton>
         </TitleRow>
         {!collapsed && (
           <>
-            <InfoGroup role="group" aria-label="垃圾额度和奖励">
+            <InfoGroup role="group" aria-label={t("垃圾额度和奖励")}>
               <RewardLine>
-                <span>垃圾额度</span>
+                <span>{t("垃圾额度")}</span>
                 <span>
                   {whole(facts.junkUsed)} / {whole(facts.junkLimit)}
                 </span>
@@ -743,11 +744,11 @@ export function PublicGameStatus({
                     setJunkBuyOpen(true);
                   }}
                 >
-                  购买
+                  {t("购买")}
                 </ClaimButton>
               </RewardLine>
               <RewardLine data-guide-target="game-rewards">
-                <span>游戏奖励</span>
+                <span>{t("游戏奖励")}</span>
                 <span>{reward ? wholeAipro(reward.game) : "..."} AIPRO</span>
                 <ClaimButton
                   type="button"
@@ -755,11 +756,11 @@ export function PublicGameStatus({
                   disabled={!canCheckClaim || currentClaim?.kind !== undefined}
                   onClick={() => void copyClaimOrder("game")}
                 >
-                  {currentClaim?.kind === "game" ? "核对中…" : "领取"}
+                  {currentClaim?.kind === "game" ? t("核对中…") : t("领取")}
                 </ClaimButton>
               </RewardLine>
               <RewardLine>
-                <span>社区奖励</span>
+                <span>{t("社区奖励")}</span>
                 <span>
                   {reward?.communityPending === undefined
                     ? "..."
@@ -771,15 +772,19 @@ export function PublicGameStatus({
                   disabled={!canCheckClaim || currentClaim?.kind !== undefined}
                   onClick={() => void copyClaimOrder("community")}
                 >
-                  {currentClaim?.kind === "community" ? "核对中…" : "领取"}
+                  {currentClaim?.kind === "community"
+                    ? t("核对中…")
+                    : t("领取")}
                 </ClaimButton>
               </RewardLine>
               {currentClaim?.error && (
                 <div role="alert">{currentClaim.error}</div>
               )}
             </InfoGroup>
-            <WalletDetails aria-label="钱包资产">
-              <dt>{tokenSymbol} 余额</dt>
+            <WalletDetails aria-label={t("钱包资产")}>
+              <dt>
+                {tokenSymbol} {t("余额")}
+              </dt>
               <dd
                 title={
                   wallet?.aipro
@@ -797,12 +802,16 @@ export function PublicGameStatus({
                     token={aipro}
                     symbol={tokenSymbol}
                     publicClient={publicClient}
-                    copyLabel="复制交易指令"
+                    copyLabel={t("复制交易指令")}
                     renderTrigger={(open) => (
                       <WalletAction
                         type="button"
                         aria-haspopup="dialog"
-                        aria-label={`${tokenSymbol} 余额 ${tokenBalance}，点击购买`}
+                        aria-label={t(
+                          "{0} 余额 {1}，点击购买",
+                          tokenSymbol,
+                          tokenBalance,
+                        )}
                         onClick={open}
                       >
                         {tokenBalance} <span aria-hidden="true">↗</span>
@@ -813,7 +822,9 @@ export function PublicGameStatus({
                   tokenBalance
                 )}
               </dd>
-              <dt>{nativeSymbol} 余额</dt>
+              <dt>
+                {nativeSymbol} {t("余额")}
+              </dt>
               <dd
                 title={
                   wallet
@@ -823,7 +834,7 @@ export function PublicGameStatus({
               >
                 {wallet ? formatNativeBalance(wallet.native) : "—"}
               </dd>
-              <dt>质押 NFT ID</dt>
+              <dt>{t("质押 NFT ID")}</dt>
               <dd>
                 {wallet &&
                 typeof stakedNftId === "bigint" &&
@@ -839,7 +850,10 @@ export function PublicGameStatus({
                       <WalletAction
                         type="button"
                         aria-haspopup="dialog"
-                        aria-label={`查看质押 NFT ${stakedNftLabel} 的图片`}
+                        aria-label={t(
+                          "查看质押 NFT {0} 的图片",
+                          stakedNftLabel,
+                        )}
                         onClick={open}
                       >
                         {stakedNftLabel} <span aria-hidden="true">↗</span>
@@ -852,7 +866,9 @@ export function PublicGameStatus({
               </dd>
             </WalletDetails>
             {currentRead?.failed && (
-              <WalletReadError role="status">链上资产读取失败</WalletReadError>
+              <WalletReadError role="status">
+                {t("链上资产读取失败")}
+              </WalletReadError>
             )}
             <AssetButtons>
               <OpenButton
@@ -867,7 +883,7 @@ export function PublicGameStatus({
                 }}
               >
                 <AssetValue>{whole(facts.planetCount)}</AssetValue>
-                <AssetLabel>我的星球</AssetLabel>
+                <AssetLabel>{t("我的星球")}</AssetLabel>
               </OpenButton>
               <OpenButton
                 type="button"
@@ -880,7 +896,7 @@ export function PublicGameStatus({
                 }}
               >
                 <AssetValue>{whole(revealedEntities.length)}</AssetValue>
-                <AssetLabel>公开星球</AssetLabel>
+                <AssetLabel>{t("公开星球")}</AssetLabel>
               </OpenButton>
               <OpenButton
                 type="button"
@@ -893,7 +909,7 @@ export function PublicGameStatus({
                 }}
               >
                 <AssetValue>{whole(facts.artifacts.length)}</AssetValue>
-                <AssetLabel>神器</AssetLabel>
+                <AssetLabel>{t("神器")}</AssetLabel>
               </OpenButton>
               <OpenButton
                 type="button"
@@ -910,11 +926,11 @@ export function PublicGameStatus({
                 <AssetValue title={guild.guildId ? guild.name : undefined}>
                   {guild.guildId ? guild.name : noGuildLabel}
                 </AssetValue>
-                <AssetLabel>公会</AssetLabel>
+                <AssetLabel>{t("公会")}</AssetLabel>
               </OpenButton>
             </AssetButtons>
             <CombatStats>
-              <dt>分数</dt>
+              <dt>{t("分数")}</dt>
               <ScoreValue>
                 {facts.score === undefined ? (
                   whole(facts.score)
@@ -922,18 +938,18 @@ export function PublicGameStatus({
                   <RippleText text={whole(facts.score)} />
                 )}
               </ScoreValue>
-              <dt title="累计摧毁的敌方人口">击杀</dt>
+              <dt title={t("累计摧毁的敌方人口")}>{t("击杀")}</dt>
               <KillValue>{whole(facts.kills)}</KillValue>
             </CombatStats>
-            <InfoGroup role="group" aria-label="银和材料">
+            <InfoGroup role="group" aria-label={t("银和材料")}>
               <SilverLine>
-                <span>银</span>
+                <span>{t("银")}</span>
                 <span>{whole(facts.silver)}</span>
               </SilverLine>
               {facts.materials.length === 0 ? (
                 <ResourceLine>
-                  <span>材料</span>
-                  <span>无</span>
+                  <span>{t("材料")}</span>
+                  <span>{t("无")}</span>
                 </ResourceLine>
               ) : (
                 facts.materials.map((material) => (
@@ -944,7 +960,7 @@ export function PublicGameStatus({
                     <span>{material.name}</span>
                     <span>
                       {whole(material.amount)}
-                      <MaterialMultiplier title="提取积分倍率">
+                      <MaterialMultiplier title={t("提取积分倍率")}>
                         ×{getMaterialScoreMultiplier(material.id)}
                       </MaterialMultiplier>
                     </span>
@@ -989,8 +1005,9 @@ export function PublicGameStatus({
       )}
       {!homeReady && (
         <HomeNotice>
-          家还没有初始化。请让 agent 先注册并出生，写好 homeLocations.json
-          之后，这一页会自动定位到家。
+          {t(
+            "家还没有初始化。请让 agent 先注册并出生，写好 homeLocations.json 之后，这一页会自动定位到家。",
+          )}
         </HomeNotice>
       )}
     </>

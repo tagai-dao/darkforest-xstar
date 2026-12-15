@@ -1,3 +1,4 @@
+import { t } from "@frontend/i18n/locale";
 import React, { useEffect, useState } from "react";
 import styled from "styled-components";
 
@@ -39,10 +40,10 @@ export function MoveOrderNotice() {
   return (
     <Toast>
       {notice.copied ? (
-        <Line>{notice.label ?? "已复制出兵单，直接粘贴给 agent"}</Line>
+        <Line>{notice.label ?? t("已复制出兵单，直接粘贴给 agent")}</Line>
       ) : (
         <>
-          <Line>复制失败，请手动复制下面这段</Line>
+          <Line>{t("复制失败，请手动复制下面这段")}</Line>
           <Order value={notice.text} readOnly />
         </>
       )}

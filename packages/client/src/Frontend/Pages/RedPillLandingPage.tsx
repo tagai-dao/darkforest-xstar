@@ -18,6 +18,7 @@ import { reversed } from "@df/utils/list";
 import { bigIntFromKey } from "@df/whitelist";
 import { RegisterPlayerComponent } from "@frontend/Components/RegisterPlayerComponent";
 import { WalletModal } from "@frontend/Components/WalletModal";
+import { shouldResumeGame, t } from "@frontend/i18n/locale";
 import { useBurnerBalance, useMainWalletBalance } from "@hooks/useBalance";
 import { useStore as useStoreHook } from "@hooks/useStore";
 import { useComponentValue } from "@latticexyz/react";
@@ -994,7 +995,7 @@ export function RedPillLandingPage() {
         }
 
         if (spectate && !folderSave) {
-          terminal.current?.println("打开这一局的钱包目录。");
+          terminal.current?.println(t("打开这一局的钱包目录。"));
           return;
         }
 
@@ -1730,6 +1731,10 @@ export function RedPillLandingPage() {
           return;
         }
         grantedFolderRef.current = handle;
+        if (shouldResumeGame()) {
+          void openWalletFolder(false);
+          return;
+        }
         setFolderCard(await readFolderCard(handle));
       })
       .catch((error) => console.error(error));
@@ -1841,7 +1846,7 @@ export function RedPillLandingPage() {
     if (
       gameManager &&
       folderLoad.kind === "busy" &&
-      folderLoad.label === "正在进入游戏"
+      folderLoad.label === t("正在进入游戏")
     ) {
       setFolderLoad({ kind: "idle" });
     }
@@ -1852,9 +1857,9 @@ export function RedPillLandingPage() {
       <LoadingContent>
         <LoadingPanel role="status">
           <Spinner />
-          <strong>正在同步星图</strong>
+          <strong>{t("正在同步星图")}</strong>
           <progress
-            aria-label="星图同步进度"
+            aria-label={t("星图同步进度")}
             value={syncProgress.percentage}
             max={100}
           />
@@ -1912,7 +1917,7 @@ export function RedPillLandingPage() {
       let handle = !forcePick ? grantedFolderRef.current : undefined;
       if (!handle) {
         if (!picker) {
-          setImportNotice("这个浏览器没有目录选择窗口。");
+          setImportNotice(t("这个浏览器没有目录选择窗口。"));
           return;
         }
         handle = await picker({ mode: "read" });
@@ -1951,7 +1956,7 @@ export function RedPillLandingPage() {
         kind: "busy",
         done: 1,
         total: 1,
-        label: "正在进入游戏",
+        label: t("正在进入游戏"),
       });
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") {
@@ -1960,8 +1965,8 @@ export function RedPillLandingPage() {
       console.error(error);
       setImportNotice(
         error instanceof Error
-          ? `无法打开目录。${error.message}`
-          : "无法打开目录。请再选一次钱包目录。",
+          ? t("无法打开目录。{0}", error.message)
+          : t("无法打开目录。请再选一次钱包目录。"),
       );
     } finally {
       setImporting(false);
@@ -1994,7 +1999,7 @@ export function RedPillLandingPage() {
                   <strong>{folderLoad.title}</strong>
                   <p>{folderLoad.detail}</p>
                   <button type="button" onClick={returnToHome}>
-                    回到首页
+                    {t("回到首页")}
                   </button>
                 </>
               )}

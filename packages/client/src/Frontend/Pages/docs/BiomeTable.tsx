@@ -1,4 +1,5 @@
 import { Biome, MaterialType, SpaceType } from "@df/types";
+import { t } from "@frontend/i18n/locale";
 import { useEffect, useState } from "react";
 import styled from "styled-components";
 
@@ -36,141 +37,146 @@ type SpaceGroup = {
 };
 
 // 合约按稀有度的概率表抽类型，每一档都是这四项各 1024。
-const FOUNDRY_ARTIFACTS = ["粉红炸弹", "布隆过滤器", "虫洞", "火炮"];
+const FOUNDRY_ARTIFACTS = [
+  t("粉红炸弹"),
+  t("布隆过滤器"),
+  t("虫洞"),
+  t("火炮"),
+];
 
 const ALL_TYPES: TypeShotKey[] = TYPE_SHOTS.map((type) => type.key);
 
 const GROUPS: SpaceGroup[] = [
   {
-    space: "星云",
+    space: t("星云"),
     spaceType: SpaceType.NEBULA,
     types: ["planet", "mine", "rip", "quasar"],
-    stats: ["等级上限 4", "升级合计 3", "没有铸造厂"],
-    artifacts: ["没有铸造厂"],
+    stats: [t("等级上限 4"), t("升级合计 3"), t("没有铸造厂")],
+    artifacts: [t("没有铸造厂")],
     biomes: [
       {
         biome: Biome.OCEAN,
-        name: "Ocean 海洋",
+        name: t("Ocean 海洋"),
         materials: [
           {
             id: MaterialType.WATER_CRYSTALS,
-            name: "水晶体",
+            name: t("水晶体"),
             multiplier: "105",
           },
         ],
       },
       {
         biome: Biome.FOREST,
-        name: "Forest 森林",
+        name: t("Forest 森林"),
         materials: [
-          { id: MaterialType.LIVING_WOOD, name: "活木", multiplier: "110" },
+          { id: MaterialType.LIVING_WOOD, name: t("活木"), multiplier: "110" },
         ],
       },
       {
         biome: Biome.GRASSLAND,
-        name: "Grassland 草原",
+        name: t("Grassland 草原"),
         materials: [
-          { id: MaterialType.WINDSTEEL, name: "风钢", multiplier: "120" },
+          { id: MaterialType.WINDSTEEL, name: t("风钢"), multiplier: "120" },
         ],
       },
     ],
   },
   {
-    space: "太空",
+    space: t("太空"),
     spaceType: SpaceType.SPACE,
     types: ALL_TYPES,
     stats: [
-      "等级上限 5",
-      "升级合计 4",
-      "射程、速度 125%",
-      "上限、成长 125%",
-      "防御 50%",
-      "初始能量 400%",
+      t("等级上限 5"),
+      t("升级合计 4"),
+      t("射程、速度 125%"),
+      t("上限、成长 125%"),
+      t("防御 50%"),
+      t("初始能量 400%"),
     ],
     artifacts: FOUNDRY_ARTIFACTS,
     biomes: [
       {
         biome: Biome.TUNDRA,
-        name: "Tundra 苔原",
+        name: t("Tundra 苔原"),
         materials: [
-          { id: MaterialType.AURORIUM, name: "极光金", multiplier: "130" },
+          { id: MaterialType.AURORIUM, name: t("极光金"), multiplier: "130" },
         ],
       },
       {
         biome: Biome.SWAMP,
-        name: "Swamp 沼泽",
+        name: t("Swamp 沼泽"),
         materials: [
-          { id: MaterialType.MYCELIUM, name: "菌胶", multiplier: "150" },
+          { id: MaterialType.MYCELIUM, name: t("菌胶"), multiplier: "150" },
         ],
       },
       {
         biome: Biome.DESERT,
-        name: "Desert 沙漠",
+        name: t("Desert 沙漠"),
         materials: [
-          { id: MaterialType.SANDGLASS, name: "沙玻璃", multiplier: "180" },
+          { id: MaterialType.SANDGLASS, name: t("沙玻璃"), multiplier: "180" },
         ],
       },
     ],
   },
   {
-    space: "深空",
+    space: t("深空"),
     spaceType: SpaceType.DEEP_SPACE,
     types: ALL_TYPES,
     stats: [
-      "等级上限 9",
-      "升级合计 5",
-      "射程、速度 150%",
-      "上限、成长 150%",
-      "防御 25%",
-      "初始能量 1000%",
+      t("等级上限 9"),
+      t("升级合计 5"),
+      t("射程、速度 150%"),
+      t("上限、成长 150%"),
+      t("防御 25%"),
+      t("初始能量 1000%"),
     ],
     artifacts: FOUNDRY_ARTIFACTS,
     biomes: [
       {
         biome: Biome.ICE,
-        name: "Ice 冰原",
+        name: t("Ice 冰原"),
         materials: [
-          { id: MaterialType.CRYOSTONE, name: "冰晶石", multiplier: "200" },
+          { id: MaterialType.CRYOSTONE, name: t("冰晶石"), multiplier: "200" },
         ],
       },
       {
         biome: Biome.WASTELAND,
-        name: "Wasteland 荒原",
+        name: t("Wasteland 荒原"),
         materials: [
-          { id: MaterialType.SCRAPIUM, name: "废金", multiplier: "250" },
+          { id: MaterialType.SCRAPIUM, name: t("废金"), multiplier: "250" },
         ],
       },
       {
         biome: Biome.LAVA,
-        name: "Lava 熔岩",
+        name: t("Lava 熔岩"),
         materials: [
-          { id: MaterialType.PYROSTEEL, name: "火钢", multiplier: "300" },
+          { id: MaterialType.PYROSTEEL, name: t("火钢"), multiplier: "300" },
         ],
       },
     ],
   },
   {
-    space: "死空",
+    space: t("死空"),
     spaceType: SpaceType.DEAD_SPACE,
     types: ALL_TYPES,
     stats: [
-      "等级上限 9",
-      "升级合计 5",
-      "射程、速度 200%",
-      "上限、成长 200%",
-      "防御 15%",
-      "初始能量 2000%",
+      t("等级上限 9"),
+      t("升级合计 5"),
+      t("射程、速度 200%"),
+      t("上限、成长 200%"),
+      t("防御 15%"),
+      t("初始能量 2000%"),
     ],
     artifacts: FOUNDRY_ARTIFACTS,
     biomes: [
       {
         biome: Biome.CORRUPTED,
-        name: "Corrupted 腐化",
+        name: t("Corrupted 腐化"),
         materials: [
-          { id: MaterialType.BLACKALLOY, name: "黑合金", multiplier: "400" },
+          { id: MaterialType.BLACKALLOY, name: t("黑合金"), multiplier: "400" },
           {
             id: MaterialType.CORRUPTED_CRYSTAL,
-            name: "腐化水晶",
+            name: t("腐化水晶"),
             multiplier: "600",
           },
         ],
@@ -287,7 +293,9 @@ export function BiomeTable() {
       setError(rendered.error);
     } catch (renderError) {
       setError(
-        renderError instanceof Error ? renderError.message : "画面没有画出来",
+        renderError instanceof Error
+          ? renderError.message
+          : t("画面没有画出来"),
       );
     }
   }, []);
@@ -295,18 +303,22 @@ export function BiomeTable() {
   return (
     <Figure>
       <ScrollHint className="catalog-scroll-hint">
-        左右滑动查看完整对照表 ↔
+        {t("左右滑动查看完整对照表 ↔")}
       </ScrollHint>
-      <DocTableFrame tabIndex={0} role="region" aria-label="空间与生态对照表">
+      <DocTableFrame
+        tabIndex={0}
+        role="region"
+        aria-label={t("空间与生态对照表")}
+      >
         <CatalogTable>
           <thead>
             <tr>
-              <th scope="col">生态</th>
-              <th scope="col">画面</th>
-              <th scope="col">空间</th>
-              <th scope="col">空间属性</th>
-              <th scope="col">铸造厂神器</th>
-              <th scope="col">小行星带材料</th>
+              <th scope="col">{t("生态")}</th>
+              <th scope="col">{t("画面")}</th>
+              <th scope="col">{t("空间")}</th>
+              <th scope="col">{t("空间属性")}</th>
+              <th scope="col">{t("铸造厂神器")}</th>
+              <th scope="col">{t("小行星带材料")}</th>
             </tr>
           </thead>
           <tbody>
@@ -384,7 +396,7 @@ export function BiomeTable() {
         </CatalogTable>
       </DocTableFrame>
       <Caption>
-        四种神器的发现概率相同。生态决定神器标记，铸造厂等级影响稀有度。
+        {t("四种神器的发现概率相同。生态决定神器标记，铸造厂等级影响稀有度。")}
         {error && <div>{error}</div>}
       </Caption>
     </Figure>

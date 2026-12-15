@@ -13,6 +13,7 @@ import type {
   RevealedCoords,
 } from "@df/types";
 import { PlanetType } from "@df/types";
+import { t } from "@frontend/i18n/locale";
 import { memo, useEffect, useMemo, useReducer, useState } from "react";
 import styled from "styled-components";
 
@@ -38,11 +39,11 @@ import {
 import type { OwnedArtifactLine } from "./ownedArtifacts";
 
 export const PLANET_TYPE_NAME: Record<number, string> = {
-  [PlanetType.PLANET]: "行星",
-  [PlanetType.SILVER_MINE]: "小行星带",
-  [PlanetType.RUINS]: "铸造厂",
-  [PlanetType.TRADING_POST]: "时空裂隙",
-  [PlanetType.SILVER_BANK]: "类星体",
+  [PlanetType.PLANET]: t("行星"),
+  [PlanetType.SILVER_MINE]: t("小行星带"),
+  [PlanetType.RUINS]: t("铸造厂"),
+  [PlanetType.TRADING_POST]: t("时空裂隙"),
+  [PlanetType.SILVER_BANK]: t("类星体"),
 };
 
 export { MATERIAL_NAME };
@@ -223,15 +224,28 @@ function PlanetStatus({
 
   return (
     <StatusList>
-      {hostile > 0 && <Tag $color="#ffad9d">来袭 {hostile}</Tag>}
-      {friendly > 0 && <Tag $color="#98e7d3">己方航行 {friendly}</Tag>}
-      {upgraded > 0 && <Tag $color="#d0bcff">已升级 {upgraded}</Tag>}
+      {hostile > 0 && (
+        <Tag $color="#ffad9d">
+          {t("来袭")} {hostile}
+        </Tag>
+      )}
+      {friendly > 0 && (
+        <Tag $color="#98e7d3">
+          {t("己方航行")} {friendly}
+        </Tag>
+      )}
+      {upgraded > 0 && (
+        <Tag $color="#d0bcff">
+          {t("已升级")} {upgraded}
+        </Tag>
+      )}
       {materials.map(({ materialId, materialAmount }) => (
         <Tag
           key={materialId}
           $color={getMaterialColor(materialId as MaterialType)}
         >
-          {MATERIAL_NAME[materialId] ?? "材料"} {formatNumber(materialAmount)}
+          {MATERIAL_NAME[materialId] ?? t("材料")}{" "}
+          {formatNumber(materialAmount)}
         </Tag>
       ))}
     </StatusList>
@@ -245,14 +259,16 @@ function PlanetEnergy({ planet }: { planet: Planet }) {
       : undefined;
   return (
     <Energy>
-      <Resource title={percent === undefined ? undefined : `能量 ${percent}%`}>
+      <Resource
+        title={percent === undefined ? undefined : t("能量 {0}%", percent)}
+      >
         {formatNumber(planet.energy)}
       </Resource>
       {percent !== undefined && (
         <progress
           max={100}
           value={Math.min(percent, 100)}
-          aria-label={`能量 ${percent}%`}
+          aria-label={t("能量 {0}%", percent)}
         />
       )}
     </Energy>
@@ -336,7 +352,15 @@ export function OwnedPlanetsPanel({ onClose }: { onClose: () => void }) {
       ? planets
       : planets.filter((planet) => planet.planetType === category);
 
-  const headers = ["星球", "坐标", "类型", "等级", "动态与材料", "能量", "银"];
+  const headers = [
+    t("星球"),
+    t("坐标"),
+    t("类型"),
+    t("等级"),
+    t("动态与材料"),
+    t("能量"),
+    t("银"),
+  ];
   const alignments: Array<"r" | "c" | "l"> = [
     "l",
     "l",
@@ -365,12 +389,12 @@ export function OwnedPlanetsPanel({ onClose }: { onClose: () => void }) {
       <Coordinates>
         {isLocatable(planet)
           ? `(${Math.round(planet.location.coords.x)}, ${Math.round(planet.location.coords.y)})`
-          : "坐标未公开"}
+          : t("坐标未公开")}
       </Coordinates>
     ),
     (planet: Planet) => (
       <Tag $color={PLANET_COLORS[planet.planetType]}>
-        {PLANET_TYPE_NAME[planet.planetType] ?? "未知"}
+        {PLANET_TYPE_NAME[planet.planetType] ?? t("未知")}
       </Tag>
     ),
     (planet: Planet) => planet.planetLevel,
@@ -411,21 +435,22 @@ export function OwnedPlanetsPanel({ onClose }: { onClose: () => void }) {
 
   return (
     <GameListPanel
-      title="占领星球"
-      count={`${planets.length} 颗`}
+      title={t("占领星球")}
+      count={t("{0} 颗", planets.length)}
       width={830}
       guidePanel="owned-planets"
       guideClose="close-owned-planets"
       onClose={onClose}
       toolbar={
         planets.length > 0 && (
-          <Filters role="group" aria-label="按星球类型筛选">
+          <Filters role="group" aria-label={t("按星球类型筛选")}>
             <FilterButton
               type="button"
               aria-pressed={category === "all"}
               onClick={() => setCategory("all")}
             >
-              全部<span>{planets.length}</span>
+              {t("全部")}
+              <span>{planets.length}</span>
             </FilterButton>
             {TYPE_ORDER.filter(
               (type) => counts.has(type) || category === type,
@@ -446,7 +471,7 @@ export function OwnedPlanetsPanel({ onClose }: { onClose: () => void }) {
     >
       {shown.length === 0 ? (
         <ListEmpty>
-          {planets.length === 0 ? "暂无占领的星球" : "该类型暂无星球"}
+          {planets.length === 0 ? t("暂无占领的星球") : t("该类型暂无星球")}
         </ListEmpty>
       ) : (
         <ListTable $minWidth={695}>
@@ -464,7 +489,15 @@ export function OwnedPlanetsPanel({ onClose }: { onClose: () => void }) {
   );
 }
 
-const RARITY_ORDER = ["", "未知", "普通", "稀有", "史诗", "传说", "神话"];
+const RARITY_ORDER = [
+  "",
+  t("未知"),
+  t("普通"),
+  t("稀有"),
+  t("史诗"),
+  t("传说"),
+  t("神话"),
+];
 const RARITY_COLORS: Record<string, string> = {
   稀有: "#a3d5ff",
   史诗: "#d0bcff",
@@ -510,25 +543,25 @@ export const RevealedPlanetsPanel = memo(function RevealedPlanetsPanel({
 
   return (
     <GameListPanel
-      title="已公开星球"
-      count={`${rows.length} 颗`}
+      title={t("已公开星球")}
+      count={t("{0} 颗", rows.length)}
       width={810}
       onClose={onClose}
     >
       {rows.length === 0 ? (
-        <ListEmpty>暂无链上公开的星球</ListEmpty>
+        <ListEmpty>{t("暂无链上公开的星球")}</ListEmpty>
       ) : (
         <ListTable $minWidth={640}>
           <table>
             <thead>
               <tr>
-                <th scope="col">星球</th>
-                <th scope="col">坐标</th>
-                <th scope="col">类型</th>
-                <th scope="col">等级</th>
+                <th scope="col">{t("星球")}</th>
+                <th scope="col">{t("坐标")}</th>
+                <th scope="col">{t("类型")}</th>
+                <th scope="col">{t("等级")}</th>
                 <th scope="col">Rank</th>
-                <th scope="col">占领者</th>
-                <th scope="col">揭示者</th>
+                <th scope="col">{t("占领者")}</th>
+                <th scope="col">{t("揭示者")}</th>
               </tr>
             </thead>
             <tbody>
@@ -541,7 +574,7 @@ export const RevealedPlanetsPanel = memo(function RevealedPlanetsPanel({
                 if (owner) {
                   ownerName =
                     owner === EMPTY_ADDRESS
-                      ? "未占领"
+                      ? t("未占领")
                       : displayPlayerName(owner, game.getPlayer(owner)?.name);
                 }
                 return (
@@ -560,7 +593,7 @@ export const RevealedPlanetsPanel = memo(function RevealedPlanetsPanel({
                     <td>
                       {planet ? (
                         <Tag $color={PLANET_COLORS[planet.planetType]}>
-                          {PLANET_TYPE_NAME[planet.planetType] ?? "未知"}
+                          {PLANET_TYPE_NAME[planet.planetType] ?? t("未知")}
                         </Tag>
                       ) : (
                         <Muted>—</Muted>
@@ -605,19 +638,19 @@ export function OwnedArtifactsPanel({
 
   return (
     <GameListPanel
-      title="拥有神器"
-      count={`${rows.length} 件`}
+      title={t("拥有神器")}
+      count={t("{0} 件", rows.length)}
       width={920}
       onClose={onClose}
     >
       {rows.length === 0 ? (
-        <ListEmpty>暂无拥有的神器</ListEmpty>
+        <ListEmpty>{t("暂无拥有的神器")}</ListEmpty>
       ) : (
         <ListTable $minWidth={600}>
           <SortableTable
             rows={rows}
             getRowKey={({ line }) => line.id}
-            headers={["神器", "稀有度", "所在位置", "操作"]}
+            headers={[t("神器"), t("稀有度"), t("所在位置"), t("操作")]}
             columns={[
               ({ line, artifact }) => (
                 <Identity>
@@ -636,7 +669,7 @@ export function OwnedArtifactsPanel({
               ),
               ({ line }) => (
                 <Tag $color={RARITY_COLORS[line.rarity]}>
-                  {line.rarity || "未知"}
+                  {line.rarity || t("未知")}
                 </Tag>
               ),
               ({ line, planet }) =>
@@ -651,10 +684,10 @@ export function OwnedArtifactsPanel({
                   <Muted>{line.place}</Muted>
                 ),
               ({ line, planet, artifact }) => {
-                if (line.place === "在钱包")
-                  return <Muted>放回星球后可使用</Muted>;
-                if (!planet) return <Muted>星球坐标未知</Muted>;
-                if (!artifact) return <Muted>神器待同步</Muted>;
+                if (line.place === t("在钱包"))
+                  return <Muted>{t("放回星球后可使用")}</Muted>;
+                if (!planet) return <Muted>{t("星球坐标未知")}</Muted>;
+                if (!artifact) return <Muted>{t("神器待同步")}</Muted>;
                 return (
                   <ArtifactUseActions planet={planet} artifact={artifact} />
                 );

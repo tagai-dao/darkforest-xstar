@@ -1,4 +1,5 @@
 import type { CanvasCoords, Chunk } from "@df/types";
+import { t } from "@frontend/i18n/locale";
 import {
   type ChangeEvent,
   type PointerEvent,
@@ -181,7 +182,11 @@ export function MapShareTools({
     );
     if (bounds.left >= bounds.right || bounds.bottom >= bounds.top) {
       setNotice(
-        `选区需要至少包含一个完整的 ${MIN_CHUNK_SIZE} × ${MIN_CHUNK_SIZE} 地图区块。`,
+        t(
+          "选区需要至少包含一个完整的 {0} × {1} 地图区块。",
+          MIN_CHUNK_SIZE,
+          MIN_CHUNK_SIZE,
+        ),
       );
       return;
     }
@@ -198,8 +203,8 @@ export function MapShareTools({
     });
     setNotice(
       chunks.length
-        ? `选中 ${chunks.length} 个已探索区块，可直接导出。`
-        : "选区内没有已探索的区块。",
+        ? t("选中 {0} 个已探索区块，可直接导出。", chunks.length)
+        : t("选区内没有已探索的区块。"),
     );
   };
 
@@ -209,7 +214,7 @@ export function MapShareTools({
       type: "application/json",
     });
     if (file.size > maxSharedMapBytes) {
-      setNotice("地图文件太大，请缩小选区后重试。");
+      setNotice(t("地图文件太大，请缩小选区后重试。"));
       return;
     }
     const { left, bottom } = selection.bounds;
@@ -223,7 +228,7 @@ export function MapShareTools({
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     setSelecting(false);
     setSelection(undefined);
-    setNotice("已导出地图文件。");
+    setNotice(t("已导出地图文件。"));
   };
 
   const importMap = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -231,22 +236,28 @@ export function MapShareTools({
     event.currentTarget.value = "";
     if (!file) return;
     if (file.size > maxSharedMapBytes) {
-      setNotice("地图文件太大，请让对方缩小选区后重新导出。");
+      setNotice(t("地图文件太大，请让对方缩小选区后重新导出。"));
       return;
     }
 
     setImporting(true);
-    setNotice("正在读取地图…");
+    setNotice(t("正在读取地图…"));
     try {
       const chunks = parseSharedMap(await file.text(), game);
       const added = await manager.importSharedChunks(chunks);
       setNotice(
         added.chunks
-          ? `已补充 ${added.chunks} 个区块，包含 ${added.planets} 个星球位置。`
-          : "文件中的区域已经探索过了。",
+          ? t(
+              "已补充 {0} 个区块，包含 {1} 个星球位置。",
+              added.chunks,
+              added.planets,
+            )
+          : t("文件中的区域已经探索过了。"),
       );
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : "无法导入这份地图。");
+      setNotice(
+        error instanceof Error ? error.message : t("无法导入这份地图。"),
+      );
     } finally {
       setImporting(false);
     }
@@ -257,7 +268,7 @@ export function MapShareTools({
     <>
       {selecting && (
         <DragSurface
-          aria-label="地图分享选区"
+          aria-label={t("地图分享选区")}
           onPointerDown={beginDrag}
           onPointerMove={moveDrag}
           onPointerUp={finishDrag}
@@ -277,14 +288,14 @@ export function MapShareTools({
           )}
         </DragSurface>
       )}
-      <Tools role="group" aria-label="游戏导航与地图工具">
+      <Tools role="group" aria-label={t("游戏导航与地图工具")}>
         <Buttons>
           {onReturnHome && (
             <GameToolbarButton type="button" onClick={onReturnHome}>
-              返回首页
+              {t("返回首页")}
             </GameToolbarButton>
           )}
-          <GameToolbarLink to="/docs/overview">文档</GameToolbarLink>
+          <GameToolbarLink to="/docs/overview">{t("文档")}</GameToolbarLink>
           {selecting && (
             <>
               <ExportButton
@@ -292,7 +303,7 @@ export function MapShareTools({
                 disabled={!selection?.chunks.length}
                 onClick={exportMap}
               >
-                导出地图
+                {t("导出地图")}
               </ExportButton>
               <GameToolbarButton
                 type="button"
@@ -303,7 +314,7 @@ export function MapShareTools({
                   setNotice("");
                 }}
               >
-                取消
+                {t("取消")}
               </GameToolbarButton>
             </>
           )}
@@ -317,14 +328,14 @@ export function MapShareTools({
                   setSelecting(true);
                 }}
               >
-                分享地图
+                {t("分享地图")}
               </GameToolbarButton>
               <GameToolbarButton
                 type="button"
                 disabled={importing}
                 onClick={() => input.current?.click()}
               >
-                导入地图
+                {t("导入地图")}
               </GameToolbarButton>
             </>
           )}
@@ -333,14 +344,17 @@ export function MapShareTools({
           ref={input}
           type="file"
           accept=".json,application/json"
-          aria-label="选择地图文件"
+          aria-label={t("选择地图文件")}
           hidden
           onChange={(event) => void importMap(event)}
         />
         {(notice || selecting) && (
           <Notice role="status" aria-live="polite">
             {notice ||
-              `拖动鼠标框选地图，边缘按 ${MIN_CHUNK_SIZE} 单位区块向内对齐。`}
+              t(
+                "拖动鼠标框选地图，边缘按 {0} 单位区块向内对齐。",
+                MIN_CHUNK_SIZE,
+              )}
           </Notice>
         )}
         <div hidden={selecting}>{children}</div>

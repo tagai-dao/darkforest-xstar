@@ -1,3 +1,4 @@
+import { t } from "@frontend/i18n/locale";
 import {
   type ReactNode,
   type RefObject,
@@ -97,7 +98,7 @@ export function WalletActionDialog({
       <Header>
         <h2 id={titleId}>{title}</h2>
         <Close type="button" onClick={() => dialog.current?.close()}>
-          关闭
+          {t("关闭")}
         </Close>
       </Header>
       {children}

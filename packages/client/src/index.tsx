@@ -1,3 +1,4 @@
+import { language } from "@frontend/i18n/locale";
 import { Providers } from "@wallet/Providers";
 import mudConfig from "contracts/mud.config";
 import ReactDOM from "react-dom/client";
@@ -10,6 +11,7 @@ const rootElement = document.getElementById("react-root");
 if (!rootElement) {
   throw new Error("React root not found");
 }
+document.documentElement.lang = language;
 const root = ReactDOM.createRoot(rootElement);
 
 // TODO: figure out if we actually want this to be async or if we should render something else in the meantime

@@ -1,6 +1,7 @@
 import { isLocatable } from "@df/gamelogic";
 import { getPlanetName } from "@df/procedural";
 import type { Artifact, LocatablePlanet, LocationId } from "@df/types";
+import { t } from "@frontend/i18n/locale";
 import { type ReactNode, useEffect, useState } from "react";
 import styled from "styled-components";
 
@@ -206,10 +207,10 @@ export function BombUseActions({
               value={target?.locationId ?? ""}
               onChange={(event) => chooseFromList(event.target.value)}
             >
-              {!target && <option value="">或从列表选目标</option>}
+              {!target && <option value="">{t("或从列表选目标")}</option>}
               {optionsForTarget.map((item) => (
                 <option key={item.locationId} value={item.locationId}>
-                  {uiManager.isOwnedByMe(item) ? "自己的 " : ""}
+                  {uiManager.isOwnedByMe(item) ? t("自己的 ") : ""}
                   {formatCoord(item.location.coords.x)},{" "}
                   {formatCoord(item.location.coords.y)} {getPlanetName(item)}
                 </option>
@@ -217,11 +218,13 @@ export function BombUseActions({
             </Select>
           </Row>
           {picking && (
-            <Note>在地图上点一颗星球作为目标。再点一次按钮取消。</Note>
+            <Note>{t("在地图上点一颗星球作为目标。再点一次按钮取消。")}</Note>
           )}
           {!picking && !target && (
             <Note>
-              地图上的虚线圈是当前能量能到的最远距离。点“使用神器”，再到地图上点目标。
+              {t(
+                "地图上的虚线圈是当前能量能到的最远距离。点“使用神器”，再到地图上点目标。",
+              )}
             </Note>
           )}
         </>
@@ -239,13 +242,15 @@ export function BombUseActions({
       {phase === "charge" && (
         <Row>
           <ActionButton
-            label="复制充能"
+            label={t("复制充能")}
             primary
             reason={copyDisabledReason(junkOk, levelOk, !target)}
             onClick={() => copy("charge", target)}
           />
           {(artifact.charge ?? 0) > 0 && (
-            <Note>充能约需 {artifact.charge} tick</Note>
+            <Note>
+              {t("充能约需")} {artifact.charge} tick
+            </Note>
           )}
         </Row>
       )}
@@ -255,16 +260,16 @@ export function BombUseActions({
           {progress && clock && (
             <ArtifactProgressMeter progress={progress} clock={clock} />
           )}
-          <Note>充能完成后，这里会出现“复制激活”。</Note>
+          <Note>{t("充能完成后，这里会出现“复制激活”。")}</Note>
         </>
       )}
 
       {phase === "launch" && (
         <>
-          <Note>已充满。激活后炸弹起飞，射程和速度减半。</Note>
+          <Note>{t("已充满。激活后炸弹起飞，射程和速度减半。")}</Note>
           <Row>
             <ActionButton
-              label="复制激活"
+              label={t("复制激活")}
               primary
               reason={copyDisabledReason(junkOk, levelOk, false)}
               onClick={() => copy("activate", planet)}
@@ -279,15 +284,17 @@ export function BombUseActions({
             <ArtifactProgressMeter
               progress={progress}
               clock={clock}
-              label="飞行"
+              label={t("飞行")}
             />
           )}
           <Countdown $urgent={false}>
-            到达倒计时：{Math.max(0, arrivalLeft)} tick
+            {t("到达倒计时：")}
+            {Math.max(0, arrivalLeft)} tick
             {clock ? `，${remainText(arrivalLeft, clock)}` : ""}
           </Countdown>
           <Note>
-            到达后 {BOMB_DESTROY_WINDOW} tick 内必须发起摧毁，过了就作废。
+            {t("到达后")} {BOMB_DESTROY_WINDOW}{" "}
+            {t("tick 内必须发起摧毁，过了就作废。")}
           </Note>
         </>
       )}
@@ -295,7 +302,8 @@ export function BombUseActions({
       {phase === "destroy" && (
         <>
           <Countdown $urgent={windowLeft < URGENT_TICKS}>
-            摧毁倒计时：{Math.max(0, windowLeft)} tick
+            {t("摧毁倒计时：")}
+            {Math.max(0, windowLeft)} tick
             {clock ? `，${remainText(windowLeft, clock)}` : ""}
           </Countdown>
           {progress && clock && (
@@ -303,7 +311,7 @@ export function BombUseActions({
           )}
           <Row>
             <ActionButton
-              label={pickingVictim ? "取消选择" : "在地图上选"}
+              label={pickingVictim ? t("取消选择") : t("在地图上选")}
               onClick={toggleVictimPicking}
             />
             <Select
@@ -312,46 +320,48 @@ export function BombUseActions({
             >
               {victims.map((item) => (
                 <option key={item.locationId} value={item.locationId}>
-                  {item.locationId === target?.locationId ? "目标 " : ""}
+                  {item.locationId === target?.locationId ? t("目标 ") : ""}
                   {formatCoord(item.location.coords.x)},{" "}
                   {formatCoord(item.location.coords.y)} {getPlanetName(item)}
                 </option>
               ))}
             </Select>
             <ActionButton
-              label="复制摧毁"
+              label={t("复制摧毁")}
               primary
               reason={copyDisabledReason(junkOk, levelOk, !victim)}
               onClick={() => copy("land", victim)}
             />
           </Row>
           {pickingVictim && (
-            <Note>在地图上点一颗要摧毁的星球。再点一次按钮取消。</Note>
+            <Note>{t("在地图上点一颗要摧毁的星球。再点一次按钮取消。")}</Note>
           )}
           {pickingVictim && rejected && (
             <Note $warn>
-              {getPlanetName(rejected)} 不能摧毁：不在爆炸范围内，或已被摧毁。
+              {getPlanetName(rejected)}{" "}
+              {t("不能摧毁：不在爆炸范围内，或已被摧毁。")}
             </Note>
           )}
           <Note>
-            只能摧毁目标周围 {blast} 以内的星球，每颗星球只能被摧毁一次。
+            {t("只能摧毁目标周围")} {blast}{" "}
+            {t("以内的星球，每颗星球只能被摧毁一次。")}
           </Note>
         </>
       )}
 
       {phase === "expired" && (
         <Note $warn>
-          摧毁窗口已过（到达后 {BOMB_DESTROY_WINDOW}{" "}
-          tick），这件炸弹不能再摧毁了。
+          {t("摧毁窗口已过（到达后")} {BOMB_DESTROY_WINDOW}{" "}
+          {t("tick），这件炸弹不能再摧毁了。")}
         </Note>
       )}
-      {phase === "broken" && <Note $warn>这件炸弹已经损坏。</Note>}
+      {phase === "broken" && <Note $warn>{t("这件炸弹已经损坏。")}</Note>}
       {phase === "cooldown" && (
         <>
           {progress && clock && (
             <ArtifactProgressMeter progress={progress} clock={clock} />
           )}
-          <Note>冷却中，暂时不能使用。</Note>
+          <Note>{t("冷却中，暂时不能使用。")}</Note>
         </>
       )}
 
@@ -359,7 +369,7 @@ export function BombUseActions({
         {(phase === "charging" || phase === "launch" || phase === "flying") &&
           hasChoice("shutdown") && (
             <ActionButton
-              label="复制关闭"
+              label={t("复制关闭")}
               reason={copyDisabledReason(junkOk, levelOk, false)}
               onClick={() => copy("shutdown")}
             />
@@ -372,8 +382,8 @@ export function BombUseActions({
 
 /** 选目标那个开关按钮的文字：点选中可以取消，选过目标后是重选。 */
 function pickButtonLabel(picking: boolean, hasTarget: boolean): string {
-  if (picking) return "取消使用";
-  return hasTarget ? "重选目标" : "使用神器";
+  if (picking) return t("取消使用");
+  return hasTarget ? t("重选目标") : t("使用神器");
 }
 
 /** 四步条：已完成打勾，进行中高亮，没轮到的置灰。 */
@@ -412,15 +422,17 @@ function TargetInfo({
   return (
     <Info>
       <div>
-        目标 {formatCoord(target.location.coords.x)},{" "}
+        {t("目标")} {formatCoord(target.location.coords.x)},{" "}
         {formatCoord(target.location.coords.y)} {getPlanetName(target)}
       </div>
       <div>
-        距离 {Math.round(distance)} · 摧毁半径 {blast}
-        {showReach ? ` · 当前能量最远 ${Math.round(reach)}` : ""}
+        {t("距离")} {Math.round(distance)} {t("· 摧毁半径")} {blast}
+        {showReach ? t(" · 当前能量最远 {0}", Math.round(reach)) : ""}
       </div>
       {tooFar && (
-        <Note $warn>按当前能量打不到。等能量涨起来，或换一个更近的目标。</Note>
+        <Note $warn>
+          {t("按当前能量打不到。等能量涨起来，或换一个更近的目标。")}
+        </Note>
       )}
     </Info>
   );

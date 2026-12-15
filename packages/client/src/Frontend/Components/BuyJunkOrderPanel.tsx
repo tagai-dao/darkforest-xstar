@@ -1,3 +1,4 @@
+import { t } from "@frontend/i18n/locale";
 import { useId, useState } from "react";
 import styled from "styled-components";
 import { formatEther } from "viem";
@@ -134,16 +135,19 @@ export function BuyJunkOrderPanel({
         allocation: quote.allocation,
         valueWei: quote.priceWei,
       }),
-      `已复制购买 ${quote.limit.toLocaleString("zh-CN")} 额度的命令，直接粘贴给 agent`,
+      t(
+        "已复制购买 {0} 额度的命令，直接粘贴给 agent",
+        quote.limit.toLocaleString("zh-CN"),
+      ),
     );
   };
 
   return (
     <GameListPanel
-      title="购买垃圾额度"
+      title={t("购买垃圾额度")}
       count={
         junkLimit !== undefined
-          ? `当前 ${junkLimit.toLocaleString("zh-CN")}`
+          ? t("当前 {0}", junkLimit.toLocaleString("zh-CN"))
           : undefined
       }
       width={450}
@@ -152,22 +156,24 @@ export function BuyJunkOrderPanel({
       toolbar={
         currentAllocation !== undefined && (
           <Hint>
-            价格为升到该档所需的 BNB。点击购买后，将复制的命令粘贴给 agent。
+            {t(
+              "价格为升到该档所需的 BNB。点击购买后，将复制的命令粘贴给 agent。",
+            )}
           </Hint>
         )
       }
     >
       {currentAllocation === undefined ? (
-        <ListEmpty>额度还没同步，请稍后再试。</ListEmpty>
+        <ListEmpty>{t("额度还没同步，请稍后再试。")}</ListEmpty>
       ) : (
         <>
           <QuoteTable>
             <table>
               <thead>
                 <tr>
-                  <th scope="col">额度</th>
-                  <th scope="col">价格 (BNB)</th>
-                  <th scope="col">操作</th>
+                  <th scope="col">{t("额度")}</th>
+                  <th scope="col">{t("价格 (BNB)")}</th>
+                  <th scope="col">{t("操作")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -177,14 +183,14 @@ export function BuyJunkOrderPanel({
                     <td>{quote.owned ? "—" : formatEther(quote.priceWei)}</td>
                     <td>
                       {quote.owned ? (
-                        <Owned>已拥有</Owned>
+                        <Owned>{t("已拥有")}</Owned>
                       ) : (
                         <ListButton
                           type="button"
                           data-guide-target="buy-junk-tier"
                           onClick={() => handleCopyQuote(quote)}
                         >
-                          购买
+                          {t("购买")}
                         </ListButton>
                       )}
                     </td>
@@ -194,13 +200,13 @@ export function BuyJunkOrderPanel({
             </table>
           </QuoteTable>
           <CustomQuote>
-            <label htmlFor={inputId}>自定义额度</label>
+            <label htmlFor={inputId}>{t("自定义额度")}</label>
             <CustomActions>
               <LimitInput
                 id={inputId}
                 type="number"
                 inputMode="numeric"
-                placeholder="输入目标总额度"
+                placeholder={t("输入目标总额度")}
                 min={(currentAllocation + 1) * JUNK_LIMIT_STEP}
                 max={maxAllocation * JUNK_LIMIT_STEP}
                 step={JUNK_LIMIT_STEP}
@@ -212,14 +218,14 @@ export function BuyJunkOrderPanel({
               />
               <ListButton
                 type="button"
-                aria-label="购买自定义额度"
+                aria-label={t("购买自定义额度")}
                 data-guide-target="buy-junk-tier"
                 disabled={!customQuote}
                 onClick={() => {
                   if (customQuote) handleCopyQuote(customQuote);
                 }}
               >
-                购买
+                {t("购买")}
               </ListButton>
             </CustomActions>
             <QuoteFeedback
@@ -229,11 +235,11 @@ export function BuyJunkOrderPanel({
             >
               {customQuote ? (
                 <>
-                  需支付{" "}
+                  {t("需支付")}{" "}
                   <strong>{formatEther(customQuote.priceWei)} BNB</strong>
                 </>
               ) : (
-                (customError ?? "输入购买后的总额度，须为 1,000 的整数倍。")
+                (customError ?? t("输入购买后的总额度，须为 1,000 的整数倍。"))
               )}
             </QuoteFeedback>
           </CustomQuote>

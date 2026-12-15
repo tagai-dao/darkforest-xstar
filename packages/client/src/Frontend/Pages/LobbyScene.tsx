@@ -1,3 +1,5 @@
+import { LanguageSelect } from "@frontend/i18n/LanguageSelect";
+import { t } from "@frontend/i18n/locale";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
@@ -10,7 +12,7 @@ function Brand() {
     <a
       className={styles.brand}
       href="#home-top"
-      aria-label="Dark Forest Punk 首页"
+      aria-label={t("Dark Forest Punk 首页")}
     >
       <DFPMark />
     </a>
@@ -88,7 +90,7 @@ function Menu() {
     <nav
       ref={nav}
       className={styles.menu}
-      aria-label="首页导航"
+      aria-label={t("首页导航")}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           setOpen(false);
@@ -105,14 +107,18 @@ function Menu() {
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d={open ? "M5 5L19 19M19 5L5 19" : "M2 8H22M2 15H16"} />
         </svg>
-        菜单
+        {t("菜单")}
       </button>
       {open && (
         <div className={styles.links} onClick={() => setOpen(false)}>
-          <a href="#getting-started">如何开始</a>
-          <a href="#how-to-play">怎么玩</a>
-          <a href="#game-data">游戏数据</a>
-          <Link to="/docs/overview">游戏文档 ↗</Link>
+          <a href="#getting-started">{t("如何开始")}</a>
+          <a href="#how-to-play">{t("怎么玩")}</a>
+          <a href="#game-data">{t("游戏数据")}</a>
+          <Link to="/docs/overview">{t("游戏文档 ↗")}</Link>
+          <div className={styles.language}>
+            <span>{t("游戏设置")}</span>
+            <LanguageSelect />
+          </div>
         </div>
       )}
     </nav>
@@ -123,7 +129,7 @@ function SoundControl() {
   const audio = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
   const [failed, setFailed] = useState(false);
-  const soundLabel = playing ? "音乐开" : "音乐关";
+  const soundLabel = playing ? t("音乐开") : t("音乐关");
   const toggle = async () => {
     const track = audio.current;
     if (!track) return;
@@ -151,12 +157,12 @@ function SoundControl() {
         className={styles.sound}
         onClick={toggle}
         aria-pressed={playing}
-        aria-label="背景音乐"
+        aria-label={t("背景音乐")}
       >
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M2 10v4m5-8v12m5-16v20m5-15v10m5-8v6" />
         </svg>
-        <span>{failed ? "重试播放" : soundLabel}</span>
+        <span>{failed ? t("重试播放") : soundLabel}</span>
       </button>
     </>
   );
@@ -174,9 +180,9 @@ export function LobbyScene({ children }: { children: ReactNode }) {
         <Menu />
         <Brand />
         <div className={styles.actions}>
-          <a href="#game-data">游戏数据</a>
+          <a href="#game-data">{t("游戏数据")}</a>
           <Link to="/docs/overview">
-            游戏文档
+            {t("游戏文档")}
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M5 19 19 5M6 5H19V18" />
             </svg>
@@ -196,7 +202,7 @@ export function LobbyScene({ children }: { children: ReactNode }) {
               transform="rotate(-33 16 16)"
             />
           </svg>
-          链上星际策略游戏
+          {t("链上星际策略游戏")}
         </p>
         <h1 aria-label="Dark Forest Punk">
           <span className={styles.receiver}>
@@ -206,9 +212,9 @@ export function LobbyScene({ children }: { children: ReactNode }) {
           <Punk />
         </h1>
         <p className={styles.lead}>
-          从一颗星球出发，探索未知星域。
+          {t("从一颗星球出发，探索未知星域。")}
           <br />
-          指挥舰队，占领星球，将资源运往时空裂隙。
+          {t("指挥舰队，占领星球，将资源运往时空裂隙。")}
         </p>
         {children}
       </div>
@@ -218,7 +224,7 @@ export function LobbyScene({ children }: { children: ReactNode }) {
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="m5 6 7 7 7-7m-14 6 7 7 7-7" />
           </svg>
-          向下探索
+          {t("向下探索")}
         </a>
         <SoundControl />
       </footer>

@@ -1,5 +1,6 @@
 import { MAX_PERLIN_VALUE } from "@df/hashing";
 import type { Chunk, Rectangle, WorldCoords } from "@df/types";
+import { t } from "@frontend/i18n/locale";
 
 import type { PersistedChunk } from "../../_types/darkforest/api/ChunkStoreTypes";
 import { MAX_CHUNK_SIZE, MIN_CHUNK_SIZE } from "../../Frontend/Utils/constants";
@@ -244,7 +245,7 @@ export function parseSharedMap(text: string, game: GameId): Chunk[] {
   try {
     file = JSON.parse(text);
   } catch {
-    throw new Error("无法读取地图文件，请选择游戏导出的 JSON 文件。");
+    throw new Error(t("无法读取地图文件，请选择游戏导出的 JSON 文件。"));
   }
   if (
     !object(file) ||
@@ -252,16 +253,16 @@ export function parseSharedMap(text: string, game: GameId): Chunk[] {
     file.version !== 1 ||
     !Array.isArray(file.chunks)
   ) {
-    throw new Error("无法识别这份地图文件。");
+    throw new Error(t("无法识别这份地图文件。"));
   }
   if (
     file.chainId !== game.chainId ||
     typeof file.world !== "string" ||
     file.world.toLowerCase() !== game.world.toLowerCase()
   ) {
-    throw new Error("这份地图来自另一局游戏。");
+    throw new Error(t("这份地图来自另一局游戏。"));
   }
   if (!file.chunks.every(isPersistedChunk))
-    throw new Error("地图文件包含无效的区块或星球数据。");
+    throw new Error(t("地图文件包含无效的区块或星球数据。"));
   return file.chunks.map(toExploredChunk);
 }

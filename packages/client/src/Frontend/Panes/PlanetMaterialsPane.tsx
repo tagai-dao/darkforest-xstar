@@ -2,6 +2,7 @@ import { formatNumber, getMaterialScoreMultiplier } from "@df/gamelogic";
 import type { LocationId, Materials, MaterialType } from "@df/types";
 import { ModalName } from "@df/types";
 import { MaterialSprite } from "@frontend/Components/MaterialSprite";
+import { t } from "@frontend/i18n/locale";
 import { getMaterialTooltipName } from "@frontend/Panes/Tooltip";
 import { useState } from "react";
 import styled from "styled-components";
@@ -407,7 +408,7 @@ export function PlanetMaterialsPane({
       UIEmitter.getInstance().emit(UIEmitterEvent.MoveOrderCopied, {
         text,
         copied,
-        label: "已复制换分单，直接粘贴给 agent",
+        label: t("已复制换分单，直接粘贴给 agent"),
       });
     });
     setWithdrawAmounts((prev) => ({ ...prev, [materialType]: 0 }));
@@ -668,7 +669,7 @@ export function PlanetMaterialsPane({
                           isBelowThreshold
                         }
                       >
-                        复制换分
+                        {t("复制换分")}
                       </WithdrawButton>
                     </MaterialWithdrawContainer>
                   </MaterialWithdrawBar>

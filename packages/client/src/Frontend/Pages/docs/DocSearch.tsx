@@ -1,3 +1,4 @@
+import { t } from "@frontend/i18n/locale";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import styled from "styled-components";
@@ -163,14 +164,14 @@ export function DocSearch() {
   }, []);
   return (
     <>
-      <Trigger type="button" onClick={open} aria-label="搜索文档">
+      <Trigger type="button" onClick={open} aria-label={t("搜索文档")}>
         <Magnifier />
-        <span>搜索文档</span>
+        <span>{t("搜索文档")}</span>
         <kbd>{navigator.platform.startsWith("Mac") ? "⌘ K" : "Ctrl K"}</kbd>
       </Trigger>
       <SearchBox
         ref={dialog}
-        aria-label="搜索文档"
+        aria-label={t("搜索文档")}
         onClose={() => setQuery("")}
         onClick={(e) => {
           if (e.target === e.currentTarget) dialog.current?.close();
@@ -189,8 +190,8 @@ export function DocSearch() {
           <input
             ref={input}
             type="search"
-            aria-label="搜索关键词"
-            placeholder="搜索章节、规则或材料"
+            aria-label={t("搜索关键词")}
+            placeholder={t("搜索章节、规则或材料")}
             value={query}
             onChange={(e) => {
               dialog.current?.scrollTo(0, 0);
@@ -198,12 +199,12 @@ export function DocSearch() {
             }}
           />
           <button type="button" onClick={() => dialog.current?.close()}>
-            取消
+            {t("取消")}
           </button>
         </form>
         <div>
           {query.trim() && !matches.length && (
-            <p role="status">没有找到匹配内容，试试其他关键词。</p>
+            <p role="status">{t("没有找到匹配内容，试试其他关键词。")}</p>
           )}
           {matches.map((match) => (
             <Link

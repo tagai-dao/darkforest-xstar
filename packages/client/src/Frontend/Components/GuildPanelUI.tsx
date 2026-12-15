@@ -1,4 +1,5 @@
 import { GuildRole } from "@df/types";
+import { t } from "@frontend/i18n/locale";
 import { useState } from "react";
 import styled from "styled-components";
 
@@ -61,13 +62,13 @@ export const ActionButton = styled.button`
 export function roleName(role: number | undefined) {
   switch (role) {
     case GuildRole.LEADER:
-      return "会长";
+      return t("会长");
     case GuildRole.OFFICER:
-      return "官员";
+      return t("官员");
     case GuildRole.MEMBER:
-      return "成员";
+      return t("成员");
     default:
-      return "待同步";
+      return t("待同步");
   }
 }
 
@@ -75,7 +76,9 @@ export function useGuildOrderCopy() {
   const [notice, setNotice] = useState("");
   const copy = async (order: string) => {
     const copied = await copyText(order);
-    setNotice(copied ? "已复制。请粘贴给 Agent 执行。" : "复制失败，请重试。");
+    setNotice(
+      copied ? t("已复制。请粘贴给 Agent 执行。") : t("复制失败，请重试。"),
+    );
   };
   return { notice, setNotice, copy };
 }

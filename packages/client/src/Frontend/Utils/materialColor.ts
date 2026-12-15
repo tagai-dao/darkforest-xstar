@@ -1,4 +1,5 @@
 import type { MaterialType } from "@df/types";
+import { t } from "@frontend/i18n/locale";
 
 import dfstyles from "../Styles/dfstyles";
 
@@ -33,15 +34,15 @@ export function getMaterialColor(materialId: MaterialType): string {
 }
 
 export const materialNames: Record<number, string> = {
-  1: "水晶体",
-  2: "活木",
-  3: "风钢",
-  4: "极光金",
-  5: "菌胶",
-  6: "沙玻璃",
-  7: "冰晶石",
-  8: "废金",
-  9: "火钢",
-  10: "黑合金",
-  11: "腐化水晶",
+  1: t("水晶体"),
+  2: t("活木"),
+  3: t("风钢"),
+  4: t("极光金"),
+  5: t("菌胶"),
+  6: t("沙玻璃"),
+  7: t("冰晶石"),
+  8: t("废金"),
+  9: t("火钢"),
+  10: t("黑合金"),
+  11: t("腐化水晶"),
 };

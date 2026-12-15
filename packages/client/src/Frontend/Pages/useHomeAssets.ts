@@ -1,4 +1,5 @@
 import { formatWholeToken, getInnerCircleShrinkPercent } from "@df/gamelogic";
+import { t } from "@frontend/i18n/locale";
 import { resourceToHex } from "@latticexyz/common";
 import { getNetworkConfig } from "@mud/getNetworkConfig";
 import { useMUD } from "@mud/MUDContext";
@@ -113,7 +114,7 @@ export type HomeAssets = {
 
 const EMPTY: HomeAssets = {
   pools: [],
-  poolNote: "正在读取矿池",
+  poolNote: t("正在读取矿池"),
   tokenSymbol: "AIPRO",
   nfts: [],
 };
@@ -141,7 +142,7 @@ function formatScoreStake(raw: bigint): string {
 const HOME_ASSETS_POLL_MS = 30_000;
 
 function formatUsd(n: number): string {
-  if (!Number.isFinite(n)) return "未接入";
+  if (!Number.isFinite(n)) return t("未接入");
   if (n >= 1_000_000_000) return `$${(n / 1_000_000_000).toFixed(2)}B`;
   if (n >= 1_000_000) return `$${(n / 1_000_000).toFixed(2)}M`;
   if (n >= 1_000) return `$${(n / 1_000).toFixed(2)}K`;
@@ -151,7 +152,7 @@ function formatUsd(n: number): string {
 }
 
 function formatPriceUsd(n: number): string {
-  if (!Number.isFinite(n)) return "价格未接入";
+  if (!Number.isFinite(n)) return t("价格未接入");
   if (n >= 1) return `$${n.toFixed(4)}`;
   if (n >= 0.0001) return `$${n.toFixed(6)}`;
   return `$${n.toExponential(2)}`;
@@ -346,7 +347,7 @@ export async function loadHomeAssets(
   };
   const next: HomeAssets = {
     pools: [],
-    poolNote: scorePool ? "" : "分数池还没接到这局里",
+    poolNote: scorePool ? "" : t("分数池还没接到这局里"),
     tokenSymbol: "AIPRO",
     tokenAddress: paymentToken,
     match,
@@ -459,8 +460,9 @@ export async function loadHomeAssets(
     next.pools = [
       {
         address: scorePool,
-        label: "DFXStar 分数池",
-        totalStaked: stake !== undefined ? formatScoreStake(stake) : "读不到",
+        label: t("DFXStar 分数池"),
+        totalStaked:
+          stake !== undefined ? formatScoreStake(stake) : t("读不到"),
       },
     ];
   }
@@ -531,7 +533,10 @@ export async function loadHomeAssets(
   const second = await readAssetStage(publicClient, blockNumber, round2);
   const rate = second.get("rate") as bigint | undefined;
   if (rate !== undefined && decimals !== undefined && next.pools[0]) {
-    next.pools[0].hourlyReward = `${formatWholeToken(rate, decimals)} / 小时`;
+    next.pools[0].hourlyReward = t(
+      "{0} / 小时",
+      formatWholeToken(rate, decimals),
+    );
   }
   if (passNft) {
     const minted = second.get("totalSupply") as bigint | undefined;
@@ -571,8 +576,8 @@ export async function loadHomeAssets(
   next.handles = handles;
 
   const quote = await quotePromise;
-  next.tokenPrice = quote.price ?? (paymentToken ? "价格未接入" : undefined);
-  next.tokenFdv = quote.fdv ?? (paymentToken ? "未接入" : undefined);
+  next.tokenPrice = quote.price ?? (paymentToken ? t("价格未接入") : undefined);
+  next.tokenFdv = quote.fdv ?? (paymentToken ? t("未接入") : undefined);
   onMetadata?.({ ...next });
 
   const released = second.get("released") as bigint | undefined;
@@ -636,7 +641,7 @@ export function useHomeAssets(enabled: boolean): HomeAssets {
             setAssets({
               ...EMPTY,
               boards,
-              poolNote: "链上暂时读不到",
+              poolNote: t("链上暂时读不到"),
               rewardsUnavailable: true,
             });
           }

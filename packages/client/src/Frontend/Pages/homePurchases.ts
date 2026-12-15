@@ -1,3 +1,4 @@
+import { t } from "@frontend/i18n/locale";
 import {
   type Address,
   encodeAbiParameters,
@@ -170,10 +171,13 @@ export async function quoteHomeTokenBuy(
 
 export function tokenPurchaseInstructions(token: Address, amount: bigint) {
   return [
-    `请用我已登录的 Binance Agentic Wallet 在 BNB Smart Chain（56）上，用 ${formatEther(amount)} BNB 购买 Dark Forest Punk 的游戏代币。`,
-    `代币合约：${token}`,
-    `请按 TagClaw 链上交易说明确认市场并获取最新报价：${TAGCLAW_SKILL}`,
-    "先展示预计到账、最少到账、费用与交易预览，等我明确确认后再提交。",
+    t(
+      "请用我已登录的 Binance Agentic Wallet 在 BNB Smart Chain（56）上，用 {0} BNB 购买 Dark Forest Punk 的游戏代币。",
+      formatEther(amount),
+    ),
+    t("代币合约：{0}", token),
+    t("请按 TagClaw 链上交易说明确认市场并获取最新报价：{0}", TAGCLAW_SKILL),
+    t("先展示预计到账、最少到账、费用与交易预览，等我明确确认后再提交。"),
   ].join("\n");
 }
 
@@ -184,11 +188,15 @@ export function nftPurchaseInstructions(
   paymentToken: Address | undefined,
 ) {
   return [
-    "请用我已登录的 Binance Agentic Wallet 在 BNB Smart Chain（56）上为 Dark Forest Punk 铸造 1 枚 Game Pass NFT。",
-    `游戏说明：${new URL(skillEntryPath, site).href}`,
-    `世界合约：${world}`,
-    `当前 Game Pass NFT 合约：${nft}`,
-    ...(paymentToken ? [`游戏支付代币：${paymentToken}`] : []),
-    "请先核对世界的入场 NFT 配置、钱包 Handle、实时铸造价与原生币费用。先给我预览，等我明确确认后再按合约要求授权并铸造。",
+    t(
+      "请用我已登录的 Binance Agentic Wallet 在 BNB Smart Chain（56）上为 Dark Forest Punk 铸造 1 枚 Game Pass NFT。",
+    ),
+    t("游戏说明：{0}", new URL(skillEntryPath, site).href),
+    t("世界合约：{0}", world),
+    t("当前 Game Pass NFT 合约：{0}", nft),
+    ...(paymentToken ? [t("游戏支付代币：{0}", paymentToken)] : []),
+    t(
+      "请先核对世界的入场 NFT 配置、钱包 Handle、实时铸造价与原生币费用。先给我预览，等我明确确认后再按合约要求授权并铸造。",
+    ),
   ].join("\n");
 }

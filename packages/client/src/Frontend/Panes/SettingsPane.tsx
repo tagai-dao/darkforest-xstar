@@ -3,9 +3,12 @@ import {
   FIXED_DIGIT_NUMBER,
   GAS_ADJUST_DELTA,
 } from "@df/constants";
+import { WORLD_NAME } from "@df/constants";
 import type { EthConnection } from "@df/network";
 import type { Chunk } from "@df/types";
 import { ModalName, Setting } from "@df/types";
+import { LanguageSelect } from "@frontend/i18n/LanguageSelect";
+import { t } from "@frontend/i18n/locale";
 import React, { useEffect, useState } from "react";
 import styled from "styled-components";
 
@@ -25,7 +28,6 @@ import {
   NumberSetting,
 } from "../Utils/SettingsHooks";
 import { ModalPane } from "../Views/ModalPane";
-import { WORLD_NAME } from "@df/constants";
 
 const SCROLL_MIN = 0.0001 * 10000;
 const SCROLL_MAX = 0.01 * 10000;
@@ -200,14 +202,15 @@ export function SettingsPane({
   return (
     <ModalPane
       id={ModalName.Settings}
-      title="Settings"
+      title={t("游戏设置")}
       visible={visible}
       onClose={onClose}
     >
       <SettingsContent>
+        <LanguageSelect resumeGame />
         {isDevelopment && (
           <Section>
-            <SectionHeader>Development</SectionHeader>
+            <SectionHeader>{t("开发选项")}</SectionHeader>
             <BooleanSetting
               uiManager={uiManager}
               setting={Setting.ForceReloadEmbeddedPlugins}
@@ -217,7 +220,7 @@ export function SettingsPane({
         )}
 
         <Section>
-          <SectionHeader>Burner Wallet Info</SectionHeader>
+          <SectionHeader>{t("临时钱包信息")}</SectionHeader>
           <Row>
             <span>Public Key</span>
             <span>{account}</span>
@@ -229,7 +232,7 @@ export function SettingsPane({
         </Section>
 
         <Section>
-          <SectionHeader>Gas Price</SectionHeader>
+          <SectionHeader>{t("Gas 价格")}</SectionHeader>
           Your gas price setting determines the price you pay for each
           transaction. A higher gas price means your transactions will be
           prioritized by the blockchain, making them confirm faster. We
@@ -448,7 +451,7 @@ export function SettingsPane({
           />
         </Section>
         <Section>
-          <SectionHeader>Gas Limit</SectionHeader>
+          <SectionHeader>{t("Gas 上限")}</SectionHeader>
           Some transactions may fail, try to increase the gas limit.
           <Spacer height={16} />
           {/* <NumberSetting uiManager={uiManager} setting={Setting.GasFeeLimit} /> */}
@@ -480,7 +483,7 @@ export function SettingsPane({
         </Section>
 
         <Section>
-          <SectionHeader>Burner Wallet Info (Private)</SectionHeader>
+          <SectionHeader>{t("临时钱包信息（私密）")}</SectionHeader>
           Your private key, together with your home planet&apos;s coordinates,
           grant you access to your {WORLD_NAME} account on different browsers.
           You should save this info somewhere on your computer.
@@ -493,7 +496,7 @@ export function SettingsPane({
         </Section>
 
         <Section>
-          <SectionHeader>Auto Confirm Transactions</SectionHeader>
+          <SectionHeader>{t("自动确认交易")}</SectionHeader>
           Whether or not to auto-confirm all transactions. This will allow you
           to make moves, spend silver on upgrades, etc. without requiring you to
           confirm each transaction.
@@ -506,7 +509,7 @@ export function SettingsPane({
         </Section>
 
         <Section>
-          <SectionHeader>Planet Default Energy Level To Send</SectionHeader>
+          <SectionHeader>{t("默认派遣能量")}</SectionHeader>
           Select the planet default energy level to send from planets, note that
           if you adjust the value manually for a planet this will be new value
           used.
@@ -529,7 +532,7 @@ export function SettingsPane({
         </Section>
 
         <Section>
-          <SectionHeader>Import and Export Map Data</SectionHeader>
+          <SectionHeader>{t("导入与导出地图数据")}</SectionHeader>
           <Red>WARNING:</Red> Maps from others could be altered and are not
           guaranteed to be correct!
           <Spacer height={16} />
@@ -562,7 +565,7 @@ export function SettingsPane({
         </Section>
 
         <Section>
-          <SectionHeader>Change RPC Endpoint</SectionHeader>
+          <SectionHeader>{t("修改 RPC 节点")}</SectionHeader>
           <Spacer height={8} />
           Current RPC Endpoint: {rpcUrl}
           <Spacer height={8} />
@@ -579,7 +582,7 @@ export function SettingsPane({
         </Section>
 
         <Section>
-          <SectionHeader>Metrics Opt Out</SectionHeader>
+          <SectionHeader>{t("关闭使用统计")}</SectionHeader>
           We collect a minimal set of data and statistics such as SNARK proving
           times, average transaction times across browsers, and $
           {BLOCKCHAIN_NAME} transaction errors, to help us optimize performance
@@ -594,7 +597,7 @@ export function SettingsPane({
         </Section>
 
         <Section>
-          <SectionHeader>Performance</SectionHeader>
+          <SectionHeader>{t("性能")}</SectionHeader>
           High performance mode turns off background rendering, and reduces the
           detail at which smaller planets are rendered.
           <Spacer height={8} />
@@ -618,7 +621,7 @@ export function SettingsPane({
         </Section>
 
         <Section>
-          <SectionHeader>Notifications</SectionHeader>
+          <SectionHeader>{t("通知")}</SectionHeader>
           <Spacer height={8} />
           <BooleanSetting
             uiManager={uiManager}
@@ -643,7 +646,7 @@ export function SettingsPane({
         </Section>
 
         <Section>
-          <SectionHeader>Scroll speed</SectionHeader>
+          <SectionHeader>{t("滚动速度")}</SectionHeader>
           <Spacer height={8} />
           <Slider
             variant="filled"
@@ -658,7 +661,7 @@ export function SettingsPane({
         </Section>
 
         <Section>
-          <SectionHeader>Reset Tutorial</SectionHeader>
+          <SectionHeader>{t("重置教程")}</SectionHeader>
           <Spacer height={8} />
           <Btn
             size="stretch"
@@ -669,7 +672,7 @@ export function SettingsPane({
         </Section>
 
         <Section>
-          <SectionHeader>Disable Default Shortcuts</SectionHeader>
+          <SectionHeader>{t("禁用默认快捷键")}</SectionHeader>
           If you&apos;d like to use custom shortcuts via a plugin, you can
           disable the default shortcuts here.
           <Spacer height={8} />
@@ -681,7 +684,7 @@ export function SettingsPane({
         </Section>
 
         <Section>
-          <SectionHeader>Enable Experimental Features</SectionHeader>
+          <SectionHeader>{t("启用实验功能")}</SectionHeader>
           Features that aren&apos;t quite ready for production but we think are
           cool.
           <Spacer height={8} />
@@ -690,7 +693,7 @@ export function SettingsPane({
             setting={Setting.ExperimentalFeatures}
             settingDescription="toggle expeirmental features"
           />
-          <SectionHeader>Enable Speak Features</SectionHeader>
+          <SectionHeader>{t("启用语音功能")}</SectionHeader>
           Mute / Unmute AI chat response
           <Spacer height={8} />
           <BooleanSetting
@@ -701,7 +704,7 @@ export function SettingsPane({
         </Section>
 
         <Section>
-          <SectionHeader>Renderer Settings</SectionHeader>
+          <SectionHeader>{t("渲染设置")}</SectionHeader>
           Some options for the default renderer which is included with the game.
           <Spacer height={8} />
           <BooleanSetting

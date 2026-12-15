@@ -2,6 +2,7 @@ import { isLocatable } from "@df/gamelogic";
 import { engineConsts } from "@df/renderer/EngineConsts";
 import type { LocatablePlanet } from "@df/types";
 import { PlanetType } from "@df/types";
+import { t } from "@frontend/i18n/locale";
 import {
   useCallback,
   useEffect,
@@ -118,96 +119,115 @@ export function useNewPlayerGuide(
 const steps = [
   {
     id: "select",
-    title: "选择己方星球",
-    text: "点击箭头指向的己方星球，右侧会打开星球详情。",
+    title: t("选择己方星球"),
+    text: t("点击箭头指向的己方星球，右侧会打开星球详情。"),
   },
   {
     id: "register",
-    title: "登记星球",
-    text: "点击「登记」生成登记单。登记成功后数字会变白，星球按类型恢复能量或生产资源。",
+    title: t("登记星球"),
+    text: t(
+      "点击「登记」生成登记单。登记成功后数字会变白，星球按类型恢复能量或生产资源。",
+    ),
     order: "add-junk",
     control: '[data-guide-target="add-junk"]',
-    findPlanet: "选择一颗能量数字呈琥珀色的己方星球。",
-    unavailable: "需要一颗己方已占领、尚未登记的星球。",
+    findPlanet: t("选择一颗能量数字呈琥珀色的己方星球。"),
+    unavailable: t("需要一颗己方已占领、尚未登记的星球。"),
   },
   {
     id: "energy",
-    title: "调整出发能量",
-    text: "拖动「出发能量」滑条，或点击加减按钮，设置本次派出的能量。",
+    title: t("调整出发能量"),
+    text: t("拖动「出发能量」滑条，或点击加减按钮，设置本次派出的能量。"),
     control: '[data-guide-target="departure-energy"] input',
-    findPlanet: "先选一颗有能量的己方星球作出发星。",
-    unavailable: "当前没有可用于出发的己方星球。",
+    findPlanet: t("先选一颗有能量的己方星球作出发星。"),
+    unavailable: t("当前没有可用于出发的己方星球。"),
   },
   {
     id: "move",
-    title: "拖动出兵",
-    text: "按住出发星，拖到另一颗星球上松开，页面会复制出兵单。拖到己方是支援，拖到无主或敌方星球可尝试占领。",
+    title: t("拖动出兵"),
+    text: t(
+      "按住出发星，拖到另一颗星球上松开，页面会复制出兵单。拖到己方是支援，拖到无主或敌方星球可尝试占领。",
+    ),
     order: "move",
-    findPlanet: "找到一颗有能量的己方星球，按住它拖到目标星球。",
-    unavailable: "当前没有可用于出发的己方星球。",
+    findPlanet: t("找到一颗有能量的己方星球，按住它拖到目标星球。"),
+    unavailable: t("当前没有可用于出发的己方星球。"),
   },
   {
     id: "silver",
-    title: "购买银",
-    purpose:
+    title: t("购买银"),
+    purpose: t(
       "银可用于升级行星的范围、速度或防御，也可以运到自己的时空裂隙换分。",
-    text: "点击一档银量，复制购银单。按钮下方显示 AIPRO 价格。",
+    ),
+    text: t("点击一档银量，复制购银单。按钮下方显示 AIPRO 价格。"),
     order: "buy-silver",
     control: '[data-guide-target="buy-silver"] button:not(:disabled)',
-    findPlanet: "选择一颗有空余银容量、已登记的己方 1 级或以上星球。",
-    unavailable:
+    findPlanet: t("选择一颗有空余银容量、已登记的己方 1 级或以上星球。"),
+    unavailable: t(
       "当前未找到可购买银的档位。购银要求星球已登记、符合等级要求且银容量足够。",
+    ),
   },
   {
     id: "quota",
-    title: "扩充垃圾额度",
-    purpose:
+    title: t("扩充垃圾额度"),
+    purpose: t(
       "提高额度上限后，可以登记更多已占领的星球，让它们恢复能量或生产资源。",
-    text: "查看各档的 BNB 价格，选一档复制购买命令。",
+    ),
+    text: t("查看各档的 BNB 价格，选一档复制购买命令。"),
     order: "buy-junk",
     control: '[data-guide-target="buy-junk-tier"]:not(:disabled)',
-    unavailable: "没有可选的额度档位，或当前额度还在同步。",
+    unavailable: t("没有可选的额度档位，或当前额度还在同步。"),
   },
   {
     id: "upgrade",
-    title: "用银升级行星",
-    text: "选择范围、速度或防御分支，点击「升级」。",
+    title: t("用银升级行星"),
+    text: t("选择范围、速度或防御分支，点击「升级」。"),
     order: "upgrade",
     control: '[data-guide-target="upgrade"] button:not(:disabled)',
-    findPlanet: "选择一颗已登记、有银可用的己方 1 级或以上普通行星。",
-    unavailable:
+    findPlanet: t("选择一颗已登记、有银可用的己方 1 级或以上普通行星。"),
+    unavailable: t(
       "当前未找到可用的升级按钮。升级要求己方普通行星已登记、等级至少为 1 且有足够的银。",
+    ),
   },
   {
     id: "asteroid",
-    title: "小行星带与材料",
+    title: t("小行星带与材料"),
     planetType: PlanetType.SILVER_MINE,
-    purpose:
+    purpose: t(
       "占领并登记小行星带后，它会生产银和材料。不同生物群系产出的材料不同。",
-    text: "在右侧查看银和材料。出发时，用「出发银」和「带走材料」设置要运走的数量。",
-    findPlanet: "点击箭头指向的小行星带，打开右侧详情。",
-    unavailable:
+    ),
+    text: t(
+      "在右侧查看银和材料。出发时，用「出发银」和「带走材料」设置要运走的数量。",
+    ),
+    findPlanet: t("点击箭头指向的小行星带，打开右侧详情。"),
+    unavailable: t(
       "地图上还没找到可定位的小行星带。让 agent 继续探索，发现后就能在地图上查看。",
+    ),
   },
   {
     id: "rift",
-    title: "时空裂隙与换分",
+    title: t("时空裂隙与换分"),
     planetType: PlanetType.TRADING_POST,
-    purpose:
+    purpose: t(
       "在自己的时空裂隙提取银或材料，会增加游戏分数，也会增加你在奖池里的质押。",
-    text: "把银或材料运到自己已登记的裂隙。舰队到达后，在右侧选择提取量，再点「复制换分」。不同材料的换分倍率不同。",
-    findPlanet: "点击箭头指向的时空裂隙，查看右侧详情。",
-    unavailable:
+    ),
+    text: t(
+      "把银或材料运到自己已登记的裂隙。舰队到达后，在右侧选择提取量，再点「复制换分」。不同材料的换分倍率不同。",
+    ),
+    findPlanet: t("点击箭头指向的时空裂隙，查看右侧详情。"),
+    unavailable: t(
       "地图上还没找到可定位的时空裂隙。让 agent 继续探索，发现后就能在地图上查看。",
+    ),
     control: '[data-guide-target="convert-score"]:not(:disabled)',
     order: "convert-score",
   },
   {
     id: "rewards",
-    title: "领取 AIPRO 游戏奖励",
-    purpose:
+    title: t("领取 AIPRO 游戏奖励"),
+    purpose: t(
       "奖池里的 AIPRO 按质押份额分配。提取银或材料增加的质押，可以用来获得这份游戏奖励。",
-    text: "有待领取的奖励时，点「相关信息」中「游戏奖励」旁的「领取」，把命令粘贴给 agent。",
+    ),
+    text: t(
+      "有待领取的奖励时，点「相关信息」中「游戏奖励」旁的「领取」，把命令粘贴给 agent。",
+    ),
     control: '[data-guide-target="claim-game-rewards"]:not(:disabled)',
     order: "claim-rewards",
   },
@@ -363,8 +383,8 @@ function findAnchor(
       return (
         control(
           '[data-guide-target="close-owned-planets"]',
-          "先关闭星球列表，再点击地图上的目标星球。",
-        ) ?? nearby(status, "点击地图上的目标星球，查看右侧详情。")
+          t("先关闭星球列表，再点击地图上的目标星球。"),
+        ) ?? nearby(status, t("点击地图上的目标星球，查看右侧详情。"))
       );
     }
     return nearby(status, step.unavailable);
@@ -379,7 +399,7 @@ function findAnchor(
 
   if (step.id === "rewards") {
     return (
-      control(expand, "展开「相关信息」，查看游戏奖励。") ??
+      control(expand, t("展开「相关信息」，查看游戏奖励。")) ??
       nearby('[data-guide-target="game-rewards"]') ??
       nearby(status)
     );
@@ -390,8 +410,8 @@ function findAnchor(
       const open =
         control(
           '[data-guide-target="buy-junk"]:not(:disabled)',
-          "点击「垃圾额度」旁的「购买」，打开额度档位。",
-        ) ?? control(expand, "先展开「相关信息」，找到垃圾额度。");
+          t("点击「垃圾额度」旁的「购买」，打开额度档位。"),
+        ) ?? control(expand, t("先展开「相关信息」，找到垃圾额度。"));
       if (open) return open;
     }
     const reference = panel ?? document.querySelector(status);
@@ -440,7 +460,7 @@ function findAnchor(
     if (origin) {
       const close = control(
         '[data-guide-target="close-owned-planets"]',
-        "关闭星球列表，回到地图后从出发星拖动。",
+        t("关闭星球列表，回到地图后从出发星拖动。"),
         ownedPanel,
       );
       if (close) return close;
@@ -448,7 +468,9 @@ function findAnchor(
     for (const planet of mapCandidates) {
       const link = control(
         `[data-guide-planet="${planet.locationId}"]`,
-        selecting ? "点击星球名称，定位并打开右侧星球详情。" : step.findPlanet,
+        selecting
+          ? t("点击星球名称，定位并打开右侧星球详情。")
+          : step.findPlanet,
         ownedPanel,
       );
       if (link) return link;
@@ -459,8 +481,8 @@ function findAnchor(
     const list =
       control(
         '[data-guide-target="owned-planets"]',
-        "点击「占领星球」，在列表里选择要操作的星球。",
-      ) ?? control(expand, "先展开「相关信息」，找到「占领星球」。");
+        t("点击「占领星球」，在列表里选择要操作的星球。"),
+      ) ?? control(expand, t("先展开「相关信息」，找到「占领星球」。"));
     if (list) return list;
   }
 
@@ -764,12 +786,14 @@ export function NewPlayerGuide({
 
   const choosePlanet = step.id === "select";
   const selectHint = homeReady
-    ? "地图同步后，点击己方星球打开详情。也可以从「相关信息」里的「占领星球」定位。"
-    : "先让 agent 注册并出生。地图同步后，就能点击己方星球打开详情。";
+    ? t(
+        "地图同步后，点击己方星球打开详情。也可以从「相关信息」里的「占领星球」定位。",
+      )
+    : t("先让 agent 注册并出生。地图同步后，就能点击己方星球打开详情。");
   const text =
     choosePlanet && !anchor?.arrow ? selectHint : (anchor?.hint ?? step.text);
   const showArrow = anchor?.arrow && !awaitingAgent;
-  const nextLabel = index === steps.length - 1 ? "完成" : "下一步";
+  const nextLabel = index === steps.length - 1 ? t("完成") : t("下一步");
 
   return createPortal(
     <Overlay data-game-guide data-map-pressed={mapPressed || undefined}>
@@ -797,32 +821,32 @@ export function NewPlayerGuide({
       >
         <Header>
           <span>
-            新手指引 · {index - startAt + 1} / {steps.length - startAt}
+            {t("新手指引 ·")} {index - startAt + 1} / {steps.length - startAt}
           </span>
           <Action type="button" onClick={onClose}>
-            关闭
+            {t("关闭")}
           </Action>
         </Header>
         <Body aria-live="polite">
           <Title id={headingId}>
-            {handoff ? "粘贴命令给 agent" : step.title}
+            {handoff ? t("粘贴命令给 agent") : step.title}
           </Title>
           {handoff ? (
             <>
               <p>
                 {handoff.copied
-                  ? "命令已复制。请切换到 agent，把命令粘贴并发送。"
-                  : "请手动复制下面的命令，粘贴给 agent 并发送。"}
+                  ? t("命令已复制。请切换到 agent，把命令粘贴并发送。")
+                  : t("请手动复制下面的命令，粘贴给 agent 并发送。")}
               </p>
               {!handoff.copied && (
                 <CommandText
-                  aria-label="待复制的命令"
+                  aria-label={t("待复制的命令")}
                   value={handoff.text}
                   readOnly
                   onFocus={(event) => event.currentTarget.select()}
                 />
               )}
-              <p>等 agent 确认执行成功后，再点「{nextLabel}」。</p>
+              <p>{t("等 agent 确认执行成功后，再点「{0}」。", nextLabel)}</p>
             </>
           ) : (
             <>
@@ -831,22 +855,22 @@ export function NewPlayerGuide({
             </>
           )}
           {choosePlanet && (
-            <Legend aria-label="星球能量数字颜色">
+            <Legend aria-label={t("星球能量数字颜色")}>
               <span style={{ color: `rgb(${barbsA.slice(0, 3).join(",")})` }}>
-                ● 无主
+                {t("● 无主")}
               </span>
               <span
                 style={{ color: `rgb(${pendingJunkA.slice(0, 3).join(",")})` }}
               >
-                ● 己方待登记
+                {t("● 己方待登记")}
               </span>
               <span style={{ color: `rgb(${whiteA.slice(0, 3).join(",")})` }}>
-                ● 己方已登记
+                {t("● 己方已登记")}
               </span>
             </Legend>
           )}
           {step.id === "move" && showArrow && !anchor.hint && (
-            <p>没有生成出兵单时，试试更近的目标，或加大出发能量。</p>
+            <p>{t("没有生成出兵单时，试试更近的目标，或加大出发能量。")}</p>
           )}
         </Body>
         <Footer>
@@ -858,7 +882,7 @@ export function NewPlayerGuide({
               else setIndex(index - 1);
             }}
           >
-            上一步
+            {t("上一步")}
           </Action>
           <NextAction type="button" onClick={advance}>
             {nextLabel}

@@ -1,3 +1,4 @@
+import { t } from "@frontend/i18n/locale";
 import { type ReactNode, useEffect, useState } from "react";
 import styled from "styled-components";
 import type { Address, PublicClient } from "viem";
@@ -96,17 +97,17 @@ function PreviewContent({
   }, [publicClient, locker, tokenId, blockNumber]);
 
   return (
-    <WalletActionDialog title={`质押 NFT #${tokenId}`} onClose={onClose}>
+    <WalletActionDialog title={t("质押 NFT #{0}", tokenId)} onClose={onClose}>
       <Frame>
         {failed ? (
-          <p role="status">暂时无法加载 NFT 图片。</p>
+          <p role="status">{t("暂时无法加载 NFT 图片。")}</p>
         ) : (
           <>
-            {!loaded && <p role="status">正在加载 NFT 图片…</p>}
+            {!loaded && <p role="status">{t("正在加载 NFT 图片…")}</p>}
             {image && (
               <img
                 src={image}
-                alt={`质押 NFT #${tokenId}`}
+                alt={t("质押 NFT #{0}", tokenId)}
                 referrerPolicy="no-referrer"
                 style={{ display: loaded ? "block" : "none" }}
                 onLoad={() => setLoaded(true)}

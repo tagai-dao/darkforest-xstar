@@ -7,6 +7,7 @@ import {
   type RGBVec,
   SpaceType,
 } from "@df/types";
+import { t } from "@frontend/i18n/locale";
 
 import { EngineUtils } from "../../../Shared/renderer/EngineUtils";
 import { MINE_PROGRAM_DEFINITION } from "../../../Shared/renderer/Programs/MineProgram";
@@ -23,11 +24,11 @@ import { ProgramUtils } from "../../../Shared/renderer/WebGL/ProgramUtils";
 
 /** 第一列从左到右的五种图案。 */
 export const TYPE_SHOTS = [
-  { key: "planet", label: "行星" },
-  { key: "mine", label: "小行星带" },
-  { key: "foundry", label: "铸造厂" },
-  { key: "rip", label: "时空裂隙" },
-  { key: "quasar", label: "类星体" },
+  { key: "planet", label: t("行星") },
+  { key: "mine", label: t("小行星带") },
+  { key: "foundry", label: t("铸造厂") },
+  { key: "rip", label: t("时空裂隙") },
+  { key: "quasar", label: t("类星体") },
 ] as const;
 
 export type TypeShotKey = (typeof TYPE_SHOTS)[number]["key"];
@@ -466,7 +467,7 @@ export function renderBiomeCatalog(
     antialias: true,
     preserveDrawingBuffer: true,
   });
-  if (!gl) return { shots: {}, error: "没有 WebGL2" };
+  if (!gl) return { shots: {}, error: t("没有 WebGL2") };
 
   const planet = compile(gl, PLANET_PROGRAM_DEFINITION);
   const mine = compile(gl, MINE_PROGRAM_DEFINITION);
@@ -475,7 +476,7 @@ export function renderBiomeCatalog(
   const quasar = compile(gl, QUASARBODY_PROGRAM_DEFINITION);
   const rays = compile(gl, QUASARRAY_PROGRAM_DEFINITION);
   if (!planet || !mine || !foundry || !rip || !quasar || !rays) {
-    return { shots: {}, error: "星球着色器没有编译成功" };
+    return { shots: {}, error: t("星球着色器没有编译成功") };
   }
 
   const shots: Record<number, TypeShot> = {};

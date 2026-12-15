@@ -1,3 +1,5 @@
+import { t } from "@frontend/i18n/locale";
+
 import type { PersistedChunk } from "../../_types/darkforest/api/ChunkStoreTypes";
 
 export type SaveHomeLocation = {
@@ -68,10 +70,10 @@ export function parseGameFile(text: string): GameId {
   };
   // 带季号的旧存档属于已经不用的赛季机制，不再识别。
   if (raw.season !== undefined) {
-    throw new Error("这份存档是旧版本的，请选择新的游戏目录");
+    throw new Error(t("这份存档是旧版本的，请选择新的游戏目录"));
   }
   if (typeof raw.chainId !== "number" || typeof raw.world !== "string") {
-    throw new Error("game.json 缺少链或世界");
+    throw new Error(t("game.json 缺少链或世界"));
   }
   return {
     chainId: raw.chainId,
@@ -96,8 +98,8 @@ export function decideGameStatus(
 }
 
 export const endedGameNotice = {
-  title: "游戏已经结束",
-  detail: "这份存档不属于链上当前这一局。请让 agent 在当前游戏里重新加入。",
+  title: t("游戏已经结束"),
+  detail: t("这份存档不属于链上当前这一局。请让 agent 在当前游戏里重新加入。"),
 } as const;
 
 // 家写进目录时，这只钱包已经在当时的链上出过生。新一局里出生星会回到 0。

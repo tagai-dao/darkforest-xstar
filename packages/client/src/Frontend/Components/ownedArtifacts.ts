@@ -1,5 +1,6 @@
 import { isLocatable } from "@df/gamelogic";
 import type { Artifact, Planet } from "@df/types";
+import { t } from "@frontend/i18n/locale";
 
 export type OwnedArtifactLine = {
   id: string;
@@ -11,13 +12,20 @@ export type OwnedArtifactLine = {
 };
 
 const ARTIFACT_NAME: Record<number, string> = {
-  1: "粉红炸弹",
-  4: "布隆过滤器",
-  5: "虫洞",
-  6: "火炮",
+  1: t("粉红炸弹"),
+  4: t("布隆过滤器"),
+  5: t("虫洞"),
+  6: t("火炮"),
 };
 
-const RARITY_NAME = ["未知", "普通", "稀有", "史诗", "传说", "神话"];
+const RARITY_NAME = [
+  t("未知"),
+  t("普通"),
+  t("稀有"),
+  t("史诗"),
+  t("传说"),
+  t("神话"),
+];
 
 export function ownedArtifactName(
   index: number | undefined,
@@ -26,15 +34,15 @@ export function ownedArtifactName(
   if (index !== undefined && ARTIFACT_NAME[index]) {
     return ARTIFACT_NAME[index];
   }
-  if (type === 13) return "粉红炸弹";
-  if (type === 8) return "布隆过滤器";
-  if (type === 5) return "虫洞";
-  if (type === 7) return "火炮";
-  return "神器";
+  if (type === 13) return t("粉红炸弹");
+  if (type === 8) return t("布隆过滤器");
+  if (type === 5) return t("虫洞");
+  if (type === 7) return t("火炮");
+  return t("神器");
 }
 
 export function ownedArtifactRarity(rarity: number): string {
-  return RARITY_NAME[rarity] ?? "未知";
+  return RARITY_NAME[rarity] ?? t("未知");
 }
 
 export type ArtifactUseAction = "charge" | "activate" | "shutdown" | "land";
@@ -163,7 +171,7 @@ export function artifactUseChoices(artifact: {
           {
             action: "land",
             dataKind: "reveal",
-            label: "复制摧毁",
+            label: t("复制摧毁"),
             needsTarget: true,
             revealSelf: false,
           },
@@ -176,7 +184,7 @@ export function artifactUseChoices(artifact: {
     choices.push({
       action: "charge",
       dataKind: index === 1 ? "reveal" : "empty",
-      label: "复制充能",
+      label: t("复制充能"),
       needsTarget: index === 1,
       revealSelf: false,
     });
@@ -191,7 +199,7 @@ export function artifactUseChoices(artifact: {
       choices.push({
         action: "activate",
         dataKind: "empty",
-        label: "复制激活",
+        label: t("复制激活"),
         needsTarget: false,
         revealSelf: false,
       });
@@ -199,7 +207,7 @@ export function artifactUseChoices(artifact: {
       choices.push({
         action: "activate",
         dataKind: "wormhole",
-        label: "复制激活",
+        label: t("复制激活"),
         needsTarget: true,
         revealSelf: false,
       });
@@ -207,7 +215,7 @@ export function artifactUseChoices(artifact: {
       choices.push({
         action: "activate",
         dataKind: "reveal",
-        label: "复制激活",
+        label: t("复制激活"),
         needsTarget: false,
         revealSelf: true,
       });
@@ -220,7 +228,7 @@ export function artifactUseChoices(artifact: {
     choices.push({
       action: "shutdown",
       dataKind: "empty",
-      label: "复制关闭",
+      label: t("复制关闭"),
       needsTarget: false,
       revealSelf: false,
     });
@@ -229,7 +237,7 @@ export function artifactUseChoices(artifact: {
     choices.push({
       action: "land",
       dataKind: "reveal",
-      label: "复制摧毁",
+      label: t("复制摧毁"),
       needsTarget: true,
       revealSelf: false,
     });
@@ -243,12 +251,12 @@ export function formatCoord(value: number): string {
 }
 
 function artifactPlace(planet: Planet | undefined, onPlanet: boolean): string {
-  if (!onPlanet) return "在钱包";
+  if (!onPlanet) return t("在钱包");
   if (planet && isLocatable(planet)) {
     const { x, y } = planet.location.coords;
     return `(${formatCoord(x)}, ${formatCoord(y)})`;
   }
-  return "在星球上";
+  return t("在星球上");
 }
 
 // 先记星球上的，再补钱包里的。同一件只出现一次。
@@ -279,7 +287,7 @@ export function collectOwnedArtifacts(
       id,
       name: artifact
         ? ownedArtifactName(artifact.artifactIndex, artifact.artifactType)
-        : "神器",
+        : t("神器"),
       rarity: artifact ? ownedArtifactRarity(artifact.rarity) : "",
       place: artifactPlace(where, onPlanet || !!artifact?.onPlanetId),
     };

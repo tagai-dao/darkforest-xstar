@@ -2,6 +2,7 @@ import { isLocatable } from "@df/gamelogic";
 import { getPlanetName } from "@df/procedural";
 import type { Artifact, LocatablePlanet } from "@df/types";
 import { TooltipName } from "@df/types";
+import { t } from "@frontend/i18n/locale";
 import React, { useEffect, useState } from "react";
 import styled from "styled-components";
 
@@ -28,13 +29,22 @@ import {
   ownedArtifactRarity,
 } from "./ownedArtifacts";
 
-const STATUS_LABEL = ["待用", "冷却", "充能中", "可激活", "生效中", "已损坏"];
+const STATUS_LABEL = [
+  t("待用"),
+  t("冷却"),
+  t("充能中"),
+  t("可激活"),
+  t("生效中"),
+  t("已损坏"),
+];
 
 const USE_HINT: Record<number, string> = {
-  1: "先选目标再充能。激活证明的是这颗星球。摧毁单可以先复制，等到达窗口再粘贴。",
-  4: "激活后能量补满，这件神器损坏。",
-  5: "选另一颗自己的星球。",
-  6: "先充能。满 14400 tick 后再激活。",
+  1: t(
+    "先选目标再充能。激活证明的是这颗星球。摧毁单可以先复制，等到达窗口再粘贴。",
+  ),
+  4: t("激活后能量补满，这件神器损坏。"),
+  5: t("选另一颗自己的星球。"),
+  6: t("先充能。满 14400 tick 后再激活。"),
 };
 
 // 图标统一用 16px 线条风格，颜色跟随按钮的 currentColor
@@ -171,7 +181,7 @@ function CarryCheckbox({
   if (blockedReason) {
     extra = blockedReason;
   } else if (checked) {
-    extra = "已勾选：拖到目标星球出发时会带上这件神器。";
+    extra = t("已勾选：拖到目标星球出发时会带上这件神器。");
   }
 
   return (
@@ -189,7 +199,7 @@ function CarryCheckbox({
             if (!blocked) onToggle();
           }}
         />
-        出发时携带
+        {t("出发时携带")}
       </CarryLabel>
     </TooltipTrigger>
   );
@@ -219,10 +229,10 @@ function CarryToggle({
   let blockedReason: string | undefined;
   if (!sameAddress(planet.junkOwner, account)) {
     // 垃圾配额没登记
-    blockedReason = "先登记垃圾配额，才能把神器拖走";
+    blockedReason = t("先登记垃圾配额，才能把神器拖走");
   } else if (artifact.status !== undefined && artifact.status >= 2) {
     // 充能、待发、生效中的神器不能带走
-    blockedReason = "充能、待发或生效中的神器不能带走";
+    blockedReason = t("充能、待发或生效中的神器不能带走");
   }
 
   const toggle = () => {
@@ -398,22 +408,24 @@ export function ArtifactUseActions({
       )}
       {needsTarget && (
         <Target
-          aria-label="目标星球"
+          aria-label={t("目标星球")}
           value={chosen?.locationId ?? ""}
           onChange={(event) => {
             setTargetId(event.target.value);
             setPickingOnMap(false);
           }}
         >
-          {targets.length === 0 && <option value="">没有可选的目标</option>}
+          {targets.length === 0 && (
+            <option value="">{t("没有可选的目标")}</option>
+          )}
           {targets.length > 0 && !chosen && (
             <option value="" disabled>
-              请选择目标星球
+              {t("请选择目标星球")}
             </option>
           )}
           {targets.map((item) => (
             <option key={item.locationId} value={item.locationId}>
-              {sameAddress(item.owner, account) ? "自己的 " : ""}
+              {sameAddress(item.owner, account) ? t("自己的 ") : ""}
               {formatCoord(item.location.coords.x)},{" "}
               {formatCoord(item.location.coords.y)} {getPlanetName(item)}
             </option>
@@ -426,7 +438,7 @@ export function ArtifactUseActions({
           disabled={!canPickOnMap}
           onClick={() => setPickingOnMap((picking) => !picking)}
         >
-          {pickingOnMap ? "取消选点" : "地图选点"}
+          {pickingOnMap ? t("取消选点") : t("地图选点")}
         </PickTargetButton>
       )}
       {choices.map((choice) => {
@@ -434,7 +446,7 @@ export function ArtifactUseActions({
         const pickingTarget = choice.dataKind === "wormhole" && pickingOnMap;
         const disabled = !junkOk || !levelOk || missingTarget || pickingTarget;
         const reason = pickingTarget
-          ? "请先完成地图选点"
+          ? t("请先完成地图选点")
           : copyDisabledReason(junkOk, levelOk, missingTarget);
         const Icon = COPY_ICON[choice.action];
         return (
@@ -453,7 +465,7 @@ export function ArtifactUseActions({
       <CarryToggle planet={planet} artifact={artifact} />
       {pickingOnMap && (
         <PickHint role="status">
-          在地图上点击另一颗自己的星球。圆环显示虫洞航程。按 Esc 取消。
+          {t("在地图上点击另一颗自己的星球。圆环显示虫洞航程。按 Esc 取消。")}
         </PickHint>
       )}
     </Row>
@@ -466,11 +478,11 @@ function unusableNote(
   bombFlight: { arrivalTick: number } | undefined,
   nowTick: number,
 ): string {
-  if (status !== 5) return "还不能从这里使用";
+  if (status !== 5) return t("还不能从这里使用");
   const arrival = bombFlight?.arrivalTick ?? 0;
-  if (arrival > 0 && nowTick < arrival) return "飞行中，到达后才能摧毁";
-  if (arrival > 0) return "摧毁窗口已过";
-  return "已损坏";
+  if (arrival > 0 && nowTick < arrival) return t("飞行中，到达后才能摧毁");
+  if (arrival > 0) return t("摧毁窗口已过");
+  return t("已损坏");
 }
 
 /**
@@ -511,7 +523,7 @@ export function PlanetArtifactUse({ planet }: { planet: LocatablePlanet }) {
 
   return (
     <Box>
-      <Title>使用神器</Title>
+      <Title>{t("使用神器")}</Title>
       {artifacts.map((artifact) => (
         <Item key={artifact.id}>
           <Name>

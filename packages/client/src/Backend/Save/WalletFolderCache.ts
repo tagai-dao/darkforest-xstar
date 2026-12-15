@@ -1,3 +1,4 @@
+import { t } from "@frontend/i18n/locale";
 // 浏览器的选目录窗口不交出磁盘路径。能跨刷新记住的是目录句柄本身。
 const DB_NAME = "df-wallet-folder";
 const STORE_NAME = "directory";
@@ -14,7 +15,7 @@ function openDatabase(): Promise<IDBDatabase> {
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () =>
-      reject(request.error ?? new Error("打不开目录缓存"));
+      reject(request.error ?? new Error(t("打不开目录缓存")));
   });
 }
 
@@ -31,7 +32,7 @@ export async function loadWalletDirectory(): Promise<
       resolve(request.result as FileSystemDirectoryHandle | undefined);
     };
     request.onerror = () =>
-      reject(request.error ?? new Error("读不到目录缓存"));
+      reject(request.error ?? new Error(t("读不到目录缓存")));
   });
 }
 
@@ -66,6 +67,6 @@ export async function saveWalletDirectory(
       .put(handle, RECORD_KEY);
     request.onsuccess = () => resolve();
     request.onerror = () =>
-      reject(request.error ?? new Error("写不进目录缓存"));
+      reject(request.error ?? new Error(t("写不进目录缓存")));
   });
 }

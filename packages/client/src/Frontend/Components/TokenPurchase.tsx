@@ -1,5 +1,6 @@
 import { copyText } from "@backend/GameLogic/moveOrder";
 import { formatWholeToken } from "@df/gamelogic";
+import { t } from "@frontend/i18n/locale";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import styled from "styled-components";
 import type { Address, PublicClient } from "viem";
@@ -89,7 +90,7 @@ export function TokenPurchase({
   symbol,
   publicClient,
   renderTrigger,
-  copyLabel = "复制购买指令",
+  copyLabel = t("复制购买指令"),
 }: {
   token: Address;
   symbol: string;
@@ -170,20 +171,20 @@ function PurchaseContent({
   const currentCopy = copy?.amount === amount ? copy : undefined;
   let quoteText = "—";
   if (amount !== undefined) {
-    quoteText = currentQuote ? "暂时无法报价" : "正在报价…";
+    quoteText = currentQuote ? t("暂时无法报价") : t("正在报价…");
     if (currentQuote?.estimate !== undefined) {
-      quoteText = `约 ${currentQuote.estimate} ${symbol}`;
+      quoteText = t("约 {0} {1}", currentQuote.estimate, symbol);
     }
   }
 
   return (
     <WalletActionDialog
-      title={`购买 ${symbol}`}
+      title={t("购买 {0}", symbol)}
       initialFocus={amountInput}
       onClose={onClose}
     >
       <Field>
-        支付金额
+        {t("支付金额")}
         <Amount>
           <input
             inputMode="decimal"
@@ -198,20 +199,20 @@ function PurchaseContent({
               }
               onInput(nextInput);
             }}
-            aria-label="支付金额（BNB）"
+            aria-label={t("支付金额（BNB）")}
             aria-describedby={hintId}
           />
           <span>BNB</span>
         </Amount>
       </Field>
       <Estimate aria-live="polite">
-        <span>预计到账</span>
+        <span>{t("预计到账")}</span>
         <strong>{quoteText}</strong>
       </Estimate>
       <Hint id={hintId}>
         {input && amount === undefined
-          ? "请输入大于 0 的 BNB 金额，最多 18 位小数。"
-          : "以 Agent 获取的最新报价为准，确认后再提交交易。"}
+          ? t("请输入大于 0 的 BNB 金额，最多 18 位小数。")
+          : t("以 Agent 获取的最新报价为准，确认后再提交交易。")}
       </Hint>
       <Primary
         type="button"
@@ -223,13 +224,13 @@ function PurchaseContent({
           );
         }}
       >
-        {currentCopy?.ok ? "已复制指令" : copyLabel}
+        {currentCopy?.ok ? t("已复制指令") : copyLabel}
       </Primary>
       {currentCopy && (
         <Hint role="status">
           {currentCopy.ok
-            ? "粘贴到 Agent 对话中发送。"
-            : "复制失败，请检查浏览器的剪贴板权限后重试。"}
+            ? t("粘贴到 Agent 对话中发送。")
+            : t("复制失败，请检查浏览器的剪贴板权限后重试。")}
         </Hint>
       )}
     </WalletActionDialog>

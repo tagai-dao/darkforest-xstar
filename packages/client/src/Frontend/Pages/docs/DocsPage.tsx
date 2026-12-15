@@ -1,5 +1,7 @@
 import "../../Styles/reading.css";
 
+import { LanguageSelect } from "@frontend/i18n/LanguageSelect";
+import { language, t } from "@frontend/i18n/locale";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import styled from "styled-components";
@@ -95,7 +97,7 @@ const Brand = styled(Link)`
       padding-left: 12px;
     }
   }
-  @media (max-width: 370px) {
+  @media (max-width: 520px) {
     span {
       display: none;
     }
@@ -120,7 +122,7 @@ const ReturnLink = styled(Link)`
   @media (max-width: 740px) {
     padding: 6px 12px;
     font-size: 13px;
-    span {
+    .return-label {
       display: none;
     }
   }
@@ -633,12 +635,12 @@ export function DocsPage() {
   ));
 
   return (
-    <Shell lang="zh-CN" className="df-reading">
+    <Shell lang={language} className="df-reading">
       <Header>
         <HeaderInner>
           <MenuTrigger
             type="button"
-            aria-label="打开目录"
+            aria-label={t("打开目录")}
             onClick={() => menu.current?.showModal()}
           >
             <svg
@@ -652,38 +654,43 @@ export function DocsPage() {
               <path d="M2 5h20M2 12h20M2 19h14" />
             </svg>
           </MenuTrigger>
-          <Brand to="/docs/overview" aria-label="Dark Forest Punk 游戏文档">
+          <Brand
+            to="/docs/overview"
+            aria-label={t("Dark Forest Punk 游戏文档")}
+          >
             <DFPMark />
-            <span>游戏文档</span>
+            <span>{t("游戏文档")}</span>
           </Brand>
           <DocSearch />
-          <ReturnLink to="/">
-            <span aria-hidden="true">←</span>返回游戏
+          <LanguageSelect compact />
+          <ReturnLink to="/" aria-label={t("返回游戏")}>
+            <span aria-hidden="true">←</span>
+            <span className="return-label">{t("返回游戏")}</span>
           </ReturnLink>
         </HeaderInner>
       </Header>
       <MobileNav
         ref={menu}
-        aria-label="游戏文档目录"
+        aria-label={t("游戏文档目录")}
         onClick={(event) => {
           if (event.target === event.currentTarget) menu.current?.close();
         }}
       >
         <header>
-          本页目录
+          {t("本页目录")}
           <button type="button" onClick={() => menu.current?.close()}>
-            关闭
+            {t("关闭")}
           </button>
         </header>
-        <nav aria-label="本页目录">{sectionLinks}</nav>
-        <nav aria-label="文档章节">
-          <SideLabel>文档章节</SideLabel>
+        <nav aria-label={t("本页目录")}>{sectionLinks}</nav>
+        <nav aria-label={t("文档章节")}>
+          <SideLabel>{t("文档章节")}</SideLabel>
           {chapters}
         </nav>
       </MobileNav>
       <Layout>
-        <Side aria-label="文档章节">
-          <SideLabel>文档章节</SideLabel>
+        <Side aria-label={t("文档章节")}>
+          <SideLabel>{t("文档章节")}</SideLabel>
           {chapters}
         </Side>
         <main>
@@ -692,28 +699,28 @@ export function DocsPage() {
               <small>CHAPTER {String(index + 1).padStart(2, "0")}</small>
               <Title id="doc-title">{chapter.title}</Title>
             </Cover>
-            <InlineSectionNav aria-label="本页目录">
+            <InlineSectionNav aria-label={t("本页目录")}>
               {sectionLinks}
             </InlineSectionNav>
             <Blocks blocks={chapter.blocks} />
           </Article>
-          <Pager aria-label="章节翻页">
+          <Pager aria-label={t("章节翻页")}>
             {previous && (
               <Link rel="prev" to={`/docs/${previous.id}`}>
-                <small>← 上一章</small>
+                <small>{t("← 上一章")}</small>
                 {previous.title}
               </Link>
             )}
             {next && (
               <Link rel="next" to={`/docs/${next.id}`}>
-                <small>下一章 →</small>
+                <small>{t("下一章 →")}</small>
                 {next.title}
               </Link>
             )}
           </Pager>
         </main>
-        <SectionNav aria-label="本页目录">
-          <SideLabel>本页目录</SideLabel>
+        <SectionNav aria-label={t("本页目录")}>
+          <SideLabel>{t("本页目录")}</SideLabel>
           {sectionLinks}
         </SectionNav>
       </Layout>

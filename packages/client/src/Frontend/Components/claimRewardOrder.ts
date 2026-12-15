@@ -1,3 +1,4 @@
+import { t } from "@frontend/i18n/locale";
 import { resourceToHex } from "@latticexyz/common";
 import {
   type Address,
@@ -41,19 +42,19 @@ export async function readRewardClaimQuote(
   client: PublicClient,
   input: { kind: RewardClaimKind; worldAddress: Address; account: Address },
 ) {
-  const worldAddress = requireAddress(input.worldAddress, "World 未配置");
-  const account = requireAddress(input.account, "请先连接玩家钱包");
+  const worldAddress = requireAddress(input.worldAddress, t("World 未配置"));
+  const account = requireAddress(input.account, t("请先连接玩家钱包"));
   const chain = client.chain;
   const multicall = chain?.contracts?.multicall3;
   if (!chain || !multicall)
-    throw new RewardClaimQuoteError("当前链未配置 Multicall3");
+    throw new RewardClaimQuoteError(t("当前链未配置 Multicall3"));
 
   const chainId = await client.getChainId();
   if (chainId !== chain.id)
-    throw new RewardClaimQuoteError("RPC 链与当前游戏网络不一致");
+    throw new RewardClaimQuoteError(t("RPC 链与当前游戏网络不一致"));
   const blockNumber = await client.getBlockNumber({ cacheTime: 0 });
   if (BigInt(multicall.blockCreated ?? 0) > blockNumber)
-    throw new RewardClaimQuoteError("当前区块无法使用 Multicall3");
+    throw new RewardClaimQuoteError(t("当前区块无法使用 Multicall3"));
 
   const snapshot = {
     blockNumber,
@@ -74,9 +75,12 @@ export async function readRewardClaimQuote(
   const data = config?.[0];
   // The packed record begins with pool, payment token, factory and community.
   if (!data || size(data) < 80)
-    throw new RewardClaimQuoteError("World 的奖励配置不完整");
-  const pool = requireAddress(sliceHex(data, 0, 20), "World 未配置积分池");
-  const community = requireAddress(sliceHex(data, 60, 80), "World 未配置社区");
+    throw new RewardClaimQuoteError(t("World 的奖励配置不完整"));
+  const pool = requireAddress(sliceHex(data, 0, 20), t("World 未配置积分池"));
+  const community = requireAddress(
+    sliceHex(data, 60, 80),
+    t("World 未配置社区"),
+  );
 
   const game = input.kind === "game";
   const [poolWorld, poolCommunity, committeeAddress, pendingWei] =
@@ -112,13 +116,16 @@ export async function readRewardClaimQuote(
     !isAddressEqual(poolCommunity, community)
   )
     throw new RewardClaimQuoteError(
-      "积分池绑定的 World 或社区与游戏配置不一致",
+      t("积分池绑定的 World 或社区与游戏配置不一致"),
     );
-  const committee = requireAddress(committeeAddress, "社区未配置手续费委员会");
+  const committee = requireAddress(
+    committeeAddress,
+    t("社区未配置手续费委员会"),
+  );
   if (typeof pendingWei !== "bigint")
-    throw new RewardClaimQuoteError("无法读取待领奖励");
+    throw new RewardClaimQuoteError(t("无法读取待领奖励"));
   if (pendingWei === 0n)
-    throw new RewardClaimQuoteError("当前没有可领取的奖励");
+    throw new RewardClaimQuoteError(t("当前没有可领取的奖励"));
 
   const feeRead = {
     address: committee,
@@ -141,7 +148,7 @@ export async function readRewardClaimQuote(
       })
     : await client.multicall({ ...snapshot, contracts: [feeRead] });
   if (typeof fee !== "bigint" || (game && typeof isFeeFree !== "boolean"))
-    throw new RewardClaimQuoteError("无法读取领奖手续费");
+    throw new RewardClaimQuoteError(t("无法读取领奖手续费"));
 
   return {
     chainId,

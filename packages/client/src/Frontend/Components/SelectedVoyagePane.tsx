@@ -2,6 +2,7 @@ import { formatCompact, formatNumber } from "@df/gamelogic";
 import { getPlanetName } from "@df/procedural";
 import type { QueuedArrival } from "@df/types";
 import { TooltipName } from "@df/types";
+import { t } from "@frontend/i18n/locale";
 import React, { useCallback, useRef, useState } from "react";
 import styled from "styled-components";
 
@@ -350,11 +351,11 @@ export function SelectedVoyagePane({
     uiManager.getCurrentTick(),
   );
   const canRevert = isMyVoyage && stillOwnsSource && inFirstHalf;
-  let revertNote = "取消后能量和银各剩一半，舰队折返。页面不签名。";
+  let revertNote = t("取消后能量和银各剩一半，舰队折返。页面不签名。");
   if (!stillOwnsSource) {
-    revertNote = "出发星球已经不是你的，不能取消。";
+    revertNote = t("出发星球已经不是你的，不能取消。");
   } else if (!inFirstHalf) {
-    revertNote = "已经飞过一半，不能取消。";
+    revertNote = t("已经飞过一半，不能取消。");
   }
 
   const copyRevert = () => {
@@ -368,7 +369,7 @@ export function SelectedVoyagePane({
       UIEmitter.getInstance().emit(UIEmitterEvent.MoveOrderCopied, {
         text,
         copied,
-        label: "已复制取消航行单，直接粘贴给 agent",
+        label: t("已复制取消航行单，直接粘贴给 agent"),
       });
     });
   };
@@ -623,7 +624,7 @@ export function SelectedVoyagePane({
                   disabled={!canRevert}
                   title={revertNote}
                 >
-                  复制取消航行
+                  {t("复制取消航行")}
                 </RevertButton>
                 <ConfirmMessage>{revertNote}</ConfirmMessage>
               </>

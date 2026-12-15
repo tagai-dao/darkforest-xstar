@@ -3,6 +3,7 @@ import "../Styles/reading.css";
 
 import { copyText } from "@backend/GameLogic/moveOrder";
 import type { FolderCard } from "@backend/Save/FolderCard";
+import { language, t } from "@frontend/i18n/locale";
 import { getNetworkConfig } from "@mud/getNetworkConfig";
 import { useMUD } from "@mud/MUDContext";
 import { useEffect, useState } from "react";
@@ -52,7 +53,7 @@ function AddressLink({
 
 function CopyCommand({
   label,
-  copiedLabel = "已复制指令",
+  copiedLabel = t("已复制指令"),
   instruction,
 }: {
   label: string;
@@ -83,8 +84,8 @@ function CopyCommand({
         <span aria-hidden="true">{status === "copied" ? "✓" : "↗"}</span>
       </CopyButton>
       <CopyStatus role="status">
-        {status === "copied" && "粘贴到 Agent 对话中发送。"}
-        {status === "failed" && "复制失败，请检查浏览器的剪贴板权限后重试。"}
+        {status === "copied" && t("粘贴到 Agent 对话中发送。")}
+        {status === "failed" && t("复制失败，请检查浏览器的剪贴板权限后重试。")}
       </CopyStatus>
     </CopyArea>
   );
@@ -93,37 +94,46 @@ function CopyCommand({
 function openingInstructions() {
   const url = new URL(skillPublicBasePath, window.location.origin).href;
   return [
-    "请读取这个目录中的游戏说明，用我已登录的 Binance Agentic Wallet 开始 Dark Forest Punk。",
+    t(
+      "请读取这个目录中的游戏说明，用我已登录的 Binance Agentic Wallet 开始 Dark Forest Punk。",
+    ),
     url,
-    "请先核对 BNB Smart Chain 钱包地址和 Binance Handle，和我确认开局。完成出生后告诉我这局的钱包存档目录。",
+    t(
+      "请先核对 BNB Smart Chain 钱包地址和 Binance Handle，和我确认开局。完成出生后告诉我这局的钱包存档目录。",
+    ),
   ].join("\n");
 }
 
 const gameplay = [
   {
-    title: "探索与占领",
-    description:
+    title: t("探索与占领"),
+    description: t(
       "从出生星向外探索，派舰队占领新星球。占领后登记垃圾额度，星球才会恢复能量或生产资源。",
+    ),
   },
   {
-    title: "调度舰队",
-    description:
+    title: t("调度舰队"),
+    description: t(
       "点选出发星，在右侧分配能量、银和材料。拖到目标星球生成出兵单，再粘贴给 agent 执行。",
+    ),
   },
   {
-    title: "探索神器",
-    description:
+    title: t("探索神器"),
+    description: t(
       "占领并登记铸造厂，点「复制获得神器」，交给 Agent 完成勘探和发现。虫洞神器可以缩短舰队航程。",
+    ),
   },
   {
-    title: "创建公会",
-    description:
+    title: t("创建公会"),
+    description: t(
       "给公会起名，让 Agent 提交创建指令，再邀请其他玩家加入。同一公会的舰队可以互相增援。",
+    ),
   },
   {
-    title: "换分与领奖",
-    description:
+    title: t("换分与领奖"),
+    description: t(
       "把银或材料运到自己已登记的时空裂隙，提取后增加分数和矿池质押。有待领奖励时，在「游戏信息」复制领取命令，交给 agent。",
+    ),
   },
 ];
 
@@ -145,15 +155,16 @@ export function HomeLobby({
   onChangeFolder: () => void;
 }) {
   const { match } = assets;
-  const missing = assets.rewardsUnavailable && !match ? "暂无数据" : "读取中";
+  const missing =
+    assets.rewardsUnavailable && !match ? t("暂无数据") : t("读取中");
   const {
     network: { publicClient },
   } = useMUD();
   const chainId = publicClient.chain?.id ?? 56;
   const canImport = !syncing && !importing;
-  let importLabel = "载入游戏进度";
-  if (syncing) importLabel = "正在同步进度";
-  if (importing) importLabel = "正在读取进度";
+  let importLabel = t("载入游戏进度");
+  if (syncing) importLabel = t("正在同步进度");
+  if (importing) importLabel = t("正在读取进度");
 
   return (
     <Page>
@@ -169,13 +180,13 @@ export function HomeLobby({
             {canImport && <span aria-hidden="true">→</span>}
           </ImportButton>
           <StartLink href="#getting-started">
-            初次游玩 <span aria-hidden="true">↘</span>
+            {t("初次游玩")} <span aria-hidden="true">↘</span>
           </StartLink>
         </HeroActions>
         {card && (
           <Folder>
             <FolderInfo>
-              <span>当前存档</span>
+              <span>{t("当前存档")}</span>
               <strong title={card.folderName}>{card.folderName}</strong>
             </FolderInfo>
             <ChangeFolder
@@ -183,41 +194,44 @@ export function HomeLobby({
               disabled={!canImport}
               onClick={onChangeFolder}
             >
-              更换文件夹
+              {t("更换文件夹")}
             </ChangeFolder>
           </Folder>
         )}
         {notice && <Notice role="status">{notice}</Notice>}
       </LobbyScene>
-      <Sheet className="df-reading" lang="zh-CN">
+      <Sheet className="df-reading" lang={language}>
         <Section id="getting-started" aria-labelledby="start-title">
-          <SectionTitle id="start-title">如何开始</SectionTitle>
+          <SectionTitle id="start-title">{t("如何开始")}</SectionTitle>
           <StartSteps>
             <StartStep>
-              <h3>登录 Binance Agentic Wallet</h3>
-              <p>让 Agent 发起登录，用 Binance App 核对配对码并确认。</p>
+              <h3>{t("登录 Binance Agentic Wallet")}</h3>
+              <p>{t("让 Agent 发起登录，用 Binance App 核对配对码并确认。")}</p>
               <CopyArea>
                 <TextDocsLink to="/docs/overview#wallet-login">
-                  查看钱包登录步骤 ↗
+                  {t("查看钱包登录步骤 ↗")}
                 </TextDocsLink>
               </CopyArea>
             </StartStep>
             <StartStep>
-              <h3>发送开局指令</h3>
+              <h3>{t("发送开局指令")}</h3>
               <p>
-                把指令粘贴给 Agent，按提示质押 Game Pass NFT，完成注册和出生。
+                {t(
+                  "把指令粘贴给 Agent，按提示质押 Game Pass NFT，完成注册和出生。",
+                )}
               </p>
               <CopyCommand
-                label="复制开局指令"
-                copiedLabel="已复制开局指令"
+                label={t("复制开局指令")}
+                copiedLabel={t("已复制开局指令")}
                 instruction={openingInstructions}
               />
             </StartStep>
             <StartStep>
-              <h3>导入这局的钱包目录</h3>
+              <h3>{t("导入这局的钱包目录")}</h3>
               <p>
-                选择 Agent
-                给出的钱包文件夹。进入星图后，可以跟着新手指引熟悉操作。
+                {t(
+                  "选择 Agent 给出的钱包文件夹。进入星图后，可以跟着新手指引熟悉操作。",
+                )}
               </p>
               <CopyArea>
                 <StepImportButton
@@ -237,9 +251,9 @@ export function HomeLobby({
         <Section id="how-to-play" aria-labelledby="play-title">
           <PlaySection>
             <div>
-              <SectionTitle id="play-title">怎么玩</SectionTitle>
+              <SectionTitle id="play-title">{t("怎么玩")}</SectionTitle>
               <TextDocsLink to="/docs/overview">
-                查看完整游戏规则 <span aria-hidden="true">↗</span>
+                {t("查看完整游戏规则")} <span aria-hidden="true">↗</span>
               </TextDocsLink>
             </div>
             <GameplayList>
@@ -254,16 +268,16 @@ export function HomeLobby({
         </Section>
 
         <Section id="game-data" aria-labelledby="data-title">
-          <SectionTitle id="data-title">游戏数据</SectionTitle>
+          <SectionTitle id="data-title">{t("游戏数据")}</SectionTitle>
           <Metrics>
             <div>
-              <dt>玩家数</dt>
+              <dt>{t("玩家数")}</dt>
               <dd>
                 <WholeReadout value={match?.players} fallback={missing} />
               </dd>
             </div>
             <div>
-              <dt>最高星球等级</dt>
+              <dt>{t("最高星球等级")}</dt>
               <dd>
                 <WholeReadout
                   value={match?.maxPlanetLevel}
@@ -272,7 +286,7 @@ export function HomeLobby({
               </dd>
             </div>
             <div>
-              <dt>内圈收缩</dt>
+              <dt>{t("内圈收缩")}</dt>
               <dd>
                 {match?.shrinkPct === undefined ? (
                   missing
@@ -282,7 +296,7 @@ export function HomeLobby({
               </dd>
             </div>
             <div>
-              <dt>累计发放奖励</dt>
+              <dt>{t("累计发放奖励")}</dt>
               <dd>
                 {assets.totalRewards !== undefined ? (
                   <>
@@ -291,7 +305,9 @@ export function HomeLobby({
                   </>
                 ) : (
                   <small>
-                    {assets.rewardsUnavailable ? "暂时无法读取" : "读取中"}
+                    {assets.rewardsUnavailable
+                      ? t("暂时无法读取")
+                      : t("读取中")}
                   </small>
                 )}
               </dd>
@@ -299,7 +315,7 @@ export function HomeLobby({
           </Metrics>
           <DataPanels>
             <LeaderboardCard>
-              <h3>排行榜</h3>
+              <h3>{t("排行榜")}</h3>
               <HomeLeaderboardPanel
                 boards={assets.boards}
                 handles={assets.handles}
@@ -310,7 +326,7 @@ export function HomeLobby({
             </LeaderboardCard>
             <AssetPanels>
               <DataPanel>
-                <h3>Nutbox 矿池</h3>
+                <h3>{t("Nutbox 矿池")}</h3>
                 {assets.poolNote && <Muted>{assets.poolNote}</Muted>}
                 {assets.pools.map((pool) => (
                   <DataGroup key={pool.address}>
@@ -319,18 +335,20 @@ export function HomeLobby({
                       <AddressLink chainId={chainId} address={pool.address} />
                     </GroupTitle>
                     <Details>
-                      <dt>质押数量</dt>
+                      <dt>{t("质押数量")}</dt>
                       <dd>{pool.totalStaked}</dd>
-                      <dt>每小时奖励</dt>
-                      <dd>{pool.hourlyReward ?? "暂无数据"}</dd>
+                      <dt>{t("每小时奖励")}</dt>
+                      <dd>{pool.hourlyReward ?? t("暂无数据")}</dd>
                     </Details>
                   </DataGroup>
                 ))}
               </DataPanel>
               <DataPanel>
-                <h3>游戏代币 · {assets.tokenSymbol}</h3>
+                <h3>
+                  {t("游戏代币 ·")} {assets.tokenSymbol}
+                </h3>
                 <Details>
-                  <dt>合约</dt>
+                  <dt>{t("合约")}</dt>
                   <dd>
                     {assets.tokenAddress ? (
                       <AddressLink
@@ -338,12 +356,12 @@ export function HomeLobby({
                         address={assets.tokenAddress}
                       />
                     ) : (
-                      "待配置"
+                      t("待配置")
                     )}
                   </dd>
-                  <dt>已销毁</dt>
+                  <dt>{t("已销毁")}</dt>
                   <dd>{assets.burnedAmount ?? missing}</dd>
-                  <dt>价格</dt>
+                  <dt>{t("价格")}</dt>
                   <dd>{assets.tokenPrice ?? missing}</dd>
                   <dt>FDV</dt>
                   <dd>{assets.tokenFdv ?? missing}</dd>
@@ -357,7 +375,7 @@ export function HomeLobby({
                     renderTrigger={(open) => (
                       <CopyArea>
                         <CopyButton type="button" onClick={open}>
-                          购买游戏代币
+                          {t("购买游戏代币")}
                         </CopyButton>
                       </CopyArea>
                     )}
@@ -366,7 +384,9 @@ export function HomeLobby({
               </DataPanel>
               <DataPanel>
                 <h3>Game Pass NFT</h3>
-                {assets.nfts.length === 0 && <Muted>暂无 NFT 发行数据。</Muted>}
+                {assets.nfts.length === 0 && (
+                  <Muted>{t("暂无 NFT 发行数据。")}</Muted>
+                )}
                 {assets.nfts.map((nft) => (
                   <DataGroup key={nft.address}>
                     <GroupTitle>
@@ -374,16 +394,18 @@ export function HomeLobby({
                       <AddressLink chainId={chainId} address={nft.address} />
                     </GroupTitle>
                     <Details>
-                      <dt>发行上限</dt>
-                      <dd>{nft.maxSupply ?? "暂无数据"}</dd>
-                      <dt>已发行</dt>
-                      <dd>{nft.minted ?? "暂无数据"}</dd>
-                      <dt>铸造 1 枚</dt>
-                      <dd>{nft.mintPrice ?? "暂无报价"}</dd>
+                      <dt>{t("发行上限")}</dt>
+                      <dd>{nft.maxSupply ?? t("暂无数据")}</dd>
+                      <dt>{t("已发行")}</dt>
+                      <dd>{nft.minted ?? t("暂无数据")}</dd>
+                      <dt>{t("铸造 1 枚")}</dt>
+                      <dd>{nft.mintPrice ?? t("暂无报价")}</dd>
                     </Details>
                     {chainId === 56 && (
                       <CopyCommand
-                        label={nft.soldOut ? "已售罄" : "复制 NFT 购买指令"}
+                        label={
+                          nft.soldOut ? t("已售罄") : t("复制 NFT 购买指令")
+                        }
                         instruction={
                           nft.soldOut
                             ? undefined
@@ -403,7 +425,7 @@ export function HomeLobby({
             </AssetPanels>
           </DataPanels>
         </Section>
-        <NavHome href="#home-top">返回顶部 ↑</NavHome>
+        <NavHome href="#home-top">{t("返回顶部 ↑")}</NavHome>
       </Sheet>
     </Page>
   );

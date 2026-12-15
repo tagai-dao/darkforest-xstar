@@ -1,14 +1,15 @@
 import { isUnconfirmedWithdrawSilverTx } from "@df/serde";
-import {
-  copyText,
-  formatWithdrawSilverOrder,
-} from "../../Backend/GameLogic/moveOrder";
 import type { Planet } from "@df/types";
 import { PlanetType, TooltipName } from "@df/types";
+import { t } from "@frontend/i18n/locale";
 import React, { useCallback, useMemo, useState } from "react";
 import styled from "styled-components";
 
 import type { Hook } from "../../_types/global/GlobalTypes";
+import {
+  copyText,
+  formatWithdrawSilverOrder,
+} from "../../Backend/GameLogic/moveOrder";
 import type { Wrapper } from "../../Backend/Utils/Wrapper";
 import { Btn } from "../Components/Btn";
 import { CenterBackgroundSubtext } from "../Components/CoreUI";
@@ -123,7 +124,7 @@ export function WithdrawSilver({
         UIEmitter.getInstance().emit(UIEmitterEvent.MoveOrderCopied, {
           text,
           copied,
-          label: "已复制银换分单，直接粘贴给 agent",
+          label: t("已复制银换分单，直接粘贴给 agent"),
         });
       });
       setAmt(0);
@@ -156,7 +157,7 @@ export function WithdrawSilver({
   if (wrapper.value?.planetType === PlanetType.TRADING_POST) {
     const minimum = Math.ceil(wrapper.value.silverCap * 0.2);
     const buttonLabel = enough
-      ? "复制换分"
+      ? t("复制换分")
       : `Need at least ${minimum} silver to withdraw`;
     return (
       <>

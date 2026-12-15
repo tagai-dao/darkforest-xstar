@@ -1,3 +1,5 @@
+import { LanguageSelect } from "@frontend/i18n/LanguageSelect";
+import { t } from "@frontend/i18n/locale";
 import { useEffect, useId, useRef, useState } from "react";
 import styled from "styled-components";
 
@@ -87,6 +89,9 @@ const Panel = styled.section`
   header {
     font-size: 17px;
     padding-bottom: 5px;
+  }
+  .language {
+    padding: 7px 0 12px;
   }
   header button {
     font-size: 23px;
@@ -235,19 +240,23 @@ export function Settings({
       style={busy ? { display: "none" } : undefined}
     >
       {open && (
-        <Panel aria-label="游戏设置" id={id}>
+        <Panel aria-label={t("游戏设置")} id={id}>
           <header>
-            游戏设置
-            <button aria-label="关闭设置" onClick={close}>
+            {t("游戏设置")}
+            <button aria-label={t("关闭设置")} onClick={close}>
               ×
             </button>
           </header>
+          <div className="language">
+            <LanguageSelect resumeGame />
+          </div>
           <button
             className="section"
             aria-expanded={sound}
             onClick={() => setSound(!sound)}
           >
-            音频{caret}
+            {t("音频")}
+            {caret}
           </button>
           {sound && (
             <div className="rows">
@@ -266,7 +275,7 @@ export function Settings({
                     min={0}
                     max={10}
                     value={a.volume}
-                    aria-label={a.label + "音量"}
+                    aria-label={a.label + t("音量")}
                     onChange={(e) => a.change(Number(e.target.value))}
                   />
                   <output>{a.volume}</output>
@@ -279,7 +288,7 @@ export function Settings({
             aria-expanded={animations}
             onClick={() => setAnimations(!animations)}
           >
-            动画
+            {t("动画")}
             <small>
               {kinds.length - disabled.length} / {kinds.length}
             </small>
@@ -299,9 +308,9 @@ export function Settings({
                     checked={all}
                     onChange={(e) => change(e.target.checked ? [] : kinds)}
                   />
-                  全部播放
+                  {t("全部播放")}
                 </label>
-                <button onClick={() => change(kinds)}>全部关闭</button>
+                <button onClick={() => change(kinds)}>{t("全部关闭")}</button>
               </div>
               {kinds.map((kind) => (
                 <div className="row" key={kind}>
@@ -321,7 +330,7 @@ export function Settings({
                   </label>
                   {kind === "forge" && (
                     <select
-                      aria-label="预览神器"
+                      aria-label={t("预览神器")}
                       value={sample}
                       onChange={(e) =>
                         setSample(Number(e.target.value) as ArtifactIndex)
@@ -336,8 +345,8 @@ export function Settings({
                   )}
                   <button
                     type="button"
-                    aria-label={"预览" + labels[kind]}
-                    title="预览动画"
+                    aria-label={t("预览") + labels[kind]}
+                    title={t("预览动画")}
                     onClick={() => preview(previewShot(kind, sample))}
                   >
                     <svg aria-hidden width="17" height="17" viewBox="0 0 16 16">
@@ -358,8 +367,8 @@ export function Settings({
         className="gear"
         aria-controls={open ? id : undefined}
         aria-expanded={open}
-        aria-label="游戏设置"
-        title="游戏设置"
+        aria-label={t("游戏设置")}
+        title={t("游戏设置")}
         onClick={() => setOpen(!open)}
       >
         <svg

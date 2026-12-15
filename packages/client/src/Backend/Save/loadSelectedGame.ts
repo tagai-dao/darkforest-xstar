@@ -1,7 +1,7 @@
+import { t } from "@frontend/i18n/locale";
 import { createPublicClient, type Hex, http } from "viem";
 
 import type { NetworkConfig } from "../../mud/getNetworkConfig";
-
 import { BOARD_LOG_NAME, type BoardPosition, readBoardFile } from "./BoardLog";
 import {
   decideGameStatus,
@@ -101,7 +101,7 @@ async function readFiles(
     onProgress({
       done,
       total: entries.length,
-      label: "正在读取文件",
+      label: t("正在读取文件"),
     });
   }
   return files;
@@ -164,7 +164,7 @@ export async function loadSelectedGame(
   network: GameNetwork,
   onProgress: (progress: LoadProgress) => void,
 ): Promise<LoadedGame | RejectedGame> {
-  onProgress({ done: 0, total: 0, label: "正在查看目录" });
+  onProgress({ done: 0, total: 0, label: t("正在查看目录") });
   const folderGame = parseGameFolderName(root.name);
   let wallet = root;
   let game = folderGame;
@@ -175,16 +175,16 @@ export async function loadSelectedGame(
       return {
         ok: false,
         reason: "other",
-        title: "游戏还未开始",
-        detail: "这个游戏目录里还没有钱包存档。",
+        title: t("游戏还未开始"),
+        detail: t("这个游戏目录里还没有钱包存档。"),
       };
     }
     if (wallets.length > 1) {
       return {
         ok: false,
         reason: "other",
-        title: "请改选钱包目录",
-        detail: "这个游戏目录里有多个钱包。请选择其中一个钱包目录。",
+        title: t("请改选钱包目录"),
+        detail: t("这个游戏目录里有多个钱包。请选择其中一个钱包目录。"),
       };
     }
     wallet = wallets[0];
@@ -204,8 +204,9 @@ export async function loadSelectedGame(
       return {
         ok: false,
         reason: "other",
-        title: "存档无法读取",
-        detail: error instanceof Error ? error.message : "game.json 无法读取",
+        title: t("存档无法读取"),
+        detail:
+          error instanceof Error ? error.message : t("game.json 无法读取"),
       };
     }
   }
@@ -213,8 +214,8 @@ export async function loadSelectedGame(
     return {
       ok: false,
       reason: "other",
-      title: "游戏还未开始",
-      detail: "这份存档没有 game.json，看不出是哪一局。",
+      title: t("游戏还未开始"),
+      detail: t("这份存档没有 game.json，看不出是哪一局。"),
     };
   }
 
@@ -230,8 +231,8 @@ export async function loadSelectedGame(
     return {
       ok: false,
       reason: "other",
-      title: "游戏还未开始",
-      detail: "目录里没有 agent.json。",
+      title: t("游戏还未开始"),
+      detail: t("目录里没有 agent.json。"),
     };
   }
 
@@ -253,8 +254,8 @@ export async function loadSelectedGame(
       return {
         ok: false,
         reason: "other",
-        title: "读不到当前游戏",
-        detail: "链上读不到这只钱包的出生星。",
+        title: t("读不到当前游戏"),
+        detail: t("链上读不到这只钱包的出生星。"),
       };
     }
     if (!playedSaveBelongsToChain(true, spawnPlanet)) {

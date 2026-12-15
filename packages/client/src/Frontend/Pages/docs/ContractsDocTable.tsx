@@ -1,3 +1,4 @@
+import { t } from "@frontend/i18n/locale";
 import { useComponentValue } from "@latticexyz/react";
 import { singletonEntity } from "@latticexyz/store-sync/recs";
 import { useMUD } from "@mud/MUDContext";
@@ -87,13 +88,19 @@ export function ContractsDocTable() {
       const nft = await readPassNft(publicClient, locker);
       const next: Row[] = [
         { label: "World", address: worldContract.address },
-        { label: "Game Pass 保管", address: locker },
+        { label: t("Game Pass 保管"), address: locker },
         { label: "Game Pass NFT", address: nft },
-        { label: "支付代币", address: configured(star?.paymentToken) },
-        { label: "购银扣款合约", address: configured(star?.buySilverSystem) },
-        { label: "DFXStar 矿池", address: configured(star?.scoreStakingPool) },
-        { label: "社区合约", address: configured(star?.community) },
-        { label: "质押工厂", address: configured(star?.stakingFactory) },
+        { label: t("支付代币"), address: configured(star?.paymentToken) },
+        {
+          label: t("购银扣款合约"),
+          address: configured(star?.buySilverSystem),
+        },
+        {
+          label: t("DFXStar 矿池"),
+          address: configured(star?.scoreStakingPool),
+        },
+        { label: t("社区合约"), address: configured(star?.community) },
+        { label: t("质押工厂"), address: configured(star?.stakingFactory) },
       ];
       if (!stopped) setRows(next);
     };
@@ -119,8 +126,8 @@ export function ContractsDocTable() {
       <DocTable>
         <thead>
           <tr>
-            <th scope="col">合约</th>
-            <th scope="col">地址</th>
+            <th scope="col">{t("合约")}</th>
+            <th scope="col">{t("地址")}</th>
           </tr>
         </thead>
         <tbody>
@@ -138,7 +145,7 @@ export function ContractsDocTable() {
                     <ExtIcon aria-hidden>↗</ExtIcon>
                   </AddrLink>
                 ) : (
-                  "读取中"
+                  t("读取中")
                 )}
               </td>
             </tr>

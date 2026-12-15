@@ -1,3 +1,4 @@
+import { t } from "@frontend/i18n/locale";
 import styled from "styled-components";
 
 import dfstyles from "../../Styles/dfstyles";
@@ -131,9 +132,9 @@ function EnergyPath() {
     <Chart
       viewBox={`0 0 ${width} ${height}`}
       role="img"
-      aria-label="能量从 1 点沿 S 形曲线升向上限，大约 8.4 小时到达一半"
+      aria-label={t("能量从 1 点沿 S 形曲线升向上限，大约 8.4 小时到达一半")}
     >
-      <title>能量随时间的 S 形曲线</title>
+      <title>{t("能量随时间的 S 形曲线")}</title>
       {yTicks.map((tick) => (
         <g key={tick}>
           <line
@@ -163,7 +164,8 @@ function EnergyPath() {
           fontSize="12"
           textAnchor="middle"
         >
-          {hour}时
+          {hour}
+          {t("时")}
         </text>
       ))}
       <line
@@ -192,10 +194,10 @@ function EnergyPath() {
         fill={dfstyles.colors.dfyellow}
         fontSize="12"
       >
-        一半，最快
+        {t("一半，最快")}
       </text>
       <text x={left} y={12} fill={dfstyles.colors.subtext} fontSize="12">
-        能量
+        {t("能量")}
       </text>
     </Chart>
   );
@@ -204,10 +206,12 @@ function EnergyPath() {
 export function EnergyCurveFigure() {
   return (
     <Figure>
-      <FormulaLabel>t 个 tick 之后的能量</FormulaLabel>
+      <FormulaLabel>{t("t 个 tick 之后的能量")}</FormulaLabel>
       <MathLine
         role="math"
-        aria-label="E(t) 等于 C 除以 1 加上（C 除以 E0 减 1）乘以 e 的负 4gt 除以 C 次方"
+        aria-label={t(
+          "E(t) 等于 C 除以 1 加上（C 除以 E0 减 1）乘以 e 的负 4gt 除以 C 次方",
+        )}
       >
         <Sym>E</Sym>({<Sym>t</Sym>}) =
         <Frac>
@@ -234,10 +238,10 @@ export function EnergyCurveFigure() {
           </Den>
         </Frac>
       </MathLine>
-      <FormulaLabel>这一刻每个 tick 增加的能量</FormulaLabel>
+      <FormulaLabel>{t("这一刻每个 tick 增加的能量")}</FormulaLabel>
       <MathLine
         role="math"
-        aria-label="dE/dt 等于 4g 乘以 E 除以 C，再乘以 1 减 E 除以 C"
+        aria-label={t("dE/dt 等于 4g 乘以 E 除以 C，再乘以 1 减 E 除以 C")}
       >
         <Frac>
           <Num>
@@ -270,16 +274,19 @@ export function EnergyCurveFigure() {
         )
       </MathLine>
       <Legend>
-        <Sym>E</Sym> 是这一刻的能量，<Sym>E₀</Sym> 是开始时的能量，<Sym>C</Sym>{" "}
-        是上限，
-        <Sym>g</Sym> 是面板上的成长，<Sym>t</Sym> 是经过的
-        tick。能量正好是上限的一半时，第二个公式等于 <Sym>g</Sym>。
+        <Sym>E</Sym> {t("是这一刻的能量，")}
+        <Sym>E₀</Sym> {t("是开始时的能量，")}
+        <Sym>C</Sym> {t("是上限，")}
+        <Sym>g</Sym> {t("是面板上的成长，")}
+        <Sym>t</Sym>{" "}
+        {t("是经过的 tick。能量正好是上限的一半时，第二个公式等于")}{" "}
+        <Sym>g</Sym>。
       </Legend>
       <EnergyPath />
       <Caption>
-        曲线用星云里一颗没有升级、属性也没有加倍的 4 级行星：上限 25000，成长
-        2.08，从 1 点开始。横轴是小时。黄点是上限的一半，那里长得最快，大约 8.4
-        小时。开头几个小时几乎贴着横轴。
+        {t(
+          "曲线用星云里一颗没有升级、属性也没有加倍的 4 级行星：上限 25000，成长 2.08，从 1 点开始。横轴是小时。黄点是上限的一半，那里长得最快，大约 8.4 小时。开头几个小时几乎贴着横轴。",
+        )}
       </Caption>
     </Figure>
   );

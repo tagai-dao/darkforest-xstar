@@ -4,6 +4,7 @@ import { getPlanetName } from "@df/procedural";
 import { quoteSilverPurchase } from "@df/silverMarket";
 import type { LocatablePlanet, Materials } from "@df/types";
 import { PlanetType } from "@df/types";
+import { t } from "@frontend/i18n/locale";
 import { useComponentValue } from "@latticexyz/react";
 import { singletonEntity } from "@latticexyz/store-sync/recs";
 import { useMUD } from "@mud/MUDContext";
@@ -73,7 +74,7 @@ function heldMaterials(planet: LocatablePlanet): Materials[] {
 }
 
 function materialName(materialId: number): string {
-  return MATERIAL_NAME[materialId] ?? `材料${materialId}`;
+  return MATERIAL_NAME[materialId] ?? t("材料{0}", materialId);
 }
 
 function portion(current: number, percent: number): number {
@@ -156,7 +157,7 @@ function DepartureSliders({ planet }: { planet: LocatablePlanet }) {
         text,
         copied,
         kind: "convert-score",
-        label: "已复制换分单，直接粘贴给 agent",
+        label: t("已复制换分单，直接粘贴给 agent"),
       });
     });
   };
@@ -179,7 +180,7 @@ function DepartureSliders({ planet }: { planet: LocatablePlanet }) {
         text,
         copied,
         kind: "convert-score",
-        label: "已复制银换分单，直接粘贴给 agent",
+        label: t("已复制银换分单，直接粘贴给 agent"),
       });
     });
   };
@@ -188,7 +189,7 @@ function DepartureSliders({ planet }: { planet: LocatablePlanet }) {
     <Sliders>
       <div data-guide-target="departure-energy">
         <PercentRow
-          label="出发能量"
+          label={t("出发能量")}
           percent={energyPercent}
           amount={departureEnergy(planet.energy, energyPercent)}
           availableAmount={departureEnergy(planet.energy, 100)}
@@ -197,7 +198,7 @@ function DepartureSliders({ planet }: { planet: LocatablePlanet }) {
       </div>
       {planet.silver > 0 && (
         <PercentRow
-          label="出发银"
+          label={t("出发银")}
           percent={silverPercent}
           amount={departureSilver(planet, silverPercent)}
           availableAmount={departureSilver(planet, 100)}
@@ -206,25 +207,27 @@ function DepartureSliders({ planet }: { planet: LocatablePlanet }) {
       )}
       {planet.planetType === PlanetType.SILVER_MINE && planet.silver > 0 && (
         <Amount>
-          银矿上的银要先用出发银拖到自己的时空裂隙。银到达后，打开那颗裂隙，点复制换分，分数会质押进池子。
+          {t(
+            "银矿上的银要先用出发银拖到自己的时空裂隙。银到达后，打开那颗裂隙，点复制换分，分数会质押进池子。",
+          )}
         </Amount>
       )}
       {isRip && planet.silver > 0 && (
         <Row>
-          <SectionTitle>银换成分数</SectionTitle>
+          <SectionTitle>{t("银换成分数")}</SectionTitle>
           <PercentRow
-            label="提取银"
-            verb="提取"
+            label={t("提取银")}
+            verb={t("提取")}
             percent={silverScorePercent}
             amount={silverScoreAmount}
             onChange={(percent) => setSilverScorePercent(clampPercent(percent))}
           />
           <Amount>
             {silverScoreReady ? (
-              "达到上限的五分之一，可以复制换分"
+              t("达到上限的五分之一，可以复制换分")
             ) : (
               <>
-                至少要到{" "}
+                {t("至少要到")}{" "}
                 {Math.ceil(planet.silverCap / 5).toLocaleString("zh-CN")}
               </>
             )}
@@ -235,18 +238,18 @@ function DepartureSliders({ planet }: { planet: LocatablePlanet }) {
             disabled={!silverScoreReady}
             onClick={copySilverScore}
           >
-            复制换分
+            {t("复制换分")}
           </CopyScore>
         </Row>
       )}
-      <SectionTitle>带走材料</SectionTitle>
+      <SectionTitle>{t("带走材料")}</SectionTitle>
       {materials.length === 0 ? (
-        <Amount>这颗星球上没有材料</Amount>
+        <Amount>{t("这颗星球上没有材料")}</Amount>
       ) : (
         materials.map((material) => (
           <PercentRow
             key={material.materialId}
-            label={`带走${materialName(material.materialId)}`}
+            label={t("带走{0}", materialName(material.materialId))}
             color={getMaterialColor(material.materialId)}
             percent={carryPercents[material.materialId] ?? 0}
             amount={portion(
@@ -260,7 +263,7 @@ function DepartureSliders({ planet }: { planet: LocatablePlanet }) {
       )}
       {isRip && materials.length > 0 && (
         <>
-          <SectionTitle>换成分数</SectionTitle>
+          <SectionTitle>{t("换成分数")}</SectionTitle>
           {materials.map((material) => {
             const percent = scorePercents[material.materialId] ?? 0;
             const amount = portion(material.materialAmount, percent);
@@ -269,8 +272,8 @@ function DepartureSliders({ planet }: { planet: LocatablePlanet }) {
             return (
               <Row key={`score-${material.materialId}`}>
                 <PercentRow
-                  label={`提取${materialName(material.materialId)}`}
-                  verb="提取"
+                  label={t("提取{0}", materialName(material.materialId))}
+                  verb={t("提取")}
                   color={color}
                   percent={percent}
                   amount={amount}
@@ -283,10 +286,10 @@ function DepartureSliders({ planet }: { planet: LocatablePlanet }) {
                 />
                 <Amount>
                   {ready ? (
-                    "达到上限的五分之一，可以复制换分"
+                    t("达到上限的五分之一，可以复制换分")
                   ) : (
                     <>
-                      至少要到{" "}
+                      {t("至少要到")}{" "}
                       <MaterialNumber $color={color}>
                         {Math.ceil(Number(material.cap) / 5).toLocaleString(
                           "zh-CN",
@@ -301,7 +304,7 @@ function DepartureSliders({ planet }: { planet: LocatablePlanet }) {
                   disabled={!ready}
                   onClick={() => copyScore(material)}
                 >
-                  复制换分
+                  {t("复制换分")}
                 </CopyScore>
               </Row>
             );
@@ -323,7 +326,7 @@ function PercentRow({
   amount,
   availableAmount,
   onChange,
-  verb = "派出",
+  verb = t("派出"),
   color,
 }: {
   label: string;
@@ -365,7 +368,8 @@ function PercentRow({
         </Step>
       </Controls>
       <Amount>
-        本次{verb}
+        {t("本次")}
+        {verb}
         {availableAmount === undefined ? " " : "："}
         {color ? (
           <MaterialNumber $color={color}>{amountText}</MaterialNumber>
@@ -387,9 +391,9 @@ function configuredAddress(value: unknown): string | undefined {
 }
 
 const UPGRADE_BRANCHES = [
-  { name: "防御", index: 0, rangeTimes: 0, speedTimes: 0, defenseTimes: 1 },
-  { name: "射程", index: 1, rangeTimes: 1, speedTimes: 0, defenseTimes: 0 },
-  { name: "速度", index: 2, rangeTimes: 0, speedTimes: 1, defenseTimes: 0 },
+  { name: t("防御"), index: 0, rangeTimes: 0, speedTimes: 0, defenseTimes: 1 },
+  { name: t("射程"), index: 1, rangeTimes: 1, speedTimes: 0, defenseTimes: 0 },
+  { name: t("速度"), index: 2, rangeTimes: 0, speedTimes: 1, defenseTimes: 0 },
 ] as const;
 
 const MAX_BRANCH_LEVEL = 4;
@@ -441,22 +445,25 @@ function UpgradeCopy({ planet }: { planet: LocatablePlanet }) {
         text,
         copied,
         kind: "upgrade",
-        label: "已复制升级单，直接粘贴给 agent",
+        label: t("已复制升级单，直接粘贴给 agent"),
       });
     });
   };
 
   return (
     <BuyBox data-guide-target="upgrade">
-      <SectionTitle>升级</SectionTitle>
+      <SectionTitle>{t("升级")}</SectionTitle>
       {planetFull ? (
-        <Amount>已满级</Amount>
+        <Amount>{t("已满级")}</Amount>
       ) : (
         <Amount>
-          下一档需要 {silverNeeded.toLocaleString("zh-CN")} 银
+          {t("下一档需要")} {silverNeeded.toLocaleString("zh-CN")} {t("银")}
           {enoughSilver
             ? ""
-            : `，还差 ${(silverNeeded - planet.silver).toLocaleString("zh-CN")}`}
+            : t(
+                "，还差 {0}",
+                (silverNeeded - planet.silver).toLocaleString("zh-CN"),
+              )}
         </Amount>
       )}
       {/* 升满后仍列出每一项的等级，避免只剩一句“已经满了”。 */}
@@ -473,7 +480,7 @@ function UpgradeCopy({ planet }: { planet: LocatablePlanet }) {
               disabled={!enoughSilver || branchFull}
               onClick={() => copyUpgrade(branch)}
             >
-              {branchFull ? "已满" : "升级"}
+              {branchFull ? t("已满") : t("升级")}
             </CopyScore>
           </TierLine>
         );
@@ -511,7 +518,7 @@ function JunkCopy({ planet }: { planet: LocatablePlanet }) {
         text,
         copied,
         kind: "add-junk",
-        label: "已复制登记单，直接粘贴给 agent",
+        label: t("已复制登记单，直接粘贴给 agent"),
       });
     });
   };
@@ -526,30 +533,32 @@ function JunkCopy({ planet }: { planet: LocatablePlanet }) {
       UIEmitter.getInstance().emit(UIEmitterEvent.MoveOrderCopied, {
         text,
         copied,
-        label: "已复制清除单，直接粘贴给 agent",
+        label: t("已复制清除单，直接粘贴给 agent"),
       });
     });
   };
 
   return (
     <BuyBox>
-      <SectionTitle>垃圾配额</SectionTitle>
+      <SectionTitle>{t("垃圾配额")}</SectionTitle>
       <TierLine>
-        <TierPrice>{junkIsMine ? "已经登记" : "占领后还没登记"}</TierPrice>
+        <TierPrice>
+          {junkIsMine ? t("已经登记") : t("占领后还没登记")}
+        </TierPrice>
         <CopyScore
           type="button"
           data-guide-target={junkIsMine ? undefined : "add-junk"}
           onClick={copyAdd}
         >
-          登记
+          {t("登记")}
         </CopyScore>
       </TierLine>
       <TierLine>
         <TierPrice>
-          {junkIsMine ? "清除后会放弃这颗星球" : "垃圾不在自己名下"}
+          {junkIsMine ? t("清除后会放弃这颗星球") : t("垃圾不在自己名下")}
         </TierPrice>
         <CopyScore type="button" disabled={!junkIsMine} onClick={copyClear}>
-          取消登记
+          {t("取消登记")}
         </CopyScore>
       </TierLine>
     </BuyBox>
@@ -560,9 +569,9 @@ function artifactCopyHint(
   junkIsMine: boolean,
   phase: "found" | "find" | "prospect-then-find",
 ): string {
-  if (!junkIsMine) return "先登记垃圾配额";
-  if (phase === "find") return "勘探窗口还开着，这次只发现";
-  return "先勘探，上链后立刻发现";
+  if (!junkIsMine) return t("先登记垃圾配额");
+  if (phase === "find") return t("勘探窗口还开着，这次只发现");
+  return t("先勘探，上链后立刻发现");
 }
 
 // 合约的发现窗口是勘探区块到其后 256 个区块，两端都算。过了才能重新勘探。
@@ -620,16 +629,16 @@ function ArtifactCopy({ planet }: { planet: LocatablePlanet }) {
       UIEmitter.getInstance().emit(UIEmitterEvent.MoveOrderCopied, {
         text,
         copied,
-        label: "已复制神器单，直接粘贴给 agent",
+        label: t("已复制神器单，直接粘贴给 agent"),
       });
     });
   };
 
   return (
     <BuyBox>
-      <SectionTitle>神器</SectionTitle>
+      <SectionTitle>{t("神器")}</SectionTitle>
       {phase === "found" ? (
-        <Amount>已经发现过神器</Amount>
+        <Amount>{t("已经发现过神器")}</Amount>
       ) : (
         <TierLine>
           <TierPrice>{artifactCopyHint(junkIsMine, phase)}</TierPrice>
@@ -638,7 +647,7 @@ function ArtifactCopy({ planet }: { planet: LocatablePlanet }) {
             disabled={!junkIsMine}
             onClick={copyArtifact}
           >
-            复制获得神器
+            {t("复制获得神器")}
           </CopyScore>
         </TierLine>
       )}
@@ -705,17 +714,18 @@ function SilverBuyCopy({ planet }: { planet: LocatablePlanet }) {
         text,
         copied,
         kind: "buy-silver",
-        label: "已复制购银单，直接粘贴给 agent",
+        label: t("已复制购银单，直接粘贴给 agent"),
       });
     });
   };
 
   return (
     <BuyBox data-guide-target="buy-silver">
-      <SectionTitle>购买银</SectionTitle>
+      <SectionTitle>{t("购买银")}</SectionTitle>
       {frontier > planet.planetLevel && (
         <Amount>
-          进度 {frontier} 级，本星按 {quotes[0].quote.percent}% 计价
+          {t("进度")} {frontier} {t("级，本星按")} {quotes[0].quote.percent}
+          {t("% 计价")}
         </Amount>
       )}
       {/* 四档直接是按钮。主标题是银，副标题是要付的 AIPRO。点下去仍只复制购银单。 */}
@@ -728,11 +738,11 @@ function SilverBuyCopy({ planet }: { planet: LocatablePlanet }) {
               key={tier}
               type="button"
               disabled={overCap}
-              title={overCap ? "容量不足" : "复制购买"}
+              title={overCap ? t("容量不足") : t("复制购买")}
               onClick={() => copyTier(tier)}
             >
               <SilverTierAmount>
-                {quote.silverDisplay.toLocaleString("zh-CN")} 银
+                {quote.silverDisplay.toLocaleString("zh-CN")} {t("银")}
               </SilverTierAmount>
               <SilverTierCost>
                 {quote.priceWhole.toLocaleString("zh-CN")} AIPRO
@@ -789,24 +799,29 @@ export function SelectedPlanetSidePane() {
       <PlanetCardMetadata planet={selected} />
       <Coords>
         <span>
-          坐标 {formatCoord(x)}, {formatCoord(y)}
+          {t("坐标")} {formatCoord(x)}, {formatCoord(y)}
         </span>
         <CopyCoordButton
           type="button"
-          title="复制坐标"
-          aria-label="复制坐标"
+          title={t("复制坐标")}
+          aria-label={t("复制坐标")}
           onClick={() =>
-            copyIdentity(`${formatCoord(x)}, ${formatCoord(y)}`, "已复制坐标")
+            copyIdentity(
+              `${formatCoord(x)}, ${formatCoord(y)}`,
+              t("已复制坐标"),
+            )
           }
         >
           <CopyCoordIcon />
         </CopyCoordButton>
         <CopyHashButton
           type="button"
-          title="复制星球 Hash"
-          onClick={() => copyIdentity(selected.locationId, "已复制星球 Hash")}
+          title={t("复制星球 Hash")}
+          onClick={() =>
+            copyIdentity(selected.locationId, t("已复制星球 Hash"))
+          }
         >
-          复制 Hash
+          {t("复制 Hash")}
         </CopyHashButton>
       </Coords>
       <DepartureSliders planet={selected} />

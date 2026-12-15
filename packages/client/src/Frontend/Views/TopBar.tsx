@@ -3,6 +3,7 @@ import type { Monomitter } from "@df/events";
 import { weiToEth } from "@df/network";
 import type { EthAddress } from "@df/types";
 import { ModalName, TooltipName } from "@df/types";
+import { t } from "@frontend/i18n/locale";
 import React, { useEffect, useState } from "react";
 import styled from "styled-components";
 
@@ -62,8 +63,9 @@ function BoardPlacement({ account }: { account: EthAddress | undefined }) {
           name={TooltipName.Empty}
           extraContent={
             <Text>
-              累计摧毁的敌方人口总量（与排行榜 kills 一致），来自链上
-              PlayerKillStats。
+              {t(
+                "累计摧毁的敌方人口总量（与排行榜 kills 一致），来自链上 PlayerKillStats。",
+              )}
             </Text>
           }
         >

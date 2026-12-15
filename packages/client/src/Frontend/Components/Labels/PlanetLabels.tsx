@@ -5,6 +5,7 @@ import type { Planet } from "@df/types";
 import type { MaterialType } from "@df/types";
 import { PlanetType, PlanetTypeNames } from "@df/types";
 import { TooltipName } from "@df/types";
+import { t } from "@frontend/i18n/locale";
 import {
   getMaterialColor,
   getMaterialIcon,
@@ -493,14 +494,16 @@ export function MaterialsDisplay({
 
   return (
     <div style={style}>
-      {preview.length > 0 && inventory.length === 0 && <Sub>当前库存为空</Sub>}
+      {preview.length > 0 && inventory.length === 0 && (
+        <Sub>{t("当前库存为空")}</Sub>
+      )}
       {[
         {
-          title: "当前库存",
+          title: t("当前库存"),
           showTitle: preview.length > 0,
           rows: inventory,
         },
-        { title: "首次登记可获得", showTitle: true, rows: preview },
+        { title: t("首次登记可获得"), showTitle: true, rows: preview },
       ].map(
         ({ title, showTitle, rows }) =>
           rows.length > 0 && (

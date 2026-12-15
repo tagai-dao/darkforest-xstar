@@ -2,6 +2,7 @@ import { EMPTY_ADDRESS } from "@df/constants";
 import { quoteSilverPurchase } from "@df/silverMarket";
 import type { Planet } from "@df/types";
 import { PlanetType } from "@df/types";
+import { t } from "@frontend/i18n/locale";
 import { useComponentValue } from "@latticexyz/react";
 import { singletonEntity } from "@latticexyz/store-sync/recs";
 import { useMUD } from "@mud/MUDContext";
@@ -186,8 +187,8 @@ export function BuySilverPane({
   if (level < 1) {
     return (
       <Container>
-        <Text>购银（DFXStar）</Text>
-        <Text>0 级星球没有购银档位。</Text>
+        <Text>{t("购银（DFXStar）")}</Text>
+        <Text>{t("0 级星球没有购银档位。")}</Text>
       </Container>
     );
   }
@@ -220,22 +221,27 @@ export function BuySilverPane({
       UIEmitter.getInstance().emit(UIEmitterEvent.MoveOrderCopied, {
         text,
         copied,
-        label: "已复制购银单，直接粘贴给 agent",
+        label: t("已复制购银单，直接粘贴给 agent"),
       });
     });
   };
 
   return (
     <Container>
-      <Text>购银（DFXStar）</Text>
+      <Text>{t("购银（DFXStar）")}</Text>
       <Text>
         {frontier > level
-          ? `进度 ${frontier} 级，本星 ${level} 级，价格 ${pricePercent}%`
-          : `进度 ${frontier} 级，本星按原价`}
+          ? t(
+              "进度 {0} 级，本星 {1} 级，价格 {2}%",
+              frontier,
+              level,
+              pricePercent,
+            )
+          : t("进度 {0} 级，本星按原价", frontier)}
       </Text>
-      {!configReady ? <Red>链上 DFXStar 配置未完成</Red> : null}
+      {!configReady ? <Red>{t("链上 DFXStar 配置未完成")}</Red> : null}
       {!stakingActive ? (
-        <Red>暂无全局质押：请先在时空裂隙 withdraw 提银/矿后再购银</Red>
+        <Red>{t("暂无全局质押：请先在时空裂隙 withdraw 提银/矿后再购银")}</Red>
       ) : null}
       {/* 四档直接是按钮。主标题是银，副标题是要付的代币。点下去仍只复制购银单。 */}
       <SilverTiers>
@@ -247,10 +253,12 @@ export function BuySilverPane({
               key={tier}
               type="button"
               disabled={disabled}
-              title={overCap ? "容量不足" : "复制购买"}
+              title={overCap ? t("容量不足") : t("复制购买")}
               onClick={() => copyTier(tier, price, silver)}
             >
-              <SilverTierAmount>{silver.toLocaleString()} 银</SilverTierAmount>
+              <SilverTierAmount>
+                {silver.toLocaleString()} {t("银")}
+              </SilverTierAmount>
               <SilverTierCost>
                 {priceLabel} {tokenSymbol}
               </SilverTierCost>

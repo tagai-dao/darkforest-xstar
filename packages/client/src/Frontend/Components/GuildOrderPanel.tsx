@@ -1,4 +1,5 @@
 import { GuildRole, GuildStatus } from "@df/types";
+import { t } from "@frontend/i18n/locale";
 import { useComponentValue, useEntityQuery } from "@latticexyz/react";
 import { type Entity, getComponentValue, HasValue } from "@latticexyz/recs";
 import {
@@ -19,11 +20,11 @@ import {
 } from "viem";
 
 import {
-  type GuildAction,
   formatGuildAcceptInvitationOrder,
   formatGuildActionOrder,
   formatGuildCreateOrder,
   formatGuildInviteOrder,
+  type GuildAction,
 } from "../../Backend/GameLogic/moveOrder";
 import { readGuildCreateFee } from "./guildCreateFee";
 import {
@@ -137,7 +138,13 @@ export function useCurrentGuild(account: Address | undefined) {
     : undefined;
   const role = useComponentValue(GuildMember, memberEntity)?.role;
 
-  return { ready, registered, guildId, name: name || `公会 #${guildId}`, role };
+  return {
+    ready,
+    registered,
+    guildId,
+    name: name || t("公会 #{0}", guildId),
+    role,
+  };
 }
 
 function GuildInvitationRow({
@@ -155,7 +162,7 @@ function GuildInvitationRow({
   const guild = useComponentValue(Guild, entity);
   const name = useComponentValue(GuildName, entity)?.name;
   const id = decodeEntity(Guild.metadata.keySchema, entity).id;
-  const label = name || `公会 #${id}`;
+  const label = name || t("公会 #{0}", id);
 
   return (
     <li>
@@ -166,14 +173,16 @@ function GuildInvitationRow({
         <ActionButton
           type="button"
           disabled={coolingDown}
-          aria-label={`接受 ${label} 的邀请`}
+          aria-label={t("接受 {0} 的邀请", label)}
           onClick={() => onAccept(id)}
         >
-          接受邀请
+          {t("接受邀请")}
         </ActionButton>
       ) : (
         <small>
-          {guild?.status === GuildStatus.DISBANDED ? "公会已解散" : "同步中…"}
+          {guild?.status === GuildStatus.DISBANDED
+            ? t("公会已解散")
+            : t("同步中…")}
         </small>
       )}
     </li>
@@ -231,7 +240,8 @@ function GuildDirectory({
       const guild = getComponentValue(Guild, entity);
       if (!guild) return [];
       const { id } = decodeEntity(Guild.metadata.keySchema, entity);
-      const name = getComponentValue(GuildName, entity)?.name || `公会 #${id}`;
+      const name =
+        getComponentValue(GuildName, entity)?.name || t("公会 #{0}", id);
       return [{ id, name, number: guild.number, silver: guild.silver }];
     })
     .sort((a, b) => {
@@ -245,16 +255,17 @@ function GuildDirectory({
   const joinAction = (id: number, name: string) => {
     if (!canApply) return null;
     if (candidate?.applications?.includes(id))
-      return <small>已申请 · 等待审批</small>;
-    if (candidate?.invitations?.includes(id)) return <small>已收到邀请</small>;
+      return <small>{t("已申请 · 等待审批")}</small>;
+    if (candidate?.invitations?.includes(id))
+      return <small>{t("已收到邀请")}</small>;
     return (
       <ActionButton
         type="button"
         disabled={cooldown > 0}
-        aria-label={`申请加入 ${name}`}
+        aria-label={t("申请加入 {0}", name)}
         onClick={() => submit(id, { call: "df__applyToGuild", args: [id] })}
       >
-        申请加入
+        {t("申请加入")}
       </ActionButton>
     );
   };
@@ -264,7 +275,7 @@ function GuildDirectory({
     return (
       <section>
         <ActionButton type="button" onClick={() => setSelected(undefined)}>
-          返回公会列表
+          {t("返回公会列表")}
         </ActionButton>
         <GuildDetails guildId={selectedGuild.id} account={account} />
         {joinAction(selectedGuild.id, selectedGuild.name)}
@@ -274,19 +285,21 @@ function GuildDirectory({
 
   return (
     <section>
-      <h3>公会列表 · {guilds.length} 个活跃公会</h3>
+      <h3>
+        {t("公会列表 ·")} {guilds.length} {t("个活跃公会")}
+      </h3>
       {guilds.length ? (
         <>
           <DirectoryToolbar>
-            排序
+            {t("排序")}
             <select
               value={order}
               onChange={(event) => setOrder(event.target.value)}
             >
-              <option value="silver">公会分数</option>
-              <option value="members">成员人数</option>
-              <option value="id">公会编号</option>
-              <option value="name">公会名称</option>
+              <option value="silver">{t("公会分数")}</option>
+              <option value="members">{t("成员人数")}</option>
+              <option value="id">{t("公会编号")}</option>
+              <option value="name">{t("公会名称")}</option>
             </select>
           </DirectoryToolbar>
           <DirectoryList>
@@ -295,16 +308,17 @@ function GuildDirectory({
                 <span>
                   {name}{" "}
                   <small>
-                    #{id} · {number} 人 · {formatGuildSilver(silver)} 分
+                    #{id} · {number} {t("人 ·")} {formatGuildSilver(silver)}{" "}
+                    {t("分")}
                   </small>
                 </span>
                 <GuildButtons>
                   <ActionButton
                     type="button"
-                    aria-label={`查看 ${name} 详情`}
+                    aria-label={t("查看 {0} 详情", name)}
                     onClick={() => setSelected(id)}
                   >
-                    查看详情
+                    {t("查看详情")}
                   </ActionButton>
                   {joinAction(id, name)}
                 </GuildButtons>
@@ -313,7 +327,7 @@ function GuildDirectory({
           </DirectoryList>
         </>
       ) : (
-        <p>当前没有活跃的公会。</p>
+        <p>{t("当前没有活跃的公会。")}</p>
       )}
     </section>
   );
@@ -345,10 +359,10 @@ function GuildInvitations({
 
   return (
     <section>
-      <h3>收到的邀请</h3>
+      <h3>{t("收到的邀请")}</h3>
       {guildIds.length ? (
         <>
-          <p>点击「接受邀请」后，将指令粘贴给 Agent 执行。</p>
+          <p>{t("点击「接受邀请」后，将指令粘贴给 Agent 执行。")}</p>
           <List>
             {guildIds.map((id) => (
               <GuildInvitationRow
@@ -362,7 +376,7 @@ function GuildInvitations({
           {notice && <p role="status">{notice}</p>}
         </>
       ) : (
-        <p>暂无公会邀请。</p>
+        <p>{t("暂无公会邀请。")}</p>
       )}
     </section>
   );
@@ -419,15 +433,15 @@ function CreateGuildForm({
         );
       }}
     >
-      <h3>创建公会</h3>
+      <h3>{t("创建公会")}</h3>
       {balance !== undefined && (
         <p>
-          钱包余额 {formatUnits(balance, nativeCurrency.decimals)}{" "}
+          {t("钱包余额")} {formatUnits(balance, nativeCurrency.decimals)}{" "}
           {nativeCurrency.symbol}
         </p>
       )}
       <label>
-        公会名称
+        {t("公会名称")}
         <input
           value={name}
           required
@@ -442,7 +456,7 @@ function CreateGuildForm({
       {hasName &&
         (quote === "error" ? (
           <>
-            <p role="status">暂时无法读取链上创建费用。</p>
+            <p role="status">{t("暂时无法读取链上创建费用。")}</p>
             <ActionButton
               type="button"
               onClick={() => {
@@ -450,22 +464,22 @@ function CreateGuildForm({
                 setAttempt((current) => current + 1);
               }}
             >
-              重新读取
+              {t("重新读取")}
             </ActionButton>
           </>
         ) : (
           <p role="status">
             {typeof quote === "bigint" ? (
               <>
-                链上创建费用{" "}
+                {t("链上创建费用")}{" "}
                 <strong>
                   {formatUnits(quote, nativeCurrency.decimals)}{" "}
                   {nativeCurrency.symbol}
                 </strong>
-                ，另计 Gas。
+                {t("，另计 Gas。")}
               </>
             ) : (
-              "正在读取链上创建费用…"
+              t("正在读取链上创建费用…")
             )}
           </p>
         ))}
@@ -473,9 +487,9 @@ function CreateGuildForm({
         type="submit"
         disabled={!hasName || typeof quote !== "bigint" || insufficient}
       >
-        复制创建指令
+        {t("复制创建指令")}
       </ActionButton>
-      {insufficient && <p role="status">钱包余额低于创建费用。</p>}
+      {insufficient && <p role="status">{t("钱包余额低于创建费用。")}</p>}
       {notice && <p role="status">{notice}</p>}
     </Form>
   );
@@ -516,9 +530,9 @@ function InviteGuildForm({
         );
       }}
     >
-      <h3>邀请成员</h3>
+      <h3>{t("邀请成员")}</h3>
       <label>
-        玩家钱包地址
+        {t("玩家钱包地址")}
         <input
           value={address}
           placeholder="0x…"
@@ -531,12 +545,12 @@ function InviteGuildForm({
           }}
         />
       </label>
-      <p>可邀请已注册且未加入公会的玩家。</p>
+      <p>{t("可邀请已注册且未加入公会的玩家。")}</p>
       {invitee && !valid && (
-        <p role="status">请输入另一位玩家的有效钱包地址。</p>
+        <p role="status">{t("请输入另一位玩家的有效钱包地址。")}</p>
       )}
       <ActionButton type="submit" disabled={!valid}>
-        复制邀请指令
+        {t("复制邀请指令")}
       </ActionButton>
       {notice && <p role="status">{notice}</p>}
     </Form>
@@ -573,13 +587,17 @@ export function GuildOrderPanel({
   const canAct = hasWorld && registered && !!account;
 
   return (
-    <WalletActionDialog title={guildId ? name : "公会"} wide onClose={onClose}>
+    <WalletActionDialog
+      title={guildId ? name : t("公会")}
+      wide
+      onClose={onClose}
+    >
       <Sections>
         {!ready ? (
-          <p>正在同步公会数据…</p>
+          <p>{t("正在同步公会数据…")}</p>
         ) : guildId && account ? (
           <>
-            <GuildButtons aria-label="公会视图" role="group">
+            <GuildButtons aria-label={t("公会视图")} role="group">
               <ActionButton
                 type="button"
                 aria-pressed={!showDirectory}
@@ -588,7 +606,7 @@ export function GuildOrderPanel({
                   setNotice("");
                 }}
               >
-                我的公会
+                {t("我的公会")}
               </ActionButton>
               <ActionButton
                 type="button"
@@ -598,7 +616,7 @@ export function GuildOrderPanel({
                   setNotice("");
                 }}
               >
-                公会列表
+                {t("公会列表")}
               </ActionButton>
             </GuildButtons>
             {showDirectory ? (
@@ -639,8 +657,8 @@ export function GuildOrderPanel({
           <>
             {cooldown > 0 && (
               <p role="status">
-                入会冷却剩余 {cooldown.toLocaleString("zh-CN")}{" "}
-                tick，结束后可申请或接受邀请。
+                {t("入会冷却剩余")} {cooldown.toLocaleString("zh-CN")}{" "}
+                {t("tick，结束后可申请或接受邀请。")}
               </p>
             )}
             {hasWorld && account && registered && (
@@ -657,7 +675,7 @@ export function GuildOrderPanel({
               submit={submit}
             />
             {!hasWorld ? (
-              <p>当前游戏合约地址不可用。</p>
+              <p>{t("当前游戏合约地址不可用。")}</p>
             ) : account && registered ? (
               <CreateGuildForm
                 account={account}
@@ -665,7 +683,7 @@ export function GuildOrderPanel({
                 balance={balance}
               />
             ) : (
-              <p>注册为玩家后即可创建公会。</p>
+              <p>{t("注册为玩家后即可创建公会。")}</p>
             )}
           </>
         )}

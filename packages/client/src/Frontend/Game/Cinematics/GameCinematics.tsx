@@ -1,6 +1,7 @@
 import { audioContext } from "@backend/GameLogic/effectSound";
 import { EMPTY_ADDRESS } from "@df/constants";
 import { PlanetType, Setting } from "@df/types";
+import { t } from "@frontend/i18n/locale";
 import { getComponentValue } from "@latticexyz/recs";
 import { encodeEntity } from "@latticexyz/store-sync/recs";
 import { useMUD } from "@mud/MUDContext";
@@ -176,14 +177,14 @@ export function GameCinematics({
       <Settings
         audio={[
           {
-            label: "背景音乐",
+            label: t("背景音乐"),
             on: music,
             toggle: toggleMusic,
             volume,
             change: setVolume,
           },
           {
-            label: "游戏音效",
+            label: t("游戏音效"),
             on: effects,
             toggle: toggleEffects,
             volume: fxVolume,

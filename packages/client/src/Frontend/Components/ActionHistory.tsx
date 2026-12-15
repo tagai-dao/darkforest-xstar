@@ -1,4 +1,5 @@
 import { ArtifactType } from "@df/types";
+import { t } from "@frontend/i18n/locale";
 import { useComponentValue } from "@latticexyz/react";
 import { encodeEntity } from "@latticexyz/store-sync/recs";
 import { useMUD } from "@mud/MUDContext";
@@ -186,25 +187,25 @@ const Empty = styled.p`
 `;
 
 const actionTypes = new Map<string, [string, keyof typeof actionTone]>([
-  ["spawn", ["出生", "navigation"]],
-  ["move", ["舰队出航", "navigation"]],
-  ["revert-move", ["召回舰队", "navigation"]],
-  ["upgrade", ["升级星球", "development"]],
-  ["add-junk", ["登记额度", "development"]],
-  ["clear-junk", ["清除占用", "development"]],
-  ["buy-junk", ["扩充额度", "resources"]],
-  ["buy-silver", ["购买银", "resources"]],
-  ["withdraw-silver", ["提取银", "resources"]],
-  ["withdraw-material", ["提取材料", "resources"]],
-  ["claim", ["领取游戏奖励", "resources"]],
-  ["claim-community", ["领取社区奖励", "resources"]],
-  ["prospect", ["勘探", "development"]],
-  ["find-artifact", ["寻找神器", "development"]],
-  ["charge-artifact", ["充能神器", "development"]],
-  ["activate-artifact", ["激活神器", "development"]],
-  ["shutdown-artifact", ["关闭神器", "development"]],
-  ["land-bomb", ["投放炸弹", "development"]],
-  ["switch-strategy", ["切换策略", "neutral"]],
+  ["spawn", [t("出生"), "navigation"]],
+  ["move", [t("舰队出航"), "navigation"]],
+  ["revert-move", [t("召回舰队"), "navigation"]],
+  ["upgrade", [t("升级星球"), "development"]],
+  ["add-junk", [t("登记额度"), "development"]],
+  ["clear-junk", [t("清除占用"), "development"]],
+  ["buy-junk", [t("扩充额度"), "resources"]],
+  ["buy-silver", [t("购买银"), "resources"]],
+  ["withdraw-silver", [t("提取银"), "resources"]],
+  ["withdraw-material", [t("提取材料"), "resources"]],
+  ["claim", [t("领取游戏奖励"), "resources"]],
+  ["claim-community", [t("领取社区奖励"), "resources"]],
+  ["prospect", [t("勘探"), "development"]],
+  ["find-artifact", [t("寻找神器"), "development"]],
+  ["charge-artifact", [t("充能神器"), "development"]],
+  ["activate-artifact", [t("激活神器"), "development"]],
+  ["shutdown-artifact", [t("关闭神器"), "development"]],
+  ["land-bomb", [t("投放炸弹"), "development"]],
+  ["switch-strategy", [t("切换策略"), "neutral"]],
 ]);
 
 export type ActionTextPart =
@@ -242,7 +243,7 @@ export function actionTextParts(text: string): ActionTextPart[] {
 /** 记录里的 time 是 ISO 字符串。页面上显示成本地的月日和时间。 */
 export function formatActionTime(time: string | undefined): string {
   if (!time) {
-    return "时间未知";
+    return t("时间未知");
   }
   const date = new Date(time);
   if (Number.isNaN(date.getTime())) {
@@ -307,8 +308,10 @@ export function ActionHistory({ actions }: { actions: ActionRecord[] }) {
   return (
     <List $open={open} aria-labelledby={titleId}>
       <Header>
-        <Title id={titleId}>动作记录</Title>
-        <Count>{actions.length} 条</Count>
+        <Title id={titleId}>{t("动作记录")}</Title>
+        <Count>
+          {actions.length} {t("条")}
+        </Count>
         {actions.length > COLLAPSED_ROWS && (
           <Toggle
             type="button"
@@ -320,12 +323,12 @@ export function ActionHistory({ actions }: { actions: ActionRecord[] }) {
               setOpen((current) => !current);
             }}
           >
-            {open ? "收起" : "展开"}
+            {open ? t("收起") : t("展开")}
           </Toggle>
         )}
       </Header>
       {actions.length === 0 ? (
-        <Empty>暂无动作记录</Empty>
+        <Empty>{t("暂无动作记录")}</Empty>
       ) : (
         <Scroller
           id={listId}
@@ -392,7 +395,7 @@ export function ActionHistory({ actions }: { actions: ActionRecord[] }) {
 
 export function aiproPriceLabel(text: string | undefined): string {
   if (!text) {
-    return "价格未接入";
+    return t("价格未接入");
   }
   try {
     const price = JSON.parse(text) as AiproPrice;
@@ -402,5 +405,5 @@ export function aiproPriceLabel(text: string | undefined): string {
   } catch {
     // 半截文件不当成价格。
   }
-  return "价格未接入";
+  return t("价格未接入");
 }

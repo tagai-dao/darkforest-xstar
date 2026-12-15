@@ -1,4 +1,5 @@
 import type { Artifact, LocatablePlanet } from "@df/types";
+import { t } from "@frontend/i18n/locale";
 
 import type { GameUIManager } from "../../Backend/GameLogic/GameUIManager";
 import {
@@ -10,10 +11,10 @@ import type { ArtifactUseChoice } from "./ownedArtifacts";
 
 // 复制成功后弹出的提示
 const COPIED: Record<ArtifactUseChoice["action"], string> = {
-  charge: "已复制充能单，直接粘贴给 agent",
-  activate: "已复制激活单，直接粘贴给 agent",
-  shutdown: "已复制关闭单，直接粘贴给 agent",
-  land: "已复制摧毁单，等到达窗口再粘贴给 agent",
+  charge: t("已复制充能单，直接粘贴给 agent"),
+  activate: t("已复制激活单，直接粘贴给 agent"),
+  shutdown: t("已复制关闭单，直接粘贴给 agent"),
+  land: t("已复制摧毁单，等到达窗口再粘贴给 agent"),
 };
 
 /**
@@ -63,8 +64,8 @@ export function copyDisabledReason(
   levelOk: boolean,
   missingTarget: boolean,
 ): string | undefined {
-  if (!junkOk) return "先登记垃圾配额";
-  if (!levelOk) return "这颗星球的等级不能用它";
-  if (missingTarget) return "先选一颗目标星球";
+  if (!junkOk) return t("先登记垃圾配额");
+  if (!levelOk) return t("这颗星球的等级不能用它");
+  if (missingTarget) return t("先选一颗目标星球");
   return undefined;
 }

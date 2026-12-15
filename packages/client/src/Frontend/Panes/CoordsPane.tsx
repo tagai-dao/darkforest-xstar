@@ -1,5 +1,6 @@
 import type { WorldCoords } from "@df/types";
 import { SpaceType } from "@df/types";
+import { t } from "@frontend/i18n/locale";
 import React, { useState } from "react";
 import styled from "styled-components";
 
@@ -106,7 +107,9 @@ export function CoordsPane() {
       onMouseEnter={() => setHovering(true)}
       onMouseLeave={() => setHovering(false)}
     >
-      {hovering && <span>{hidden ? "点击显示坐标" : "点击隐藏坐标"}</span>}
+      {hovering && (
+        <span>{hidden ? t("点击显示坐标") : t("点击隐藏坐标")}</span>
+      )}
       {!hovering && !hidden && <CoordsText uiManager={uiManager} />}
     </StyledCoordsPane>
   );

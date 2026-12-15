@@ -1,4 +1,5 @@
 import { CONTRACT_PRECISION } from "@df/constants";
+import { t } from "@frontend/i18n/locale";
 import { useEffect, useRef } from "react";
 import styled from "styled-components";
 
@@ -116,26 +117,26 @@ const units = (raw: bigint) => {
   );
 };
 function captions(run: Playback) {
-  const { shot, time: t, result } = run;
-  const age = t - (run.forgeAt ?? Infinity);
+  const { shot, time, result } = run;
+  const age = time - (run.forgeAt ?? Infinity);
   if (result && age >= 0) {
     const name = ownedArtifactName(result.index, 0);
     return age < 2.23
-      ? ["03   /   FORGE", "正在铸造", "组装神器核心"]
+      ? ["03   /   FORGE", t("正在铸造"), t("组装神器核心")]
       : [
           "04   /   DISCOVERY",
           name,
           ownedArtifactRarity(result.rarity) +
             "  ·  " +
-            (shot.preview ? "神器展示" : "发现神器  #" + result.id),
+            (shot.preview ? t("神器展示") : t("发现神器  #") + result.id),
         ];
   }
   if (shot.kind === "score") {
     const detail = materialNames[shot.material] + "  ×  " + units(shot.amount);
-    const phase = [0.72, 1.76, 3.24].filter((at) => t >= at).length;
+    const phase = [0.72, 1.76, 3.24].filter((at) => time >= at).length;
     return [
       "RIFT   /   EXTRACTION",
-      ["聚焦时空裂隙", "材料打包", "裂隙转化", "分数到账"][phase],
+      [t("聚焦时空裂隙"), t("材料打包"), t("裂隙转化"), t("分数到账")][phase],
       detail,
     ];
   }
@@ -143,19 +144,19 @@ function captions(run: Playback) {
     const attack = shot.kind === "attack";
     return [
       attack ? "FLEET   /   IMPACT" : "FLEET   /   SUPPORT",
-      attack ? "舰队攻击" : "舰队增援",
-      "抵达能量  " +
+      attack ? t("舰队攻击") : t("舰队增援"),
+      t("抵达能量  ") +
         shot.energy.toLocaleString("zh-CN", { maximumFractionDigits: 2 }),
     ];
   }
-  return t < 1.12
-    ? ["01   /   FOUNDRY", "聚焦铸造厂", "进入中央炉井"]
+  return time < 1.12
+    ? ["01   /   FOUNDRY", t("聚焦铸造厂"), t("进入中央炉井")]
     : [
         "02   /   PROSPECT",
-        "正在勘探",
+        t("正在勘探"),
         shot.preview || run.closeAfterScan
-          ? "扫描矿石结构"
-          : "等待链上发现结果",
+          ? t("扫描矿石结构")
+          : t("等待链上发现结果"),
       ];
 }
 
@@ -321,7 +322,7 @@ export function Player({
       style={{ opacity: 0 }}
       role="dialog"
       aria-modal="true"
-      aria-label="事件动画"
+      aria-label={t("事件动画")}
     >
       <canvas ref={canvas} aria-hidden />
       <div className="veil" />
@@ -330,14 +331,14 @@ export function Player({
           +{units(shot.points)}
         </div>
       )}
-      <div className="tag">{shot.preview ? "动画预览" : position}</div>
+      <div className="tag">{shot.preview ? t("动画预览") : position}</div>
       <div className="copy" aria-live="polite">
         <small ref={code} />
         <h2 ref={title} />
         <div className="detail" ref={detail} />
       </div>
       <button type="button" onClick={skip} autoFocus>
-        跳过 ››
+        {t("跳过 ››")}
       </button>
     </Frame>
   );

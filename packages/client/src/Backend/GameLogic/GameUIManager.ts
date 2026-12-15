@@ -50,6 +50,7 @@ import {
   Setting,
   SpaceType,
 } from "@df/types";
+import { t } from "@frontend/i18n/locale";
 import autoBind from "auto-bind";
 import type { BigNumber } from "ethers";
 import EventEmitter from "events";
@@ -1078,7 +1079,7 @@ export class GameUIManager extends EventEmitter {
       UIEmitter.getInstance().emit(UIEmitterEvent.MoveOrderCopied, {
         text,
         copied,
-        label: `已复制坐标 ${text}`,
+        label: t("已复制坐标 {0}", text),
       });
     });
   }
@@ -1205,7 +1206,7 @@ export class GameUIManager extends EventEmitter {
               text: orderText,
               copied,
               kind: "move",
-              label: artifact ? "已复制运送单，直接粘贴给 agent" : undefined,
+              label: artifact ? t("已复制运送单，直接粘贴给 agent") : undefined,
             });
           });
         }

@@ -1,3 +1,4 @@
+import { t } from "@frontend/i18n/locale";
 import { useRef, useState } from "react";
 import styled from "styled-components";
 
@@ -242,9 +243,9 @@ export function HomeLeaderboardPanel({
   const scoreRows = withName(boards?.score ?? []);
   const killRows = withName(boards?.kills ?? []);
   let status = "";
-  if (!boards) status = "正在读取";
-  else if (boards.unavailable) status = "暂时无法读取排行榜";
-  else if (scoreRows.length === 0) status = "还没有上榜的玩家";
+  if (!boards) status = t("正在读取");
+  else if (boards.unavailable) status = t("暂时无法读取排行榜");
+  else if (scoreRows.length === 0) status = t("还没有上榜的玩家");
 
   const preview =
     previewLimit !== undefined ? scoreRows.slice(0, previewLimit) : scoreRows;
@@ -258,7 +259,7 @@ export function HomeLeaderboardPanel({
       <Panel $framed={framed}>
         {showTitle ? (
           <TitleRow>
-            <Title>排行榜</Title>
+            <Title>{t("排行榜")}</Title>
           </TitleRow>
         ) : null}
         {status && <Status>{status}</Status>}
@@ -273,23 +274,23 @@ export function HomeLeaderboardPanel({
               type="button"
               onClick={() => dialog.current?.showModal()}
             >
-              查看完整排行榜
+              {t("查看完整排行榜")}
             </MoreButton>
           </BoardFooter>
         )}
       </Panel>
       <Modal
         ref={dialog}
-        aria-label="排行榜"
+        aria-label={t("排行榜")}
         onClick={(event) => {
           if (event.target === event.currentTarget) dialog.current?.close();
         }}
       >
         <div>
           <TitleRow>
-            <Title>排行榜</Title>
+            <Title>{t("排行榜")}</Title>
             <MoreButton type="button" onClick={() => dialog.current?.close()}>
-              关闭
+              {t("关闭")}
             </MoreButton>
           </TitleRow>
           <Modes style={{ marginTop: 12 }}>
@@ -298,20 +299,20 @@ export function HomeLeaderboardPanel({
               $active={modalMode === "score"}
               onClick={() => setModalMode("score")}
             >
-              分数
+              {t("分数")}
             </ModeButton>
             <ModeButton
               type="button"
               $active={modalMode === "kills"}
               onClick={() => setModalMode("kills")}
             >
-              击杀
+              {t("击杀")}
             </ModeButton>
           </Modes>
           {modalRows.length > 0 ? (
             <BoardTable mode={modalMode} rows={modalRows} variant="modal" />
           ) : (
-            <Status>{status || "还没有上榜的玩家"}</Status>
+            <Status>{status || t("还没有上榜的玩家")}</Status>
           )}
         </div>
       </Modal>
@@ -332,10 +333,10 @@ function BoardTable({
     <Table>
       <thead>
         <tr>
-          <th scope="col">名次</th>
-          <th scope="col">玩家</th>
-          <th scope="col">{mode === "score" ? "分数" : "击杀"}</th>
-          {variant === "preview" && <th scope="col">击杀</th>}
+          <th scope="col">{t("名次")}</th>
+          <th scope="col">{t("玩家")}</th>
+          <th scope="col">{mode === "score" ? t("分数") : t("击杀")}</th>
+          {variant === "preview" && <th scope="col">{t("击杀")}</th>}
         </tr>
       </thead>
       <tbody>
@@ -379,10 +380,10 @@ function ModalPlayer({ name, address }: { name: string; address: string }) {
       <PlayerName>{name}</PlayerName>
       <AddressButton
         type="button"
-        title={copied ? "已复制" : "点击复制地址"}
+        title={copied ? t("已复制") : t("点击复制地址")}
         onClick={() => void copyAddress()}
       >
-        {copied ? "已复制" : address}
+        {copied ? t("已复制") : address}
       </AddressButton>
     </>
   );

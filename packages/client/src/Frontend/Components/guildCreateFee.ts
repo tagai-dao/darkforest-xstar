@@ -1,3 +1,4 @@
+import { t } from "@frontend/i18n/locale";
 import { resourceToHex } from "@latticexyz/common";
 import {
   type Address,
@@ -25,14 +26,14 @@ export async function readGuildCreateFee(
   const chain = client.chain;
   const multicall = chain?.contracts?.multicall3;
   if (!chain || !multicall || worldAddress === zeroAddress)
-    throw new Error("公会费用读取配置不完整");
+    throw new Error(t("公会费用读取配置不完整"));
 
   const chainId = await client.getChainId();
-  if (chainId !== chain.id) throw new Error("RPC 链与当前游戏网络不一致");
+  if (chainId !== chain.id) throw new Error(t("RPC 链与当前游戏网络不一致"));
 
   const blockNumber = await client.getBlockNumber({ cacheTime: 0 });
   if (blockNumber < BigInt(multicall.blockCreated ?? 0))
-    throw new Error("当前区块无法使用 Multicall3");
+    throw new Error(t("当前区块无法使用 Multicall3"));
 
   const [record] = await client.multicall({
     blockNumber,
@@ -54,7 +55,7 @@ export async function readGuildCreateFee(
     encodedLengths !== zeroHash ||
     dynamicData !== "0x"
   )
-    throw new Error("World 的公会配置不完整");
+    throw new Error(t("World 的公会配置不完整"));
 
   return BigInt(sliceHex(staticData, 0, 16));
 }

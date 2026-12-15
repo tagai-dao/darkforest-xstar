@@ -1,4 +1,5 @@
 import { TooltipName } from "@df/types";
+import { t } from "@frontend/i18n/locale";
 import styled from "styled-components";
 
 import { TooltipTrigger } from "../Panes/Tooltip";
@@ -25,7 +26,7 @@ export function ArtifactHelp({ artifactIndex }: { artifactIndex?: number }) {
       name={name}
       style={{ display: "inline-flex", verticalAlign: "middle" }}
     >
-      <HelpBadge role="img" aria-label="神器的作用和用法">
+      <HelpBadge role="img" aria-label={t("神器的作用和用法")}>
         <svg
           width={14}
           height={14}

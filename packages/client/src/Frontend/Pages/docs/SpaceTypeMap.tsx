@@ -1,3 +1,4 @@
+import { t } from "@frontend/i18n/locale";
 import styled from "styled-components";
 
 import mapUrl from "./space-type-map.png";
@@ -64,29 +65,32 @@ export function SpaceTypeMapFigure() {
         src={mapUrl}
         width={501}
         height={501}
-        alt="半径 100000 的圆盘。星云、太空、深空、死空成片分布。75000 到 87500 的一圈全部是星云。三条细圈是 37500、75000、87500。"
+        alt={t(
+          "半径 100000 的圆盘。星云、太空、深空、死空成片分布。75000 到 87500 的一圈全部是星云。三条细圈是 37500、75000、87500。",
+        )}
       />
       <Key>
         <span>
           <Swatch $color={NEBULA} />
-          星云
+          {t("星云")}
         </span>
         <span>
           <Swatch $color={SPACE} />
-          太空
+          {t("太空")}
         </span>
         <span>
           <Swatch $color={DEEP} />
-          深空
+          {t("深空")}
         </span>
         <span>
           <Swatch $color={DEAD} />
-          死空
+          {t("死空")}
         </span>
       </Key>
       <Caption>
-        三条细圈从里到外是半径 37500、75000、87500。75000 到 87500
-        的实心环全部是星云。
+        {t(
+          "三条细圈从里到外是半径 37500、75000、87500。75000 到 87500 的实心环全部是星云。",
+        )}
       </Caption>
     </Figure>
   );

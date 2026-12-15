@@ -171,6 +171,7 @@ import {
   Setting,
   SpaceType,
 } from "@df/types";
+import { t } from "@frontend/i18n/locale";
 import type { NumberType } from "@latticexyz/recs";
 import { getComponentValue } from "@latticexyz/recs";
 import { encodeEntity, singletonEntity } from "@latticexyz/store-sync/recs";
@@ -6696,7 +6697,7 @@ export class GameManager extends EventEmitter {
           canonical.coords.x !== location.coords.x ||
           canonical.coords.y !== location.coords.y
         )
-          throw new Error("地图文件的星球坐标与当前游戏不匹配。");
+          throw new Error(t("地图文件的星球坐标与当前游戏不匹配。"));
         planetLocations.push(canonical);
         if (performance.now() - frameStart > 8) {
           await sleep(0);
@@ -6723,7 +6724,7 @@ export class GameManager extends EventEmitter {
       try {
         await saveSharedMapChunks(shared.scope, verified);
       } catch {
-        throw new Error("无法将地图保存到浏览器，请检查可用存储空间。");
+        throw new Error(t("无法将地图保存到浏览器，请检查可用存储空间。"));
       }
       shared.chunks = shared.chunks.concat(verified);
     }

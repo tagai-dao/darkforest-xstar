@@ -2,6 +2,7 @@ import { formatNumber, isSpaceShip } from "@df/gamelogic";
 import { isUnconfirmedMoveTx } from "@df/serde";
 import type { Artifact, Materials, MaterialType, Planet } from "@df/types";
 import { artifactNameFromArtifact, TooltipName } from "@df/types";
+import { t } from "@frontend/i18n/locale";
 import {
   getMaterialColor,
   getMaterialIcon,
@@ -334,7 +335,7 @@ function SendRow({
   abandoning?: boolean;
   disabled?: boolean;
 }) {
-  let content = "复制进攻";
+  let content = t("复制进攻");
   if (artifact) {
     const artifactName = artifactNameFromArtifact(artifact);
     if (isSpaceShip(artifact.artifactType)) {

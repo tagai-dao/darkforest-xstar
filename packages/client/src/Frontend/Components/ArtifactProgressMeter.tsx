@@ -1,3 +1,4 @@
+import { t } from "@frontend/i18n/locale";
 import styled from "styled-components";
 
 import type { useUIManager } from "../Utils/AppHooks";
@@ -22,18 +23,18 @@ export function readClock(
 
 /** 把剩余 tick 换成人能看懂的时间。 */
 export function remainText(remainingTicks: number, clock: Clock): string {
-  if (remainingTicks <= 0) return "已满";
-  if (clock.paused) return "时钟暂停";
+  if (remainingTicks <= 0) return t("已满");
+  if (clock.paused) return t("时钟暂停");
   if (!Number.isFinite(clock.rate) || clock.rate <= 0) {
-    return `还剩 ${Math.ceil(remainingTicks)} tick`;
+    return t("还剩 {0} tick", Math.ceil(remainingTicks));
   }
   const seconds = Math.ceil(remainingTicks / clock.rate);
   const hours = Math.floor(seconds / 3600);
   const minutes = Math.floor((seconds % 3600) / 60);
   const secs = seconds % 60;
-  if (hours > 0) return `还剩 ${hours}小时${minutes}分`;
-  if (minutes > 0) return `还剩 ${minutes}分${secs}秒`;
-  return `还剩 ${secs}秒`;
+  if (hours > 0) return t("还剩 {0}小时{1}分", hours, minutes);
+  if (minutes > 0) return t("还剩 {0}分{1}秒", minutes, secs);
+  return t("还剩 {0}秒", secs);
 }
 
 export function ArtifactProgressMeter({
@@ -53,7 +54,7 @@ export function ArtifactProgressMeter({
   return (
     <Progress>
       <ProgressLabel>
-        <span>{label ?? progress.label}</span>
+        <span>{label ?? t(progress.label)}</span>
         <span>
           {percent}% {remainText(progress.remainingTicks, clock)}
         </span>

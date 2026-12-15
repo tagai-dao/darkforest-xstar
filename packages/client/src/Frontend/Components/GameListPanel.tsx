@@ -1,3 +1,4 @@
+import { t } from "@frontend/i18n/locale";
 import { type ReactNode, useId } from "react";
 import styled from "styled-components";
 
@@ -182,7 +183,7 @@ export function GameListPanel({
           type="button"
           onClick={onClose}
         >
-          关闭
+          {t("关闭")}
         </ListButton>
       </Header>
       {toolbar}

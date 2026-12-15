@@ -1,11 +1,12 @@
 import type { LocationId, WorldCoords } from "@df/types";
+import { t } from "@frontend/i18n/locale";
 
 export const labels = {
-  prospect: "铸造厂勘探",
-  forge: "神器铸造与发现",
-  attack: "舰队攻击",
-  support: "舰队增援",
-  score: "时空裂隙换分",
+  prospect: t("铸造厂勘探"),
+  forge: t("神器铸造与发现"),
+  attack: t("舰队攻击"),
+  support: t("舰队增援"),
+  score: t("时空裂隙换分"),
 };
 export type Kind = keyof typeof labels;
 export const kinds = Object.keys(labels) as Kind[];

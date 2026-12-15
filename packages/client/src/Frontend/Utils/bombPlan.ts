@@ -1,5 +1,6 @@
 import { getRange } from "@df/gamelogic";
 import type { LocationId, Planet, WorldCoords } from "@df/types";
+import { t } from "@frontend/i18n/locale";
 
 import type { ArtifactProgress } from "../Components/ownedArtifacts";
 
@@ -135,10 +136,10 @@ export type BombStep = {
 };
 
 const STEP_LABELS: [BombStepKey, string][] = [
-  ["target", "选目标"],
-  ["charge", "充能"],
-  ["launch", "激活"],
-  ["destroy", "摧毁"],
+  ["target", t("选目标")],
+  ["charge", t("充能")],
+  ["launch", t("激活")],
+  ["destroy", t("摧毁")],
 ];
 
 // 每个阶段对应第几步在进行；-1 表示哪一步都不在进行（冷却中）

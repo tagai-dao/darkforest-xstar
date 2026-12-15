@@ -1,3 +1,4 @@
+import { t } from "@frontend/i18n/locale";
 /** 购买弹窗里列出的最高档位。档位乘以 1000 就是额度上限，所以这里到 20000 额度。 */
 export const JUNK_QUOTE_MAX_ALLOCATION = 20;
 export const JUNK_LIMIT_STEP = 1000;
@@ -35,7 +36,7 @@ export function customJunkQuote(
   feeOf: (allocation: number) => bigint,
 ): { quote?: JunkTierQuote; error?: string } {
   if (currentAllocation >= maxAllocation) {
-    return { error: "当前已达到可购买的额度上限。" };
+    return { error: t("当前已达到可购买的额度上限。") };
   }
   if (!input) return {};
 
@@ -45,16 +46,19 @@ export function customJunkQuote(
     !Number.isSafeInteger(limit) ||
     limit % JUNK_LIMIT_STEP !== 0
   ) {
-    return { error: "请输入 1,000 的整数倍。" };
+    return { error: t("请输入 1,000 的整数倍。") };
   }
 
   const allocation = limit / JUNK_LIMIT_STEP;
   if (allocation <= currentAllocation) {
-    return { error: "目标额度必须高于当前额度。" };
+    return { error: t("目标额度必须高于当前额度。") };
   }
   if (allocation > maxAllocation) {
     return {
-      error: `最高可购买到 ${(maxAllocation * JUNK_LIMIT_STEP).toLocaleString("zh-CN")} 额度。`,
+      error: t(
+        "最高可购买到 {0} 额度。",
+        (maxAllocation * JUNK_LIMIT_STEP).toLocaleString("zh-CN"),
+      ),
     };
   }
 
@@ -65,7 +69,7 @@ export function customJunkQuote(
     feeOf,
   );
   if (quote.priceWei < 0n) {
-    return { error: "当前价格配置无法为该额度报价。" };
+    return { error: t("当前价格配置无法为该额度报价。") };
   }
   return { quote };
 }

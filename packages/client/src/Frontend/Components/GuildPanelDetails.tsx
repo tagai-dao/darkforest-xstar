@@ -1,5 +1,6 @@
 import { CONTRACT_PRECISION } from "@df/constants";
 import { GuildRole, GuildStatus } from "@df/types";
+import { t } from "@frontend/i18n/locale";
 import { useComponentValue, useEntityQuery } from "@latticexyz/react";
 import { getComponentValue, Has, HasValue } from "@latticexyz/recs";
 import {
@@ -62,10 +63,10 @@ const GrantDetails = styled.details`
 `;
 
 const GRANTS = [
-  { role: 0, label: "撤销授权" },
-  { role: 1, label: "授权所有成员" },
-  { role: 2, label: "授权官员及会长" },
-  { role: 3, label: "仅授权会长" },
+  { role: 0, label: t("撤销授权") },
+  { role: 1, label: t("授权所有成员") },
+  { role: 2, label: t("授权官员及会长") },
+  { role: 3, label: t("仅授权会长") },
 ] as const;
 
 export function formatGuildSilver(value: bigint) {
@@ -100,9 +101,11 @@ function GuildMemberRow({
       <code>{addr}</code>
       <small>
         {roleName(role)}
-        {isSelf && " · 我"}
+        {isSelf && t(" · 我")}
       </small>
-      <small>提取贡献 {formatGuildSilver(silver)}</small>
+      <small>
+        {t("提取贡献")} {formatGuildSilver(silver)}
+      </small>
       {submit && !isSelf && role !== GuildRole.LEADER && (
         <GuildButtons>
           <ActionButton
@@ -114,7 +117,7 @@ function GuildMemberRow({
               })
             }
           >
-            {role === GuildRole.OFFICER ? "设为成员" : "设为官员"}
+            {role === GuildRole.OFFICER ? t("设为成员") : t("设为官员")}
           </ActionButton>
           <ActionButton
             type="button"
@@ -122,13 +125,13 @@ function GuildMemberRow({
               submit({ call: "df__transferGuildLeadership", args: [addr] })
             }
           >
-            转让会长
+            {t("转让会长")}
           </ActionButton>
           <ActionButton
             type="button"
             onClick={() => submit({ call: "df__kickMember", args: [addr] })}
           >
-            移除成员
+            {t("移除成员")}
           </ActionButton>
         </GuildButtons>
       )}
@@ -146,7 +149,7 @@ function GrantAddressList({ addresses }: { addresses: string[] }) {
       ))}
     </List>
   ) : (
-    <p>暂无。</p>
+    <p>{t("暂无。")}</p>
   );
 }
 
@@ -163,10 +166,10 @@ function GuildDelegation({
 }) {
   return (
     <GrantDetails>
-      <summary>公会授权</summary>
+      <summary>{t("公会授权")}</summary>
       <p>
-        当前授权范围 ·{" "}
-        {grant ? GRANTS.find(({ role }) => role === grant)?.label : "未授权"}
+        {t("当前授权范围 ·")}{" "}
+        {grant ? GRANTS.find(({ role }) => role === grant)?.label : t("未授权")}
       </p>
       <GuildButtons>
         {GRANTS.map(({ role, label }) => (
@@ -180,9 +183,9 @@ function GuildDelegation({
           </ActionButton>
         ))}
       </GuildButtons>
-      <h3>可代管我星球的成员</h3>
+      <h3>{t("可代管我星球的成员")}</h3>
       <GrantAddressList addresses={granted} />
-      <h3>我可代管的成员</h3>
+      <h3>{t("我可代管的成员")}</h3>
       <GrantAddressList addresses={authorizedBy} />
     </GrantDetails>
   );
@@ -204,7 +207,8 @@ export function GuildDetails({
   } = useMUD();
   const entity = encodeEntity(Guild.metadata.keySchema, { id: guildId });
   const guild = useComponentValue(Guild, entity);
-  const name = useComponentValue(GuildName, entity)?.name || `公会 #${guildId}`;
+  const name =
+    useComponentValue(GuildName, entity)?.name || t("公会 #{0}", guildId);
   const config = useComponentValue(GuildConfig, singletonEntity);
   const activeMembers = useEntityQuery([HasValue(GuildMember, { leftAt: 0n })]);
   const members = activeMembers
@@ -219,7 +223,8 @@ export function GuildDetails({
     })
     .sort((a, b) => b.role - a.role || a.addr.localeCompare(b.addr));
 
-  if (guild?.status !== GuildStatus.ACTIVE) return <p>此公会当前不可用。</p>;
+  if (guild?.status !== GuildStatus.ACTIVE)
+    return <p>{t("此公会当前不可用。")}</p>;
 
   const self = members.find(({ addr }) => addr.toLowerCase() === account);
   const others = members.filter(({ addr }) => addr.toLowerCase() !== account);
@@ -232,23 +237,23 @@ export function GuildDetails({
         {name} <small>#{guildId}</small>
       </h3>
       <Facts>
-        <dt>会长</dt>
-        <dd>{leader ?? "同步中…"}</dd>
-        <dt>成员</dt>
+        <dt>{t("会长")}</dt>
+        <dd>{leader ?? t("同步中…")}</dd>
+        <dt>{t("成员")}</dt>
         <dd>
           {guild.number}
-          {config && ` / ${config.maxMembers}`} 人
+          {config && ` / ${config.maxMembers}`} {t("人")}
         </dd>
-        <dt>公会分数</dt>
+        <dt>{t("公会分数")}</dt>
         <dd>{formatGuildSilver(guild.silver)}</dd>
         {ownRole !== undefined && (
           <>
-            <dt>我的身份</dt>
+            <dt>{t("我的身份")}</dt>
             <dd>{roleName(ownRole)}</dd>
           </>
         )}
       </Facts>
-      <h3>成员名单</h3>
+      <h3>{t("成员名单")}</h3>
       {members.length ? (
         <MemberList>
           {members.map(({ addr, role }) => (
@@ -262,7 +267,7 @@ export function GuildDetails({
           ))}
         </MemberList>
       ) : (
-        <p>成员资料同步中。</p>
+        <p>{t("成员资料同步中。")}</p>
       )}
       {submit && self && (
         <GuildDelegation
@@ -278,32 +283,33 @@ export function GuildDetails({
       )}
       {manage && (
         <GrantDetails>
-          <summary>解散公会</summary>
-          <p>公会只剩会长时可以解散。</p>
+          <summary>{t("解散公会")}</summary>
+          <p>{t("公会只剩会长时可以解散。")}</p>
           <ActionButton
             type="button"
             disabled={guild.number !== 1}
             onClick={() => manage({ call: "df__disbandGuild", args: [] })}
           >
-            复制解散指令
+            {t("复制解散指令")}
           </ActionButton>
         </GrantDetails>
       )}
       {submit &&
         (ownRole === GuildRole.MEMBER || ownRole === GuildRole.OFFICER) && (
           <GrantDetails>
-            <summary>退出公会</summary>
+            <summary>{t("退出公会")}</summary>
             {config && (
               <p>
-                主动退出后须等待 {config.cooldownTicks.toLocaleString("zh-CN")}{" "}
-                tick 才能申请或接受邀请。
+                {t("主动退出后须等待")}{" "}
+                {config.cooldownTicks.toLocaleString("zh-CN")}{" "}
+                {t("tick 才能申请或接受邀请。")}
               </p>
             )}
             <ActionButton
               type="button"
               onClick={() => submit({ call: "df__leaveGuild", args: [] })}
             >
-              复制退出指令
+              {t("复制退出指令")}
             </ActionButton>
           </GrantDetails>
         )}
@@ -336,7 +342,7 @@ export function GuildCandidateLists({
   return (
     <>
       <section>
-        <h3>入会申请</h3>
+        <h3>{t("入会申请")}</h3>
         {applicants.length ? (
           <List>
             {applicants.sort().map((player) => (
@@ -348,17 +354,17 @@ export function GuildCandidateLists({
                     submit({ call: "df__approveApplication", args: [player] })
                   }
                 >
-                  批准申请
+                  {t("批准申请")}
                 </ActionButton>
               </li>
             ))}
           </List>
         ) : (
-          <p>暂无入会申请。</p>
+          <p>{t("暂无入会申请。")}</p>
         )}
       </section>
       <section>
-        <h3>已发出的邀请</h3>
+        <h3>{t("已发出的邀请")}</h3>
         <GrantAddressList addresses={invitees.sort()} />
       </section>
     </>

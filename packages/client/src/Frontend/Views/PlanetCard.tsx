@@ -10,6 +10,7 @@ import {
 import { avatarFromType, logoFromType } from "@df/renderer";
 import type { Planet } from "@df/types";
 import { TooltipName } from "@df/types";
+import { t } from "@frontend/i18n/locale";
 import React from "react";
 import styled from "styled-components";
 
@@ -225,7 +226,7 @@ export function PlanetCard({
             <PlanetCardMetadata planet={planet} />
             <StatRow>
               <Sub>
-                坐标 (
+                {t("坐标 (")}
                 {planet.location.coords.x.toLocaleString("zh-CN", {
                   maximumFractionDigits: 2,
                 })}
