@@ -110,8 +110,26 @@ describe("home assets", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it("pins all stages to one Multicall3 snapshot and reads community releases without logs", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false }));
-    const mock = assetClient(parseEther("60000"));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url.includes("/api/rewards/")
+          ? {
+              ok: true,
+              json: async () => ({
+                chainId: 56,
+                world: WORLD.toLowerCase(),
+                pool: POOL.toLowerCase(),
+                token: TOKEN.toLowerCase(),
+                amount: String(parseEther("250.65")),
+                startBlock: String(BLOCK - 1n),
+                throughBlock: String(BLOCK),
+              }),
+            }
+          : { ok: false },
+      ),
+    );
+    const mock = assetClient(parseEther("60000.45"));
     const client = mock as unknown as PublicClient;
     const rows = [
       { address: PLAYER, score: "12000", kills: "4000", rank: 1 },
@@ -126,7 +144,8 @@ describe("home assets", () => {
     expect(assets.match?.shrinkPct).toBeCloseTo(10);
     expect(assets.handles).toEqual(new Map([[PLAYER, "explorer"]]));
 
-    expect(assets.communityRewardsReleased).toBe("60,000");
+    expect(assets.totalRewards).toBe("60,251.1");
+    expect(assets.rewardsUnavailable).toBe(false);
     expect(assets.nfts[0]).toMatchObject({
       address: NFT,
       mintPrice: "100,000 Starship + 0.001 BNB",
@@ -190,7 +209,7 @@ describe("home assets", () => {
     const mock = assetClient(parseEther("60000"), LOCKER);
     const assets = await loadHomeAssets(mock as unknown as PublicClient, WORLD);
 
-    expect(assets.communityRewardsReleased).toBeUndefined();
+    expect(assets.totalRewards).toBeUndefined();
     expect(assets.rewardsUnavailable).toBe(true);
     expect(
       mock.multicall.mock.calls.flatMap(([call]) => call.contracts),
@@ -205,8 +224,17 @@ describe("home assets", () => {
     const mock = assetClient();
     const assets = await loadHomeAssets(mock as unknown as PublicClient, WORLD);
 
-    expect(assets.communityRewardsReleased).toBeUndefined();
+    expect(assets.totalRewards).toBeUndefined();
     expect(assets.rewardsUnavailable).toBe(true);
     expect(assets.nfts[0]?.mintPrice).toBe("100,000 Starship + 0.001 BNB");
+  });
+
+  it("does not display a partial total when the game reward API is unavailable", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false }));
+    const mock = assetClient(parseEther("60000"));
+    const assets = await loadHomeAssets(mock as unknown as PublicClient, WORLD);
+
+    expect(assets.totalRewards).toBeUndefined();
+    expect(assets.rewardsUnavailable).toBe(true);
   });
 });

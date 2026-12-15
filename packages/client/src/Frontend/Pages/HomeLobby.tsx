@@ -296,11 +296,11 @@ export function HomeLobby({
               </dd>
             </div>
             <div>
-              <dt>{t("社区累计释放")}</dt>
+              <dt>{t("累计奖励")}</dt>
               <dd>
-                {assets.communityRewardsReleased !== undefined ? (
+                {assets.totalRewards !== undefined ? (
                   <>
-                    <FlipReadout value={assets.communityRewardsReleased} />{" "}
+                    <FlipReadout value={assets.totalRewards} />{" "}
                     <small>{assets.tokenSymbol}</small>
                   </>
                 ) : (
@@ -309,26 +309,6 @@ export function HomeLobby({
                       ? t("暂时无法读取")
                       : t("读取中")}
                   </small>
-                )}
-              </dd>
-            </div>
-            <div>
-              <dt>{t("本局分数池累计注入")}</dt>
-              <dd>
-                {assets.poolRewardsInjected ? (
-                  <>
-                    <FlipReadout value={assets.poolRewardsInjected.amount} />{" "}
-                    <small>{assets.tokenSymbol}</small>
-                    <small className="reward-coverage">
-                      {t(
-                        "区块 {0} 起统计 · 截至 {1}",
-                        assets.poolRewardsInjected.startBlock,
-                        assets.poolRewardsInjected.throughBlock,
-                      )}
-                    </small>
-                  </>
-                ) : (
-                  <small>{t("暂无索引统计")}</small>
                 )}
               </dd>
             </div>
@@ -828,7 +808,7 @@ const GameplayEntry = styled.div`
 
 const Metrics = styled.dl`
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr)) repeat(2, minmax(0, 1.45fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.45fr);
   margin: 0 0 16px;
   border: 1px solid var(--lobby-line);
   border-radius: 8px;
@@ -860,11 +840,6 @@ const Metrics = styled.dl`
     overflow-wrap: anywhere;
   }
 
-  .reward-coverage {
-    display: block;
-    margin-top: 4px;
-    overflow-wrap: anywhere;
-  }
   dd small {
     color: var(--lobby-accent);
     font-size: 14px;

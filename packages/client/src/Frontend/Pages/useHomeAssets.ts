@@ -98,12 +98,7 @@ export type HomeAssets = {
   /** 完全稀释市值（FDV）文案。 */
   tokenFdv?: string;
   nfts: NftRow[];
-  communityRewardsReleased?: string;
-  poolRewardsInjected?: {
-    amount: string;
-    startBlock: string;
-    throughBlock: string;
-  };
+  totalRewards?: string;
   rewardsUnavailable?: boolean;
   match?: { players?: number; maxPlanetLevel?: number; shrinkPct?: number };
   boards?: HomeBoards;
@@ -464,24 +459,17 @@ export async function loadHomeAssets(
   }
 
   const released = second.get("released") as bigint | undefined;
-  if (decimals !== undefined && released !== undefined) {
-    next.communityRewardsReleased = formatWholeToken(released, decimals);
-    next.rewardsUnavailable = false;
-  } else {
-    next.communityRewardsReleased = undefined;
-    next.rewardsUnavailable = true;
-  }
   onMetadata?.({ ...next });
 
   const indexed = await poolRewards;
-  if (indexed && decimals !== undefined) {
-    next.poolRewardsInjected = {
-      amount: formatUnits(indexed.amount, decimals).replace(/^\d+/, grouped),
-      startBlock: indexed.startBlock.toString(),
-      throughBlock: indexed.throughBlock.toString(),
-    };
-    onMetadata?.({ ...next });
+  if (indexed && released !== undefined && decimals !== undefined) {
+    next.totalRewards = formatUnits(
+      released + indexed.amount,
+      decimals,
+    ).replace(/^\d+/, grouped);
   }
+  next.rewardsUnavailable = next.totalRewards === undefined;
+  onMetadata?.({ ...next });
 
   const boards = await boardPromise;
   const registry = configured(first.get("registry") as Address | undefined);
@@ -547,11 +535,12 @@ export function useHomeAssets(enabled: boolean): HomeAssets {
           setAssets((previous) => ({
             ...previous,
             ...metadata,
-            poolRewardsInjected:
-              metadata.poolRewardsInjected ??
-              (previous.tokenAddress === metadata.tokenAddress &&
+            totalRewards:
+              metadata.totalRewards ??
+              (!metadata.rewardsUnavailable &&
+              previous.tokenAddress === metadata.tokenAddress &&
               previous.pools[0]?.address === metadata.pools[0]?.address
-                ? previous.poolRewardsInjected
+                ? previous.totalRewards
                 : undefined),
           }));
         },
