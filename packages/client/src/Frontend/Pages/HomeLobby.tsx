@@ -312,6 +312,26 @@ export function HomeLobby({
                 )}
               </dd>
             </div>
+            <div>
+              <dt>{t("本局分数池累计注入")}</dt>
+              <dd>
+                {assets.poolRewardsInjected ? (
+                  <>
+                    <FlipReadout value={assets.poolRewardsInjected.amount} />{" "}
+                    <small>{assets.tokenSymbol}</small>
+                    <small className="reward-coverage">
+                      {t(
+                        "区块 {0} 起统计 · 截至 {1}",
+                        assets.poolRewardsInjected.startBlock,
+                        assets.poolRewardsInjected.throughBlock,
+                      )}
+                    </small>
+                  </>
+                ) : (
+                  <small>{t("暂无索引统计")}</small>
+                )}
+              </dd>
+            </div>
           </Metrics>
           <DataPanels>
             <LeaderboardCard>
@@ -808,7 +828,7 @@ const GameplayEntry = styled.div`
 
 const Metrics = styled.dl`
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.4fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr)) repeat(2, minmax(0, 1.45fr));
   margin: 0 0 16px;
   border: 1px solid var(--lobby-line);
   border-radius: 8px;
@@ -840,6 +860,11 @@ const Metrics = styled.dl`
     overflow-wrap: anywhere;
   }
 
+  .reward-coverage {
+    display: block;
+    margin-top: 4px;
+    overflow-wrap: anywhere;
+  }
   dd small {
     color: var(--lobby-accent);
     font-size: 14px;
@@ -849,11 +874,15 @@ const Metrics = styled.dl`
   @media (max-width: 690px) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
 
-    div:nth-child(3) {
+    > div:nth-child(odd) {
       border-left: 0;
     }
 
-    div:nth-child(n + 3) {
+    > div:last-child {
+      grid-column: 1 / -1;
+    }
+
+    > div:nth-child(n + 3) {
       border-top: 1px solid var(--lobby-line);
     }
   }

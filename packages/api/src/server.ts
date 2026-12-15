@@ -67,6 +67,46 @@ export class LeaderboardServer {
       response.json(rank);
     };
 
+    this.app.get(
+      "/api/rewards/:chainId/:world/:pool",
+      async (request, response, next) => {
+        const { world, pool } = request.params;
+        const chainId = Number(request.params.chainId);
+        const isAddress = (value: string): value is `0x${string}` =>
+          /^0x[0-9a-f]{40}$/i.test(value);
+        if (
+          !/^\d+$/.test(request.params.chainId) ||
+          !Number.isSafeInteger(chainId) ||
+          chainId <= 0 ||
+          !isAddress(world) ||
+          !isAddress(pool)
+        ) {
+          response.status(400).json({ error: "Invalid reward scope" });
+          return;
+        }
+        try {
+          const row = await this.db.rewards.read({ chainId, world, pool });
+          if (!row || row.throughBlock < row.startBlock) {
+            response
+              .status(404)
+              .json({ error: "Rewards have not been indexed yet" });
+            return;
+          }
+          response.json({
+            chainId,
+            world: world.toLowerCase(),
+            pool: pool.toLowerCase(),
+            token: row.token,
+            amount: String(row.amount),
+            startBlock: String(row.startBlock),
+            throughBlock: String(row.throughBlock),
+          });
+        } catch (error) {
+          next(error);
+        }
+      },
+    );
+
     // New generic API prefix
     this.app.get("/api/leaderboard/:mode", leaderboardHandler);
     this.app.get("/api/players/:address/rank", playerRankHandler);

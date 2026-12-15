@@ -81,3 +81,11 @@ VITE_API_BASE_URL=https://df-api.tagai.fun
 | `POLLING_INTERVAL` | HTTP 轮询间隔，默认 `300000` 毫秒             |
 | `PORT`             | store-indexer HTTP，默认 `3001`               |
 | `DB_HOST` 等       | 投影 + 只读 API 的 MySQL（代码里拼连接串）    |
+
+## 分数池奖励注入
+
+BSC 投影进程在 `RPC_HTTP_URL` 已配置时也会同步当前 World 的分数池奖励。它固定到 RPC 的 finalized 区块，用链上 Multicall3 验证 World、积分池、社区和奖励代币，再读取该池新增的 `InjectedRewards`。
+
+第一次发现积分池时只保存起点。统计起点是该次已最终确认区块加一，和 MUD 索引的 `START_BLOCK` 无关，也不会回补旧池历史。后续每次只读数据库水位之后已最终确认的增量。MySQL 在同一事务保存日志、累计金额及新水位。重启保留原水位，排行榜重置不清理奖励记录。更换池地址时另建一份统计。
+
+`GET /api/rewards/:chainId/:world/:pool` 只读 MySQL。返回 `token`、以最小单位计的十进制字符串 `amount`，以及含首尾的 `startBlock` 和 `throughBlock`。首批区块尚未验证时返回 404。此版本的数字只覆盖返回的区间，不代表开服以来的总额。

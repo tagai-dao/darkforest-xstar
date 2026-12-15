@@ -1,6 +1,10 @@
+import { createPublicClient, http } from "viem";
+import { bsc } from "viem/chains";
+
 import { loadProjectConfig } from "./config";
 import { LeaderboardDb } from "./db";
 import { LeaderboardProjector } from "./projector";
+import { RewardProjector } from "./rewardProjector";
 
 const main = async () => {
   const config = loadProjectConfig();
@@ -11,7 +15,18 @@ const main = async () => {
   console.log(
     `[project] writing leaderboard from indexer ${config.indexerUrl} → MySQL`,
   );
-  await projector.run();
+  const rpcUrl = process.env.RPC_HTTP_URL;
+  if (config.chainId !== bsc.id || !rpcUrl) {
+    console.log("[rewards] BSC RPC not configured; reward projection disabled");
+    await projector.run();
+    return;
+  }
+  const client = createPublicClient({
+    chain: bsc,
+    transport: http(rpcUrl, { timeout: 15_000, retryCount: 2 }),
+  });
+  const rewards = new RewardProjector(db.rewards, client, config.worldAddress);
+  await Promise.all([projector.run(), rewards.run()]);
 };
 
 main().catch((error) => {

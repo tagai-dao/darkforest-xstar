@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import mysql, { type Pool, type PoolConnection } from "mysql2/promise";
 
+import { RewardIndexDb } from "./rewardIndexDb";
 import type {
   LeaderboardMode,
   LeaderboardRow,
@@ -52,12 +53,15 @@ async function syncTable<Value>(
 
 export class LeaderboardDb {
   private readonly pool: Pool;
+  readonly rewards: RewardIndexDb;
 
   public constructor(databaseUrl: string) {
     this.pool = mysql.createPool(databaseUrl);
+    this.rewards = new RewardIndexDb(this.pool);
   }
 
   public async init() {
+    await this.rewards.init();
     await this.pool.query(`
       CREATE TABLE IF NOT EXISTS df_indexer_state (
         id BIGINT PRIMARY KEY AUTO_INCREMENT,
