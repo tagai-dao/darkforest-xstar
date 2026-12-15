@@ -5,7 +5,7 @@ export class ShaderMixins {
   // Intersect a view ray with a tumbling rock, clipping the sphere by
   // pairs of mineral facets. The same solid is used for bonus satellites.
   public static rock = `
-    vec4 rock(vec2 xy, float seed, float time, vec3 tint, float light) {
+    vec4 rock(vec2 xy, float seed, float time, vec3 tint, float light, out vec4 surface) {
       float aa = min(.13, .55 * fwidth(xy.x));
       float d = dot(xy, xy);
       if (d > 1.) discard;
@@ -35,6 +35,7 @@ export class ShaderMixins {
       vec3 p = vec3(xy, z);
       p.xz = transpose(turn) * p.xz;
       float stone = cnoise(p * 4.1);
+      surface = vec4(p,stone);
       float grit = cnoise(p * 15. + stone);
       vec3 sun = normalize(vec3(-.66,-.7,.55));
       float diffuse = max(0.,dot(normal, sun));
@@ -43,6 +44,10 @@ export class ShaderMixins {
       vec3 rgb = mineral * (.31 + diffuse * 1.06) * (1. + .29*stone + .31*grit);
       rgb += vec3(.10,.16,.25) * max(0.,normal.y - normal.x * .4);
       return vec4(rgb * light, smoothstep(0.,aa,z-back));
+    }
+    vec4 rock(vec2 xy, float seed, float time, vec3 tint, float light) {
+      vec4 surface;
+      return rock(xy,seed,time,tint,light,surface);
     }
   `;
 

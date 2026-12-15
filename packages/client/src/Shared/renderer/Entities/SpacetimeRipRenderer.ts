@@ -9,6 +9,7 @@ import { RendererType, SpaceType } from "@df/types";
 
 import { EngineUtils } from "../EngineUtils";
 import { SPACETIMERIP_PROGRAM_DEFINITION } from "../Programs/SpacetimeRipProgram";
+import { stellarBiome } from "../Programs/StellarSkin";
 import type { GameGLManager } from "../WebGL/GameGLManager";
 import { GenericRenderer } from "../WebGL/GenericRenderer";
 
@@ -61,7 +62,7 @@ export class SpacetimeRipRenderer
 
     const cosmetic = getPlanetCosmetic(planet);
 
-    const rank = [planet.planetLevel / 9];
+    const rank = [planet.planetLevel / 9, stellarBiome(planet)];
     for (let i = 0; i < 6; i++) {
       this.attribManagers.rank.setVertex(rank, this.verts + i);
       color.setVertex(c, this.verts + i);

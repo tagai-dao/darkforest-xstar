@@ -9,6 +9,7 @@ import { RendererType } from "@df/types";
 
 import { EngineUtils } from "../EngineUtils";
 import { QUASARRAY_PROGRAM_DEFINITION } from "../Programs/QuasarRayProgram";
+import { stellarBiome } from "../Programs/StellarSkin";
 import type { GameGLManager } from "../WebGL/GameGLManager";
 import { GenericRenderer } from "../WebGL/GenericRenderer";
 
@@ -63,7 +64,7 @@ export class QuasarRayRenderer
     const myBuffer = top ? this.quad2BufferTop : this.quad2BufferBot;
     rectPos.setVertex(myBuffer, this.verts);
 
-    const rank = [planet.planetLevel / 9];
+    const rank = [planet.planetLevel / 9, stellarBiome(planet)];
     for (let i = 0; i < 6; i++) {
       this.attribManagers.rank.setVertex(rank, this.verts + i);
       color.setVertex(cosmetic.landRgb, this.verts + i);

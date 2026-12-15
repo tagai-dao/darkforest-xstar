@@ -2,6 +2,7 @@ import { AttribType, UniformType } from "@df/types";
 
 import { glsl } from "../EngineUtils";
 import { ShaderMixins } from "../WebGL/ShaderMixins";
+import { stellarSkin } from "./StellarSkin";
 
 const a = {
   rank: "a_rank",
@@ -24,7 +25,7 @@ export const QUASARBODY_PROGRAM_DEFINITION = {
     time: { name: u.time, type: UniformType.Float },
   },
   attribs: {
-    rank: { dim: 1, type: AttribType.Float, normalize: false, name: a.rank },
+    rank: { dim: 2, type: AttribType.Float, normalize: false, name: a.rank },
     position: {
       dim: 3,
       type: AttribType.Float,
@@ -45,7 +46,8 @@ export const QUASARBODY_PROGRAM_DEFINITION = {
     },
   },
   vertexShader: glsl`
-    in float ${a.rank};
+    in vec2 ${a.rank};
+    flat out float biome;
     out float rank;
     in vec4 ${a.position};
     in vec4 ${a.color};
@@ -57,7 +59,8 @@ export const QUASARBODY_PROGRAM_DEFINITION = {
     out vec2 ${v.rectPos};
 
     void main() {
-      rank = ${a.rank};
+      rank = ${a.rank}.x;
+      biome = ${a.rank}.y;
       gl_Position = ${u.matrix} * ${a.position};
       ${v.color} = ${a.color};
 
@@ -70,12 +73,14 @@ export const QUASARBODY_PROGRAM_DEFINITION = {
     precision highp float;
 
     in float rank;
+    flat in float biome;
     in vec4 ${v.color};
     in vec2 ${v.rectPos};
 
     uniform float ${u.time};
 
     out vec4 outColor;
+    ${stellarSkin}
 
     ${ShaderMixins.perlin3}
     void main() {
@@ -91,14 +96,15 @@ export const QUASARBODY_PROGRAM_DEFINITION = {
       float theta = atan(q.y,q.x+.00001);
       bool sphere = core < size;
       vec3 hue = vec3(.025,.275,.7) + ${v.color}.rgb*.19;
-      hue = mix(hue,vec3(.35,.13,.94),rank*.68);
+      Skin skin = skinAt(biome,vec2(theta/3.14159 + ${u.time}*.17,r));
+      hue = mix(hue,skin.base,.91);
       vec3 c = vec3(0.);
       float detail=1.-smoothstep(.025,.08,fwidth(p.x));
       float alpha=0.;
       if(sphere){
         vec3 n=vec3(p,z)/size;
         float grain = cnoise(n*5. + vec3(0.,0.,${u.time})) + .48*cnoise(n*11.-${u.time});
-        c = mix(hue*.86, vec3(1.09,1.34,1.35), pow(n.z,1.7)*.89+.32*grain);
+        c = mix(hue*.86, skin.edge*.8+vec3(.54), pow(n.z,1.7)*.89+.32*grain);
         c += .25 * max(0.,dot(n,vec3(-.7,.61,.4)));
         alpha = 1.;
       }
@@ -107,12 +113,13 @@ export const QUASARBODY_PROGRAM_DEFINITION = {
         float wave = theta*(2.+floor(rank*3.+.1)) - r*17. + ${u.time}*6.;
         float lines = .47+.24*sin(72.*r + 1.3*sin(wave))+.22*sin(140.*r+wave);
         float power = smoothstep(1.,1.72,1.98-r);
-        vec3 disk = mix(hue,vec3(.8,.97,1.),power*.43) * (.30+lines);
-        disk += vec3(.24,.61,1.)*exp2(-abs(r-.925)*111.);
+        vec3 disk = mix(hue,skin.edge,power*.46) * (.30+lines);
+        disk += skin.edge*exp2(-abs(r-.925)*111.);
+        disk += skin.vein*skin.edge*.56*detail;
         float edge=.77+.23*rank;
         float fog = inner * (1.-smoothstep(edge-.07,edge,r));
-        disk += vec3(.4,.83,1.)*rank*pow(max(0.,sin(wave)),4.);
-        disk += vec3(.93,.58,1.)*smoothstep(.25,.76,rank)*detail*exp2(-abs(r-.69)*94.);
+        disk += skin.edge*rank*pow(max(0.,sin(wave)),4.);
+        disk += mix(skin.edge,vec3(1.),.33)*smoothstep(.25,.76,rank)*detail*exp2(-abs(r-.69)*94.);
         if(rank>.55) fog*=.2+.8*smoothstep(.012,.055,abs(r-.815));
         c=mix(c,disk,fog);
         alpha=max(alpha,fog);
@@ -121,7 +128,7 @@ export const QUASARBODY_PROGRAM_DEFINITION = {
         float arc=length(vec2(p.x,p.y/.66));
         float arcLight=exp2(-abs(arc-.70-.13*rank)*88.)*smoothstep(.35,.95,rank)
           *(.56+.44*cos(5.*atan(p.y,p.x+.001)-${u.time}*4.));
-        c+=vec3(.5,.81,1.)*arcLight/max(.24,alpha);
+        c+=skin.edge*arcLight/max(.24,alpha);
         alpha=max(alpha,arcLight);
       }
       if(alpha<.01) discard;

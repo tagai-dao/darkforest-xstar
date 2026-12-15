@@ -2,6 +2,7 @@ import { AttribType, UniformType } from "@df/types";
 
 import { glsl } from "../EngineUtils";
 import { ShaderMixins } from "../WebGL/ShaderMixins";
+import { stellarSkin } from "./StellarSkin";
 
 const a = {
   position: "a_position",
@@ -52,7 +53,7 @@ export const MINE_PROGRAM_DEFINITION = {
       name: a.seed,
     },
     offset: {
-      dim: 3,
+      dim: 4,
       type: AttribType.Float,
       normalize: false,
       name: a.offset,
@@ -63,7 +64,9 @@ export const MINE_PROGRAM_DEFINITION = {
     in vec4 ${a.color};
     in float ${a.radius};
     in float ${a.seed};
-    in vec3 ${a.offset};
+    in vec4 ${a.offset};
+    flat out float biome;
+    flat out float oreWeight;
   
     uniform float u_pixelRatio;
     uniform mat4 ${u.matrix};
@@ -76,9 +79,11 @@ export const MINE_PROGRAM_DEFINITION = {
     ${ShaderMixins.mod2pi}
   
     void main() {
+      biome = ${a.offset}.w;
       float radius = ${a.radius} * ${a.offset}.y;
       float orbit = ${a.offset}.z;
   
+      oreWeight = orbit < .5 ? 1. : 0.;
       float theta = mod2pi(${u.now} * (.32/max(.33,orbit)) + ${a.offset}.x);
   
       // these are all in screen coords
@@ -102,10 +107,13 @@ export const MINE_PROGRAM_DEFINITION = {
   fragmentShader: glsl`
     precision highp float;
     out vec4 outColor;
+    ${stellarSkin}
   
     uniform float ${u.now};
   
     in vec4 ${v.color};
+    flat in float biome;
+    flat in float oreWeight;
     in float ${v.darken};
     in float ${v.seed};
   
@@ -113,7 +121,14 @@ export const MINE_PROGRAM_DEFINITION = {
     ${ShaderMixins.rock}
 
     void main() {
-      outColor = rock(2. * gl_PointCoord - 1., ${v.seed}, ${u.now}, ${v.color}.rgb, ${v.darken});
+      vec2 xy = 2. * gl_PointCoord - 1.;
+      float detail=1.-smoothstep(.065,.19,fwidth(xy.x));
+      vec4 surface;
+      outColor = rock(xy, ${v.seed}, ${u.now}, ${v.color}.rgb, ${v.darken},surface);
+      Skin skin = skinAt(biome,surface.xy*.73 + surface.z*.28 + surface.w*.11 + fract(${v.seed}*.73));
+      float light=dot(outColor.rgb,vec3(.3,.5,.2));
+      vec3 ore = mix(skin.base,skin.edge,detail*skin.vein*.54);
+      outColor.rgb=mix(outColor.rgb,ore*(.08+1.56*light),.64-.46*oreWeight)+skin.edge*detail*skin.vein*.065;
     }
   `,
 };

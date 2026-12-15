@@ -10,6 +10,7 @@ import { DrawMode, RendererType } from "@df/types";
 
 import { EngineUtils } from "../EngineUtils";
 import { MINE_PROGRAM_DEFINITION } from "../Programs/MineProgram";
+import { stellarBiome } from "../Programs/StellarSkin";
 import type { GameGLManager } from "../WebGL/GameGLManager";
 import { GenericRenderer } from "../WebGL/GenericRenderer";
 
@@ -32,6 +33,7 @@ export class MineBodyRenderer
     offset: number,
     size: number,
     orbit: number,
+    biome: number,
   ) {
     const {
       position: posA,
@@ -45,7 +47,7 @@ export class MineBodyRenderer
     radiusA.setVertex([radius], this.verts);
     colorA.setVertex(color, this.verts);
     seedA.setVertex([seed], this.verts);
-    offsetA.setVertex([offset, size, orbit], this.verts);
+    offsetA.setVertex([offset, size, orbit, biome], this.verts);
 
     this.verts += 1;
   }
@@ -58,6 +60,7 @@ export class MineBodyRenderer
   ) {
     const cosmetic = getPlanetCosmetic(planet);
     const { seed } = cosmetic;
+    const biome = stellarBiome(planet);
     const rank = planet.planetLevel;
     const numAsteroids = 3 + rank;
     const detail = radius >= 20;
@@ -74,6 +77,7 @@ export class MineBodyRenderer
         0.2,
         0.24 + 0.075 * (rank - 8),
         0.035,
+        biome,
       );
     }
     const p = 5;
@@ -97,6 +101,7 @@ export class MineBodyRenderer
         offset,
         size,
         0.68,
+        biome,
       );
       if (detail && rank >= 3) {
         this.queuePoint(
@@ -108,6 +113,7 @@ export class MineBodyRenderer
           offset + 0.34,
           0.083 + rand2 * 0.083,
           1.03,
+          biome,
         );
       }
       if (detail && rank >= 6) {
@@ -120,6 +126,7 @@ export class MineBodyRenderer
           offset - 0.31,
           0.08 + rand1 * 0.049,
           0.395,
+          biome,
         );
       }
     }

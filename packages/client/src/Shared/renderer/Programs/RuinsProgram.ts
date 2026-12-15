@@ -2,6 +2,7 @@ import { AttribType, UniformType } from "@df/types";
 
 import { glsl } from "../EngineUtils";
 import { ShaderMixins } from "../WebGL/ShaderMixins";
+import { stellarSkin } from "./StellarSkin";
 
 const a = {
   position: "a_position",
@@ -94,6 +95,7 @@ export const RUINS_PROGRAM_DEFINITION = {
     uniform float ${u.time};
 
     out vec4 outColor;
+    ${stellarSkin}
 
     // Axial cut through the rotating housing. All parts share one depth test.
     float profile(vec2 p, vec2 halfSize) {
@@ -154,7 +156,9 @@ export const RUINS_PROGRAM_DEFINITION = {
       float a = atan(p.y,p.x+.0001)+phase;
       vec3 tint = .18 + ${v.color}.rgb * .85;
       float rank = (${v.props}.x-6.)/9.;
-      vec3 plasma = mix(vec3(1.,.25,.035), vec3(1.,.66,.16),rank);
+      Skin skin=skinAt(${v.props}.w,vec2(cos(a),sin(a))*r);
+      float vein = skin.vein*(1.-smoothstep(.022,.07,px));
+      vec3 plasma = mix(skin.base,skin.edge,.55+.33*rank);
       float slots = abs(fract(a *${v.props}.x/(2.*PI))-.5);
       float unit = floor((a/6.283+.5)*${v.props}.x);
       float trim = mod(unit,3.);
@@ -167,6 +171,8 @@ export const RUINS_PROGRAM_DEFINITION = {
         if (r>.795 && r<.823 && slots<.265 && trim>0.) metal += .24;
         if(r>.89 && slots<.185)metal*=.75;
       }
+      metal *= .45+skin.base*1.13;
+      if(r>.72 && slots<.37)metal+=skin.edge*vein*.32;
       vec3 rgb = metal * (.21 + light*.89) + vec3(.72,.87,1.)*spec;
       rgb += vec3(.06,.13,.22)*max(0.,dot(normal,view*vec3(.6,-.66,.2)));
       if(r>.752 && r<.793 && slots<.245) rgb = plasma*(.66+.66*smoothstep(-.4,.9,cos(a*3.)));
@@ -174,27 +180,27 @@ export const RUINS_PROGRAM_DEFINITION = {
       if(abs(r-.57)<.017 || abs(r-.347)<.016) rgb = plasma*1.6;
       if(abs(r-.643)<.008)rgb=vec3(.55,.68,.9);
       if(rank>.31 && p.z>.151 && r>.51) {
-        rgb = mix(vec3(.4,.48,.6), vec3(1.,.61,.23),rank)*(.47+light);
+        rgb = mix(vec3(.4,.48,.6), skin.base+.18,rank)*(.47+light);
         float panel=abs(fract(a*4./(2.*PI))-.5);
         if(panel<.036 && r<.90) rgb*=.21;
         if(panel<.016 && r>.65 && r<.80) rgb=plasma*1.32;
-        if(abs(r-.84)<.013)rgb=vec3(.47,1.,1.);
+        if(abs(r-.84)<.013)rgb=skin.edge*1.3;
         if(r>.928)rgb*=.46;
       }
       if(rank>.64 && p.z>.2 && r<.54 && r>.32) {
         rgb=vec3(.65,.74,.89)*(.46+light);
         if(r<.39 || r>.49) rgb*=.25;
-        if(abs(r-.376)<.012 || abs(r-.467)<.008) rgb=vec3(.12,.91,1.);
+        if(abs(r-.376)<.012 || abs(r-.467)<.008) rgb=skin.edge;
       }
       if(rank>.84 && r>.89 && slots<.22 && p.z<.13) {
         rgb*=.36;
-        if(abs(p.z-.03)<.023 || abs(p.z+.065)<.015)rgb=vec3(.42,.91,1.);
+        if(abs(p.z-.03)<.023 || abs(p.z+.065)<.015)rgb=skin.edge;
       }
       if(length(p)<.242+.054*rank) {
         float facing = max(dot(normal,ray),0.);
-        rgb = mix(vec3(.61,.10,.015), vec3(1.15,.86,.34),pow(facing,3.)) + plasma*.37*light;
+        rgb = mix(skin.base, skin.edge+.17,pow(facing,3.)) + plasma*.37*light;
         rgb+=vec3(.21,.35,.31)*rank*rank;
-        rgb += vec3(.27,.086,.006)*sin(p.y*99.+${u.time}*2.);
+        rgb += skin.edge*.18*sin(p.y*99.+${u.time}*2.);
       }
       outColor=vec4(rgb,1.);
     }

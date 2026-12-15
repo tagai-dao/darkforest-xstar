@@ -2,6 +2,7 @@ import { AttribType, UniformType } from "@df/types";
 
 import { glsl } from "../EngineUtils";
 import { ShaderMixins } from "../WebGL/ShaderMixins";
+import { stellarSkin } from "./StellarSkin";
 
 const a = {
   rank: "a_rank",
@@ -24,7 +25,7 @@ export const QUASARRAY_PROGRAM_DEFINITION = {
     time: { name: u.time, type: UniformType.Float },
   },
   attribs: {
-    rank: { dim: 1, type: AttribType.Float, normalize: false, name: a.rank },
+    rank: { dim: 2, type: AttribType.Float, normalize: false, name: a.rank },
     position: {
       dim: 3,
       type: AttribType.Float,
@@ -45,7 +46,8 @@ export const QUASARRAY_PROGRAM_DEFINITION = {
     },
   },
   vertexShader: glsl`
-    in float ${a.rank};
+    in vec2 ${a.rank};
+    flat out float biome;
     out float rank;
     in vec4 ${a.position};
     in vec4 ${a.color};
@@ -57,7 +59,8 @@ export const QUASARRAY_PROGRAM_DEFINITION = {
     out vec2 ${v.rectPos};
 
     void main() {
-      rank = ${a.rank};
+      rank = ${a.rank}.x;
+      biome = ${a.rank}.y;
       gl_Position = ${u.matrix} * ${a.position};
 
       ${v.color} = ${a.color};
@@ -70,12 +73,14 @@ export const QUASARRAY_PROGRAM_DEFINITION = {
     precision highp float;
 
     in float rank;
+    flat in float biome;
     in vec4 ${v.color};
     in vec2 ${v.rectPos};
 
     uniform float ${u.time};
 
     out vec4 outColor;
+    ${stellarSkin}
 
     void main() {
       vec2 p = ${v.rectPos};
@@ -86,12 +91,13 @@ export const QUASARRAY_PROGRAM_DEFINITION = {
       float shell = sqrt(max(0.,1.-x*x));
       float knots = .5+.5*cos(dist*37. - ${u.time}*18. + x*x*2.);
       float jet = exp2(-x*x*12.);
-      vec3 stream = mix(${v.color}.rgb,vec3(.09,.61,1.),.62);
-      vec3 c = stream * (.53+.45*knots) + vec3(.94,.98,1.)*jet;
+      Skin skin = skinAt(biome,vec2(x*.5,dist-${u.time}*.45));
+      vec3 stream = mix(${v.color}.rgb,skin.base,.9);
+      vec3 c = stream * (.53+.45*knots) + skin.edge*jet*(.8+.48*skin.vein);
       float twist = sin(dist*24.-${u.time}*11.);
       float braid = exp2(-abs(abs(x)-abs(twist)*.67)*14.);
-      c += vec3(.34,.74,1.)*braid*rank*1.6;
-      if(rank>.64) c+=vec3(.82,.48,1.)*pow(knots,6.)*rank;
+      c += skin.edge*braid*rank*1.6;
+      if(rank>.64) c+=skin.base*pow(knots,6.)*rank;
       outColor=vec4(c, shell*(.51+.39*knots+.28*jet)*(1.-smoothstep(.38,.99,dist)));
     }
   `,

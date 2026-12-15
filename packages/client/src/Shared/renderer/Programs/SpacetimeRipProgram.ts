@@ -2,6 +2,7 @@ import { AttribType, UniformType } from "@df/types";
 
 import { glsl } from "../EngineUtils";
 import { ShaderMixins } from "../WebGL/ShaderMixins";
+import { stellarSkin } from "./StellarSkin";
 
 const a = {
   rank: "a_rank",
@@ -30,7 +31,7 @@ export const SPACETIMERIP_PROGRAM_DEFINITION = {
     time: { name: u.time, type: UniformType.Float },
   },
   attribs: {
-    rank: { dim: 1, type: AttribType.Float, normalize: false, name: a.rank },
+    rank: { dim: 2, type: AttribType.Float, normalize: false, name: a.rank },
     position: {
       dim: 3,
       type: AttribType.Float,
@@ -69,7 +70,8 @@ export const SPACETIMERIP_PROGRAM_DEFINITION = {
     },
   },
   vertexShader: glsl`
-    in float ${a.rank};
+    in vec2 ${a.rank};
+    flat out float biome;
     out float rank;
     in vec4 ${a.position};
     in vec4 ${a.color};
@@ -89,7 +91,8 @@ export const SPACETIMERIP_PROGRAM_DEFINITION = {
     out vec4 ${v.inColor3};  
 
     void main() {
-      rank = ${a.rank};
+      rank = ${a.rank}.x;
+      biome = ${a.rank}.y;
       gl_Position = ${u.matrix} * ${a.position};
 
       
@@ -107,6 +110,7 @@ export const SPACETIMERIP_PROGRAM_DEFINITION = {
     precision highp float;
 
     in float rank;
+    flat in float biome;
     in vec4 ${v.color};
     in vec2 ${v.rectPos};
 
@@ -117,6 +121,7 @@ export const SPACETIMERIP_PROGRAM_DEFINITION = {
     uniform float ${u.time};
 
     out vec4 outColor;
+    ${stellarSkin}
 
     ${ShaderMixins.perlin3}
     void main() {
@@ -137,14 +142,16 @@ export const SPACETIMERIP_PROGRAM_DEFINITION = {
       float striation = .55+.21*sin(103.*r+1.8*dust)+.19*sin(47.*r+flow*2.);
       vec3 gas = mix(${v.inColor1}.rgb,${v.inColor2}.rgb,striation);
       gas = mix(gas,${v.inColor3}.rgb,.27+.23*dust);
-      vec3 hot = mix(gas,vec3(.95,.91,.79),.67);
+      Skin skin = skinAt(biome,spiral);
+      float detail = 1.-smoothstep(.015,.044,aa);
+      gas = mix(gas,mix(skin.base,skin.edge,clamp(.48*striation+.38*skin.vein*detail,0.,1.)),.94);
+      vec3 hot = mix(skin.edge,vec3(1.),.22);
       vec3 dark = vec3(.005,.008,.023)+${v.color}.rgb*.055;
       float edge = .69+.30*rank;
       float disk = smoothstep(hole+.036,hole+.105,r)*(1.-smoothstep(edge-.16,edge,r));
       float echoes = 0.;
       // The upper arcs are lensed images of the infalling streams.
       float polar = atan(p.y,p.x+.00001);
-      float detail = 1.-smoothstep(.015,.044,aa);
       for(int i=0;i<3;i++){
         float k=float(i);
         float strength=smoothstep(.16+.30*k,.39+.30*k,rank);
@@ -159,11 +166,11 @@ export const SPACETIMERIP_PROGRAM_DEFINITION = {
       vec3 c = mix(gas,hot,.69*(1.-smoothstep(.43,.65,r))) *
         (.57 + striation*.62 + dust*.48) * (1.-p.x*.6);
       float alpha = max(horizon,max(disk,max(lens,echoes)));
-      c += rank * vec3(.73,.28,1.) * pow(max(0.,sin(3.*flow)),6.)*detail;
+      c += rank * skin.edge*.84 * pow(max(0.,sin(3.*flow)),6.)*detail;
       if(alpha<.015) discard;
       c = mix(dark,c,disk/max(.001,alpha));
-      c += hot * lens + mix(vec3(.36,.29,1.),hot,.6)*echoes/max(alpha,.25);
-      c += vec3(.7,.38,1.)*rank*lens;
+      c += hot * lens + mix(skin.base,hot,.6)*echoes/max(alpha,.25);
+      c += skin.base*rank*lens;
       outColor=vec4(c,alpha);
     }
   `,

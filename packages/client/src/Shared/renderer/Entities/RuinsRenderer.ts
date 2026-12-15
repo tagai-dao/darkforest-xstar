@@ -10,6 +10,7 @@ import { RendererType } from "@df/types";
 
 import { EngineUtils } from "../EngineUtils";
 import { RUINS_PROGRAM_DEFINITION } from "../Programs/RuinsProgram";
+import { stellarBiome } from "../Programs/StellarSkin";
 import type { GameGLManager } from "../WebGL/GameGLManager";
 import { GenericRenderer } from "../WebGL/GenericRenderer";
 
@@ -43,7 +44,7 @@ export class RuinsRenderer
       6 + planet.planetLevel,
       bloom.props[1],
       bloom.props[2],
-      0,
+      stellarBiome(planet),
     ]);
   }
 
