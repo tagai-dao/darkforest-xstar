@@ -1,4 +1,4 @@
-import { copyText } from "@backend/GameLogic/moveOrder";
+import { copyWithNotice } from "@frontend/Utils/copyNotice";
 import { formatWholeToken } from "@df/gamelogic";
 import { t } from "@frontend/i18n/locale";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
@@ -138,7 +138,6 @@ function PurchaseContent({
   const amountInput = useRef<HTMLInputElement>(null);
   const hintId = useId();
   const [quote, setQuote] = useState<{ amount: bigint; estimate?: string }>();
-  const [copy, setCopy] = useState<{ amount: bigint; ok: boolean }>();
   const amount = parsePurchaseAmount(input);
 
   useEffect(() => {
@@ -161,14 +160,7 @@ function PurchaseContent({
     };
   }, [amount, publicClient, token]);
 
-  useEffect(() => {
-    if (!copy?.ok) return;
-    const timer = window.setTimeout(() => setCopy(undefined), 3000);
-    return () => window.clearTimeout(timer);
-  }, [copy]);
-
   const currentQuote = quote?.amount === amount ? quote : undefined;
-  const currentCopy = copy?.amount === amount ? copy : undefined;
   let quoteText = "—";
   if (amount !== undefined) {
     quoteText = currentQuote ? t("暂时无法报价") : t("正在报价…");
@@ -195,7 +187,6 @@ function PurchaseContent({
               const nextInput = event.target.value;
               if (parsePurchaseAmount(nextInput) !== amount) {
                 setQuote(undefined);
-                setCopy(undefined);
               }
               onInput(nextInput);
             }}
@@ -219,20 +210,14 @@ function PurchaseContent({
         disabled={amount === undefined}
         onClick={() => {
           if (amount === undefined) return;
-          void copyText(tokenPurchaseInstructions(token, amount)).then((ok) =>
-            setCopy({ amount, ok }),
+          void copyWithNotice(
+            tokenPurchaseInstructions(token, amount),
+            t("已复制，请发给 Agent"),
           );
         }}
       >
-        {currentCopy?.ok ? t("已复制指令") : copyLabel}
+        {copyLabel}
       </Primary>
-      {currentCopy && (
-        <Hint role="status">
-          {currentCopy.ok
-            ? t("粘贴到 Agent 对话中发送。")
-            : t("复制失败，请检查浏览器的剪贴板权限后重试。")}
-        </Hint>
-      )}
     </WalletActionDialog>
   );
 }

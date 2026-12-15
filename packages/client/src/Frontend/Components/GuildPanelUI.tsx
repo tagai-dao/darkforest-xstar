@@ -3,7 +3,7 @@ import { t } from "@frontend/i18n/locale";
 import { useState } from "react";
 import styled from "styled-components";
 
-import { copyText } from "../../Backend/GameLogic/moveOrder";
+import { copyWithNotice } from "@frontend/Utils/copyNotice";
 
 export const List = styled.ul`
   display: grid;
@@ -75,10 +75,8 @@ export function roleName(role: number | undefined) {
 export function useGuildOrderCopy() {
   const [notice, setNotice] = useState("");
   const copy = async (order: string) => {
-    const copied = await copyText(order);
-    setNotice(
-      copied ? t("已复制。请粘贴给 Agent 执行。") : t("复制失败，请重试。"),
-    );
+    setNotice("");
+    await copyWithNotice(order, t("已复制。请粘贴给 Agent 执行。"));
   };
   return { notice, setNotice, copy };
 }

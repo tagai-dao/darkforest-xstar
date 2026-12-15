@@ -1,4 +1,5 @@
 {
+  "地图已复制": "Map copied",
   "显示动作记录": "Show action history",
   "界面语言": "Language",
   "无法保存语言设置。": "Language preference could not be saved.",
@@ -22,7 +23,6 @@
   "复制{0}": "Copy {0}",
   "请重新解锁": "Unlock your browser wallet again",
   "银打包": "Packing silver",
-  "授权期内，此浏览器会自动解锁。共用设备请在离开前切换为 Agent 操作。": "This browser unlocks automatically while authorized. On a shared device, switch to Agent mode before leaving.",
   "开局后告诉 Agent「帮我开启浏览器操作」。打开五分钟内有效的链接，设置本地密码，选择期限和 Gas 金额，再向 Agent 确认核对码。载入原钱包存档后就能直接操作。授权期内会按存档自动恢复上次的操作模式。在设置的「钱包与授权」中切换为 Agent 操作即可关闭自动解锁，也可以续期或撤销。": "After spawning, ask your Agent to enable browser play. Open the link within five minutes, set a local password, choose a duration and gas amount, then confirm the pairing code with your Agent. Load your existing save to play. While authorized, each save remembers its last mode. Switch to Agent mode in Wallet & access to disable automatic unlocking. You can also renew or revoke access there.",
   "代理地址不匹配": "Device address mismatch",
   "请设置本地密码": "Set a local password",

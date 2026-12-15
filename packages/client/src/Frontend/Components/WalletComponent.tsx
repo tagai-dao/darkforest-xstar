@@ -1,3 +1,5 @@
+import { notifyCopy } from "../Utils/copyNotice";
+import { t } from "@frontend/i18n/locale";
 import { address as toEthAddress, addressToHex } from "@df/serde";
 import { Btn } from "@frontend/Components/Btn";
 import { Spacer, Title } from "@frontend/Components/CoreUI";
@@ -46,7 +48,6 @@ export const WalletComponent: React.FC<WalletComponentProps> = ({
     mainWalletBalance: 0n,
     transferAmount: Number(RECOMMENDED_BALANCE) / 1e18,
     txSuccessful: false,
-    pkCopied: false,
     isPlayerRegistered: false,
     isDataLoaded: false, // New state to track if data has been loaded
   });
@@ -198,20 +199,14 @@ export const WalletComponent: React.FC<WalletComponentProps> = ({
     }
   };
 
-  const copyPrivateKey = () => {
-    if (walletClient?.account?.address ?? zeroAddress) {
-      navigator.clipboard
-        .writeText(localStorage.getItem("mud:burnerWallet") as string)
-        .then(() => {
-          setState((prev) => ({ ...prev, pkCopied: true }));
-          setTimeout(
-            () => setState((prev) => ({ ...prev, pkCopied: false })),
-            2000,
-          );
-        })
-        .catch((err) => {
-          console.error("Failed to copy PK:", err);
-        });
+  const copyPrivateKey = async () => {
+    try {
+      const key = localStorage.getItem("mud:burnerWallet");
+      if (!key) return notifyCopy(false, "");
+      await navigator.clipboard.writeText(key);
+      notifyCopy(true, t("已复制"));
+    } catch {
+      notifyCopy(false, "");
     }
   };
 
@@ -296,9 +291,7 @@ export const WalletComponent: React.FC<WalletComponentProps> = ({
                 <Btn onClick={connectWallet}>Generate Burner Wallet</Btn>
             )} */}
       {burnerWalletClient.account && (
-        <Btn onClick={copyPrivateKey}>
-          {state.pkCopied ? "Copied!" : "Copy Game Account Private Key"}
-        </Btn>
+        <Btn onClick={copyPrivateKey}>Copy Game Account Private Key</Btn>
       )}
     </div>
   );
@@ -319,11 +312,6 @@ export const WalletComponent: React.FC<WalletComponentProps> = ({
         {state.txSuccessful && (
           <div>
             <Green>Transaction successful!</Green>
-          </div>
-        )}
-        {state.pkCopied && (
-          <div>
-            <Green>Private key copied!</Green>
           </div>
         )}
       </div>

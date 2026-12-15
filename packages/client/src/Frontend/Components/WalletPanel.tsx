@@ -425,11 +425,6 @@ export function WalletPanel({
               </button>
             </>
           )}
-          <p className="hint">
-            {t(
-              "授权期内，此浏览器会自动解锁。共用设备请在离开前切换为 Agent 操作。",
-            )}
-          </p>
           <div className="actions">
             <button onClick={() => onRequest(t("请为我的浏览器代理补充 Gas"))}>
               <Icon name="gas" />

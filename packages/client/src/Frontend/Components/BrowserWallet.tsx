@@ -27,7 +27,7 @@ import { t } from "../i18n/locale";
 import { WalletPanel } from "./WalletPanel";
 import { API_BASE_URL } from "../Pages/homeLeaderboard";
 import { useUIManager } from "../Utils/AppHooks";
-import { copyText } from "@backend/GameLogic/moveOrder";
+import { copyWithNotice } from "@frontend/Utils/copyNotice";
 
 const Card = styled.div`
   display: grid;
@@ -371,11 +371,6 @@ export function PairBrowser({
                     </label>
                   </>
                 )}
-                <small>
-                  {t(
-                    "授权期内，此浏览器会自动解锁。共用设备请在离开前切换为 Agent 操作。",
-                  )}
-                </small>
                 {!busy && (
                   <label>
                     {existing ? t("输入本地密码") : t("请设置本地密码")}
@@ -581,12 +576,15 @@ function WalletDetails({ scope }: { scope: Scope }) {
       setBusy(false);
     }
   }
-  const prompt = (action: string) =>
-    void copyText(
+  const prompt = (action: string) => {
+    setError("");
+    void copyWithNotice(
       [action, "BSC", scope.world, scope.player, delegate]
         .filter(Boolean)
         .join(" "),
-    ).then((ok) => setError(ok ? t("已复制，请发给 Agent") : t("复制失败")));
+      t("已复制，请发给 Agent"),
+    );
+  };
   return (
     <WalletPanel
       player={scope.player}
@@ -604,11 +602,10 @@ function WalletDetails({ scope }: { scope: Scope }) {
       onRevoke={() => void unlock(true)}
       onAgent={() => void useAgentMode()}
       onRequest={prompt}
-      onCopy={(address) =>
-        void copyText(address).then((ok) =>
-          setError(ok ? t("地址已复制") : t("复制失败")),
-        )
-      }
+      onCopy={(address) => {
+        setError("");
+        void copyWithNotice(address, t("地址已复制"));
+      }}
       onRetry={() => setRetry((n) => n + 1)}
     />
   );

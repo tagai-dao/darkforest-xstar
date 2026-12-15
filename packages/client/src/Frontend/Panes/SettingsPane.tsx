@@ -1,3 +1,4 @@
+import { notifyCopy } from "../Utils/copyNotice";
 import {
   BLOCKCHAIN_NAME,
   FIXED_DIGIT_NUMBER,
@@ -120,10 +121,10 @@ export function SettingsPane({
       try {
         const map = JSON.stringify(chunksAsArray);
         await window.navigator.clipboard.writeText(map);
-        setSuccess("Copied map!");
+        notifyCopy(true, t("地图已复制"));
       } catch (err) {
         console.error(err);
-        setFailure("Failed to export");
+        notifyCopy(false, "");
       }
     } else {
       setFailure("Unable to export map right now.");

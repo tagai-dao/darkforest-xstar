@@ -33,7 +33,6 @@ import { HelpPane } from "../Panes/HelpPane";
 import { HotkeysArtShipPane, HotkeysMainLinePane } from "../Panes/HotKeyPane";
 import { HoverPlanetPane } from "../Panes/HoverPlanetPane";
 import { LeaderboardPane } from "../Panes/LeaderboardPane";
-import { MoveOrderNotice } from "../Panes/MoveOrderNotice";
 import OnboardingPane from "../Panes/OnboardingPane";
 import { PlanetContextPane } from "../Panes/PlanetContextPane";
 import { PlanetDexPane } from "../Panes/PlanetDexPane";
@@ -550,7 +549,6 @@ export function GameWindowLayout({
 
           <HoverPlanetPane />
           <SelectedPlanetSidePane />
-          <MoveOrderNotice />
           <ArtifactHoverPane />
           <SelectedVoyageDisplay />
           {!spectate && <TutorialPane tutorialHook={tutorialHook} />}

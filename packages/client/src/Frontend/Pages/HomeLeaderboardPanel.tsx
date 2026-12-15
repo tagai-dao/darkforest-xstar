@@ -1,3 +1,4 @@
+import { copyWithNotice } from "@frontend/Utils/copyNotice";
 import { t } from "@frontend/i18n/locale";
 import { useRef, useState } from "react";
 import styled from "styled-components";
@@ -363,27 +364,15 @@ function BoardTable({
 
 /** 弹窗：名字 + 完整地址；点地址复制。 */
 function ModalPlayer({ name, address }: { name: string; address: string }) {
-  const [copied, setCopied] = useState(false);
-
-  const copyAddress = async () => {
-    try {
-      await navigator.clipboard.writeText(address);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1500);
-    } catch (error) {
-      console.error(error);
-    }
-  };
-
   return (
     <>
       <PlayerName>{name}</PlayerName>
       <AddressButton
         type="button"
-        title={copied ? t("已复制") : t("点击复制地址")}
-        onClick={() => void copyAddress()}
+        title={t("点击复制地址")}
+        onClick={() => void copyWithNotice(address, t("地址已复制"))}
       >
-        {copied ? t("已复制") : address}
+        {address}
       </AddressButton>
     </>
   );

@@ -1,12 +1,11 @@
 import "./homeTypography.css";
 import "../Styles/reading.css";
 
-import { copyText } from "@backend/GameLogic/moveOrder";
+import { copyWithNotice } from "@frontend/Utils/copyNotice";
 import type { FolderCard } from "@backend/Save/FolderCard";
 import { language, t } from "@frontend/i18n/locale";
 import { getNetworkConfig } from "@mud/getNetworkConfig";
 import { useMUD } from "@mud/MUDContext";
-import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import styled, { css } from "styled-components";
 
@@ -60,33 +59,22 @@ function CopyCommand({
   copiedLabel?: string;
   instruction?: () => string;
 }) {
-  const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
-
-  useEffect(() => {
-    if (status !== "copied") return;
-    const timer = window.setTimeout(() => setStatus("idle"), 3000);
-    return () => window.clearTimeout(timer);
-  }, [status]);
-
-  const copy = async () => {
-    if (instruction)
-      setStatus((await copyText(instruction())) ? "copied" : "failed");
-  };
-
   return (
     <CopyArea>
       <CopyButton
         type="button"
         disabled={!instruction}
-        onClick={() => void copy()}
+        onClick={() => {
+          if (instruction)
+            void copyWithNotice(
+              instruction(),
+              copiedLabel + " · " + t("粘贴到 Agent 对话中发送。"),
+            );
+        }}
       >
-        {status === "copied" ? copiedLabel : label}
-        <span aria-hidden="true">{status === "copied" ? "✓" : "↗"}</span>
+        {label}
+        <span aria-hidden="true">↗</span>
       </CopyButton>
-      <CopyStatus role="status">
-        {status === "copied" && t("粘贴到 Agent 对话中发送。")}
-        {status === "failed" && t("复制失败，请检查浏览器的剪贴板权限后重试。")}
-      </CopyStatus>
     </CopyArea>
   );
 }
@@ -737,17 +725,6 @@ const CopyButton = styled.button`
   &:hover:not(:disabled) {
     border-color: var(--lobby-accent);
     background: #243856;
-  }
-`;
-
-const CopyStatus = styled.p`
-  && {
-    margin-top: 6px;
-    font-size: 12px;
-  }
-
-  &:empty {
-    display: none;
   }
 `;
 

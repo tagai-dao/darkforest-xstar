@@ -1,3 +1,4 @@
+import { MoveOrderNotice } from "@frontend/Panes/MoveOrderNotice";
 import { language } from "@frontend/i18n/locale";
 import { Providers } from "@wallet/Providers";
 import mudConfig from "contracts/mud.config";
@@ -18,6 +19,7 @@ const root = ReactDOM.createRoot(rootElement);
 setup().then(async (result) => {
   root.render(
     <MUDProvider value={result}>
+      <MoveOrderNotice />
       <Providers>
         <App />
       </Providers>
