@@ -101,6 +101,7 @@ export function playEffect(
   src: string,
   volume: number,
   maxDelayMs = Infinity,
+  playbackRate = 1,
 ): void {
   if (volume <= 0) return;
   const requested = performance.now();
@@ -117,6 +118,7 @@ export function playEffect(
     const source = ctx.createBufferSource();
     const gain = ctx.createGain();
     source.buffer = buffer;
+    source.playbackRate.value = playbackRate;
     gain.gain.value = Math.min(1, volume);
     source.connect(gain);
     gain.connect(ctx.destination);

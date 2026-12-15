@@ -94,7 +94,7 @@ class Viewport {
 
   scale: number;
   private isSending = false;
-  private lastGearPoint?: CanvasCoords;
+  private chainTravel = 0;
   private lastGearAt = -Infinity;
 
   private constructor(
@@ -429,7 +429,8 @@ class Viewport {
     }
 
     this.mousedownCoords = canvasCoords;
-    this.lastGearPoint = undefined;
+    this.chainTravel = 0;
+    this.lastGearAt = -Infinity;
 
     const uiManager = this.gameUIManager;
     const uiEmitter = UIEmitter.getInstance();
@@ -477,29 +478,36 @@ class Viewport {
         !ui.isAbandoning() &&
         distL2(canvasCoords, this.mousedownCoords) >= 3 ** 2
       ) {
-        this.soundLaunchLine(
-          origin.location.coords,
-          ui.getHoveringOverCoords(),
-        );
+        const tip = ui.getHoveringOverCoords();
+        const from = origin.location.coords;
+        if (tip && (tip.x !== from.x || tip.y !== from.y)) {
+          this.soundLaunchLine(canvasCoords);
+        }
       }
     }
     this.mouseLastCoords = canvasCoords;
   }
 
-  // 按吸附后的进攻线端点位移计齿。快速移动也限制频率，静止时无需定时器。
-  private soundLaunchLine(from: WorldCoords, to?: WorldCoords) {
-    if (!to || (to.x === from.x && to.y === from.y)) {
-      this.lastGearPoint = undefined;
-      return;
-    }
-    const tip = this.worldToCanvasCoords(to);
+  // One link per 16 CSS pixels of pointer travel, independent of zoom and target snapping.
+  private soundLaunchLine(pointer: CanvasCoords) {
+    if (!this.mouseLastCoords) return;
+    const distance = Math.sqrt(distL2(pointer, this.mouseLastCoords));
+    if (!distance) return;
     const now = performance.now();
-    // 让铰链抬起、回扣的两段声音完整播完，再咬合下一齿。
-    if (now - this.lastGearAt < 185) return;
-    if (this.lastGearPoint && distL2(tip, this.lastGearPoint) < 21 ** 2) return;
-    this.gameUIManager.playGearSound();
+    const elapsed = now - this.lastGearAt;
+    this.chainTravel += distance;
+    if (
+      this.lastGearAt !== -Infinity &&
+      (elapsed < 32 || this.chainTravel < 16)
+    )
+      return;
+
+    // Discard excess whole links after fast sweeps. Never queue clicks after a stop.
+    const speed =
+      elapsed > 180 ? distance / 0.032 : (this.chainTravel * 1000) / elapsed;
+    this.gameUIManager.playGearSound(speed);
+    this.chainTravel = elapsed > 180 ? 0 : this.chainTravel % 16;
     this.lastGearAt = now;
-    this.lastGearPoint = tip;
   }
 
   onMouseUp(canvasCoords: CanvasCoords) {

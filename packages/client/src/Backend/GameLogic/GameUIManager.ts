@@ -104,7 +104,10 @@ import { ViewportEntities } from "./ViewportEntities";
 const MULTI_MOVE_HOVER_DELAY = 500;
 
 const STOPWATCH = "/sounds/stopwatch.wav";
-const GEAR_TEETH = ["/sounds/hinge-lift.wav", "/sounds/hinge-return.wav"];
+const GEAR_TEETH = Array.from(
+  { length: 6 },
+  (_, i) => `/sounds/chain-${i}.wav`,
+);
 // 爆炸声的最短间隔：一次可能连炸好几颗，间隔内只响一次
 const EXPLOSION_COOLDOWN_MS = 800;
 
@@ -1476,8 +1479,6 @@ export class GameUIManager extends EventEmitter {
       }
     }
     uiEmitter.emit(UIEmitterEvent.GamePlanetSelected);
-
-    if (planet?.locationId) this.playClickSound();
 
     // 选中了别的星球（或取消选中），就放弃“使用神器”进行到一半的选择
     this.bombPlan.keepOnlyForPlanet(planet?.locationId);
@@ -2887,8 +2888,16 @@ export class GameUIManager extends EventEmitter {
     this.playUiEffect(STOPWATCH, 70);
   }
 
-  public playGearSound() {
-    this.playUiEffect(GEAR_TEETH[this.nextGearTooth], 70);
+  public playGearSound(speed: number) {
+    if (!this.uiSoundOn()) return;
+    // Speed is in CSS pixels per second. Soften overlapping links at high speed.
+    const drive = Math.min(1, speed / 950);
+    playEffect(
+      GEAR_TEETH[this.nextGearTooth],
+      this.effectVolume() * (1 - 0.35 * drive),
+      35,
+      0.77 + 0.39 * drive,
+    );
     this.nextGearTooth = (this.nextGearTooth + 1) % GEAR_TEETH.length;
   }
 

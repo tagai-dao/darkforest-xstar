@@ -122,6 +122,7 @@ describe("launch line audio", () => {
       worldToCanvasCoords: (p: typeof origin) => p,
       canvasToWorldCoords: (p: typeof origin) => p,
       lastGearAt: -Infinity,
+      chainTravel: 0,
     });
     const move = (x: number, tip = x) => {
       ui.getHoveringOverCoords = () => ({ x: tip, y: 0 });
@@ -129,26 +130,28 @@ describe("launch line audio", () => {
     };
     return { ui, view, move };
   }
-  it("ticks by screen distance, throttles fast movement and stays silent while snapped", () => {
-    const now = vi.spyOn(performance, "now").mockReturnValue(10);
+  it("follows pointer speed even when the target snaps, with no catch-up at rest", () => {
+    const now = vi.spyOn(performance, "now").mockReturnValue(0);
     try {
       const { ui, move } = drag();
       move(2);
       move(18, 0);
       expect(ui.playGearSound).not.toHaveBeenCalled();
       move(24);
-      move(115);
+      now.mockReturnValue(100);
+      move(32, 200);
       expect(ui.playGearSound).toHaveBeenCalledTimes(1);
-      now.mockReturnValue(104);
-      move(115);
-      expect(ui.playGearSound).toHaveBeenCalledTimes(1);
-      now.mockReturnValue(205);
-      move(116);
-      now.mockReturnValue(410);
-      move(140, 116);
-      move(146, 125);
+      now.mockReturnValue(160);
+      move(40, 200);
+      expect(ui.playGearSound).toHaveBeenLastCalledWith(100);
+      now.mockReturnValue(180);
+      move(60);
       expect(ui.playGearSound).toHaveBeenCalledTimes(2);
-      move(151, 138);
+      now.mockReturnValue(200);
+      move(80);
+      expect(ui.playGearSound).toHaveBeenLastCalledWith(1000);
+      now.mockReturnValue(350);
+      move(80, 400);
       expect(ui.playGearSound).toHaveBeenCalledTimes(3);
     } finally {
       now.mockRestore();
