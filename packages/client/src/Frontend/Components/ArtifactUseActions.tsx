@@ -1,4 +1,5 @@
-import { useBrowserMode } from "../Utils/useBrowserMode";
+import { OrderSpinner } from "@frontend/Components/OrderSpinner";
+import { useBrowserMode, useBrowserPending } from "../Utils/useBrowserMode";
 import { isLocatable } from "@df/gamelogic";
 import { getPlanetName } from "@df/procedural";
 import type { Artifact, LocatablePlanet } from "@df/types";
@@ -123,6 +124,8 @@ const COPY_TOOLTIP: Record<ArtifactUseChoice["action"], TooltipName> = {
  * 这样鼠标移上去仍能触发浮窗，把原因显示出来。
  */
 function IconAction({
+  loading,
+  pending,
   name,
   label,
   icon,
@@ -134,6 +137,8 @@ function IconAction({
   name: TooltipName;
   label: string;
   icon: React.ReactNode;
+  loading?: boolean;
+  pending?: boolean;
   disabled?: boolean;
   /** 禁用时的原因，优先显示 */
   reason?: string;
@@ -151,13 +156,15 @@ function IconAction({
       <IconButton
         type="button"
         aria-label={label}
-        aria-disabled={disabled}
-        $disabled={disabled}
+        disabled={pending}
+        aria-busy={loading}
+        aria-disabled={disabled || pending}
+        $disabled={disabled || !!pending}
         onClick={() => {
           if (!disabled) onClick();
         }}
       >
-        {icon}
+        {loading ? <OrderSpinner /> : icon}
       </IconButton>
     </TooltipTrigger>
   );
@@ -277,6 +284,7 @@ export function ArtifactUseActions({
 }) {
   const uiManager = useUIManager();
   const direct = useBrowserMode();
+  const pending = useBrowserPending();
   const account = useAccount(uiManager);
   const [clock, setClock] = useState(() => readClock(uiManager));
   // 充能和飞行按墙上的秒往前走，每秒读一次当前 tick。
@@ -464,6 +472,8 @@ export function ArtifactUseActions({
                   }[choice.action]
                 : choice.label
             }
+            pending={!!pending && choice.action !== "land"}
+            loading={pending === `artifact:${artifact.id}:${choice.action}`}
             icon={<Icon />}
             disabled={disabled}
             reason={reason}

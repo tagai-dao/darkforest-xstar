@@ -1,3 +1,4 @@
+import { WalletStatus, StatusStack } from "./BrowserWallet";
 import { CONTRACT_PRECISION, EMPTY_ADDRESS } from "@df/constants";
 import { formatWholeToken, getMaterialScoreMultiplier } from "@df/gamelogic";
 import { locationIdFromHexStr } from "@df/serde";
@@ -52,20 +53,24 @@ import {
 import { StakedNftPreview } from "./StakedNftPreview";
 import { TokenPurchase } from "./TokenPurchase";
 
-const Panel = styled.div`
-  position: fixed;
-  top: 52px;
-  right: 16px;
-  z-index: 6;
+const InfoPanel = styled.div`
   box-sizing: border-box;
-  width: min(288px, calc(100% - 32px));
+  min-height: 0;
   padding: 12px 14px;
-  max-height: calc(100dvh - 70px);
   overflow-y: auto;
   ${mapPanel}
   font-size: 12px;
   line-height: 1.7;
 `;
+
+function Panel({ children }: { children: React.ReactNode }) {
+  return (
+    <StatusStack data-status-stack>
+      <WalletStatus />
+      <InfoPanel data-public-status>{children}</InfoPanel>
+    </StatusStack>
+  );
+}
 
 const HomeNotice = styled.div`
   position: fixed;
@@ -707,7 +712,7 @@ export function PublicGameStatus({
 
   return (
     <>
-      <Panel data-public-status>
+      <Panel>
         <TitleRow data-expanded={!collapsed}>
           <Title>{t("游戏信息")}</Title>
           <RefreshButton type="button" disabled={refreshing} onClick={refresh}>

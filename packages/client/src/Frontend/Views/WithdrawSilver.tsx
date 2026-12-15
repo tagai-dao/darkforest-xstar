@@ -1,4 +1,5 @@
-import { useBrowserMode } from "../Utils/useBrowserMode";
+import { OrderSpinner } from "@frontend/Components/OrderSpinner";
+import { useBrowserMode, useBrowserPending } from "../Utils/useBrowserMode";
 import { submitBrowserOrder } from "@backend/BrowserWallet/orders";
 import { isUnconfirmedWithdrawSilverTx } from "@df/serde";
 import type { Planet } from "@df/types";
@@ -107,6 +108,7 @@ export function WithdrawSilver({
 }) {
   const uiManager = useUIManager();
   const direct = useBrowserMode();
+  const pending = useBrowserPending();
 
   const [error, setError] = useState<boolean>(false);
   const [amt, setAmt] = useState<number | undefined>(0);
@@ -123,7 +125,14 @@ export function WithdrawSilver({
         displayAmount: silver,
         entryFeeWei: uiManager.getGameManager().getTransactionFee(),
       });
-      if (submitBrowserOrder(uiManager, text)) return;
+      if (
+        submitBrowserOrder(
+          uiManager,
+          text,
+          `silver:${wrapper.value.locationId}`,
+        )
+      )
+        return;
       void copyText(text).then((copied) => {
         UIEmitter.getInstance().emit(UIEmitterEvent.MoveOrderCopied, {
           text,
@@ -177,10 +186,13 @@ export function WithdrawSilver({
           <TooltipTrigger name={TooltipName.WithdrawSilverButton}>
             <Btn
               onClick={() => withdraw(amt)}
-              disabled={withdrawing || empty || !enough}
+              aria-busy={pending === `silver:${wrapper.value.locationId}`}
+              disabled={!!pending || withdrawing || empty || !enough}
             >
               <TextWrapper>
-                {withdrawing && enough ? (
+                {pending === `silver:${wrapper.value.locationId}` ? (
+                  <OrderSpinner />
+                ) : withdrawing && enough ? (
                   <LoadingSpinner initialText="Withdrawing..." />
                 ) : (
                   buttonLabel

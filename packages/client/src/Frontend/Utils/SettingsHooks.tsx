@@ -81,6 +81,7 @@ const defaultSettings: Record<Setting, string> = {
   [Setting.ForceReloadEmbeddedPlugins]: "false",
   [Setting.PaneVisible]: "true",
   [Setting.BottomHotkeyVisible]: "true",
+  [Setting.ShowActionHistory]: "true",
   [Setting.DisabledAnimations]: "none",
   [Setting.EffectsEnabled]: "true",
   [Setting.EffectsVolume]: "2",
@@ -207,7 +208,11 @@ export function useSetting(
   setting: Setting,
 ): [string, (newValue: string | undefined) => void] {
   const contractAddress = uiManager.getContractAddress();
-  const account = uiManager.getEthConnection().getAddress();
+  // Redpill saves can share a connection but have different player addresses.
+  const account =
+    setting === Setting.ShowActionHistory
+      ? uiManager.getAccount()
+      : uiManager.getEthConnection().getAddress();
   const config = { contractAddress, account };
   const [settingValue, setSettingValue] = useState(() =>
     getSetting(config, setting),

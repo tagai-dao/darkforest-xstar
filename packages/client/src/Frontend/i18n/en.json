@@ -1,4 +1,11 @@
 {
+  "显示动作记录": "Show action history",
+  "界面语言": "Language",
+  "无法保存语言设置。": "Language preference could not be saved.",
+  "浏览器": "Browser",
+  "已确认": "Confirmed",
+  "等待确认": "Pending",
+  "交易失败": "Failed",
   "浏览器操作": "Browser mode",
   "读取中…": "Checking…",
   "已授权": "Authorized",

@@ -29,9 +29,11 @@ import { Settings } from "./Settings";
 
 export function GameCinematics({
   ready,
+  historySetting,
   blocked,
 }: {
   ready: boolean;
+  historySetting?: [boolean, (visible: boolean) => void];
   blocked: boolean;
 }) {
   const ui = useUIManager();
@@ -187,6 +189,7 @@ export function GameCinematics({
   return (
     <>
       <Settings
+        historySetting={historySetting}
         audio={[
           {
             label: t("背景音乐"),

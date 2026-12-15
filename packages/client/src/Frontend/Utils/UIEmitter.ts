@@ -19,6 +19,7 @@ export type OrderCopyResult = {
 export const enum UIEmitterEvent {
   GamePlanetSelected = "GamePlanetSelected",
   CenterPlanet = "CenterPlanet",
+  OpenWalletSettings = "OpenWalletSettings",
   WindowResize = "WindowResize",
 
   UIChange = "UIChange", // whenever you collapse, etc.

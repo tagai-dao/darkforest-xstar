@@ -50,7 +50,14 @@ export function copyArtifactOrder(input: {
     mirrorY: hashConfig.perlinMirrorY,
     entryFeeWei: uiManager.getGameManager().getTransactionFee(),
   });
-  if (submitBrowserOrder(uiManager, text)) return;
+  if (
+    submitBrowserOrder(
+      uiManager,
+      text,
+      `artifact:${artifact.id}:${choice.action}`,
+    )
+  )
+    return;
   void copyText(text).then((copied) => {
     UIEmitter.getInstance().emit(UIEmitterEvent.MoveOrderCopied, {
       text,

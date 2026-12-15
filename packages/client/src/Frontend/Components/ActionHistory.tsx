@@ -1,9 +1,25 @@
+import {
+  historyKey,
+  mergeActions,
+  watchActions,
+  type BrowserAction,
+} from "@backend/BrowserWallet/history";
+import { locationIdFromDecStr } from "@df/serde";
+import { formatUnits, getAddress } from "viem";
+import { materialNames } from "../Utils/materialColor";
 import { ArtifactType } from "@df/types";
 import { t } from "@frontend/i18n/locale";
 import { useComponentValue } from "@latticexyz/react";
 import { encodeEntity } from "@latticexyz/store-sync/recs";
 import { useMUD } from "@mud/MUDContext";
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import styled from "styled-components";
 
 import type {
@@ -154,6 +170,21 @@ const ActionType = styled.span<{ $tone: keyof typeof actionTone }>`
   font-weight: 650;
 `;
 
+const TxLink = styled.a`
+  color: #81e5cd;
+  margin-right: 6px;
+  text-decoration: none;
+  &[data-state="pending"] {
+    color: #f2cf8d;
+  }
+  &[data-state="reverted"] {
+    color: #ff9cad;
+  }
+  &:hover {
+    text-decoration: underline;
+  }
+`;
+
 const Strategy = styled.span`
   margin-right: 6px;
   color: #9fb2c9;
@@ -187,6 +218,7 @@ const Empty = styled.p`
 `;
 
 const actionTypes = new Map<string, [string, keyof typeof actionTone]>([
+  ["revoke", [t("撤销授权"), "neutral"]],
   ["spawn", [t("出生"), "navigation"]],
   ["move", [t("舰队出航"), "navigation"]],
   ["revert-move", [t("召回舰队"), "navigation"]],
@@ -279,8 +311,63 @@ function FoundArtifactMetadata({ id }: { id: number }) {
 }
 
 /** 收起时只渲染最新三条。展开后保留完整记录。 */
-export function ActionHistory({ actions }: { actions: ActionRecord[] }) {
+export function ActionHistory({
+  actions: agent,
+  visible = true,
+}: {
+  actions: ActionRecord[];
+  visible?: boolean;
+}) {
   const uiManager = useUIManager();
+  const player = uiManager.getAccount();
+  const key = player
+    ? historyKey({
+        player: getAddress(player),
+        world: getAddress(uiManager.getContractAddress()),
+      })
+    : undefined;
+  const [local, setLocal] = useState<{ key: string; rows: BrowserAction[] }>();
+  useEffect(() => {
+    if (!key) return;
+    return watchActions(key, (rows) => setLocal({ key, rows }));
+  }, [key]);
+  const actions = useMemo(
+    () => mergeActions(agent, local && local.key === key ? local.rows : []),
+    [agent, key, local],
+  );
+  const location = (hash?: string) => {
+    if (!hash) return "";
+    try {
+      const id = locationIdFromDecStr(hash);
+      const coords = uiManager.getLocationOfPlanet(id)?.coords;
+      return coords ? `(${coords.x}, ${coords.y})` : `#${id.slice(-8)}`;
+    } catch {
+      return "";
+    }
+  };
+  const describe = (row: BrowserAction) => {
+    const route = [location(row.from), location(row.to)]
+      .filter(Boolean)
+      .join(" → ");
+    const unit =
+      row.material === undefined
+        ? t("能量")
+        : row.material === 0
+          ? t("银")
+          : materialNames[row.material];
+    const amount =
+      row.amount && /^\d+$/.test(row.amount)
+        ? formatUnits(BigInt(row.amount), 3) + " " + unit
+        : "";
+    return [
+      route,
+      row.branch && t(row.branch),
+      row.item && "#" + row.item,
+      amount,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  };
   const [open, setOpen] = useState(false);
   const titleId = useId();
   const listId = useId();
@@ -303,7 +390,9 @@ export function ActionHistory({ actions }: { actions: ActionRecord[] }) {
     if (open && box && followLatest.current) {
       box.scrollTop = box.scrollHeight;
     }
-  }, [actions, open]);
+  }, [actions, open, visible]);
+
+  if (!visible) return null;
 
   return (
     <List $open={open} aria-labelledby={titleId}>
@@ -346,7 +435,8 @@ export function ActionHistory({ actions }: { actions: ActionRecord[] }) {
             const [label, tone] =
               actionTypes.get(action.action) ??
               ([action.action, "neutral"] as const);
-            const detail = action.detail ?? "";
+            const browser = "status" in action ? action : undefined;
+            const detail = browser ? describe(browser) : (action.detail ?? "");
             // 新日志已包含名称和稀有度，只给以神器编号结尾的旧记录补显示。
             const foundArtifactId =
               action.action === "find-artifact"
@@ -366,6 +456,22 @@ export function ActionHistory({ actions }: { actions: ActionRecord[] }) {
                   <ActionType $tone={tone} title={action.action}>
                     {label}
                   </ActionType>
+                  {browser && (
+                    <TxLink
+                      href={`https://bscscan.com/tx/${browser.tx}`}
+                      title={browser.tx}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      data-state={browser.status}
+                    >
+                      {t("浏览器")} ·{" "}
+                      {browser.status === "success"
+                        ? t("已确认")
+                        : browser.status === "pending"
+                          ? t("等待确认")
+                          : t("交易失败")}
+                    </TxLink>
+                  )}
                   {action.strategy && <Strategy>{action.strategy}</Strategy>}
                   {actionTextParts(detail).map((part, partIndex) =>
                     part.kind === "text" ? (

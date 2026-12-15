@@ -1,4 +1,5 @@
-import { useBrowserMode } from "../Utils/useBrowserMode";
+import { OrderSpinner } from "@frontend/Components/OrderSpinner";
+import { useBrowserMode, useBrowserPending } from "../Utils/useBrowserMode";
 import { submitBrowserOrder } from "@backend/BrowserWallet/orders";
 import { formatCompact, formatNumber } from "@df/gamelogic";
 import { getPlanetName } from "@df/procedural";
@@ -284,6 +285,7 @@ export function SelectedVoyagePane({
 }: SelectedVoyagePaneProps) {
   const uiManager = useUIManager();
   const direct = useBrowserMode();
+  const pending = useBrowserPending();
 
   // Drag and drop state
   const [position, setPosition] = useState<{ x: number; y: number }>(() => {
@@ -368,7 +370,7 @@ export function SelectedVoyagePane({
       toPlanetId: voyage.toPlanet,
       entryFeeWei: uiManager.getGameManager().getTransactionFee(),
     });
-    if (submitBrowserOrder(uiManager, text)) return;
+    if (submitBrowserOrder(uiManager, text, `revert:${voyage.eventId}`)) return;
     void copyText(text).then((copied) => {
       UIEmitter.getInstance().emit(UIEmitterEvent.MoveOrderCopied, {
         text,
@@ -625,10 +627,17 @@ export function SelectedVoyagePane({
               <>
                 <RevertButton
                   onClick={copyRevert}
-                  disabled={!canRevert}
+                  disabled={!!pending || !canRevert}
+                  aria-busy={pending === `revert:${voyage.eventId}`}
                   title={revertNote}
                 >
-                  {direct ? t("取消航行") : t("复制取消航行")}
+                  {pending === `revert:${voyage.eventId}` ? (
+                    <OrderSpinner />
+                  ) : direct ? (
+                    t("取消航行")
+                  ) : (
+                    t("复制取消航行")
+                  )}
                 </RevertButton>
                 <ConfirmMessage>{revertNote}</ConfirmMessage>
               </>

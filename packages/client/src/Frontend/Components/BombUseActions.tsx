@@ -1,4 +1,5 @@
-import { useBrowserMode } from "../Utils/useBrowserMode";
+import { OrderSpinner } from "@frontend/Components/OrderSpinner";
+import { useBrowserMode, useBrowserPending } from "../Utils/useBrowserMode";
 import { isLocatable } from "@df/gamelogic";
 import { getPlanetName } from "@df/procedural";
 import type { Artifact, LocatablePlanet, LocationId } from "@df/types";
@@ -62,6 +63,7 @@ export function BombUseActions({
 }: Props) {
   const uiManager = useUIManager();
   const direct = useBrowserMode();
+  const pending = useBrowserPending();
   const [clock, setClock] = useState(() => readClock(uiManager));
 
   // 充能、飞行、倒计时都按 tick 走，每秒读一次当前 tick。
@@ -247,6 +249,8 @@ export function BombUseActions({
             label={direct ? t("充能") : t("复制充能")}
             primary
             reason={copyDisabledReason(junkOk, levelOk, !target)}
+            pending={!!pending}
+            loading={pending === `artifact:${artifact.id}:charge`}
             onClick={() => copy("charge", target)}
           />
           {(artifact.charge ?? 0) > 0 && (
@@ -274,6 +278,8 @@ export function BombUseActions({
               label={direct ? t("激活") : t("复制激活")}
               primary
               reason={copyDisabledReason(junkOk, levelOk, false)}
+              pending={!!pending}
+              loading={pending === `artifact:${artifact.id}:activate`}
               onClick={() => copy("activate", planet)}
             />
           </Row>
@@ -373,6 +379,8 @@ export function BombUseActions({
             <ActionButton
               label={direct ? t("关闭") : t("复制关闭")}
               reason={copyDisabledReason(junkOk, levelOk, false)}
+              pending={!!pending}
+              loading={pending === `artifact:${artifact.id}:shutdown`}
               onClick={() => copy("shutdown")}
             />
           )}
@@ -442,6 +450,8 @@ function TargetInfo({
 
 /** 文字按钮。不可用时用 aria-disabled 置灰，悬浮仍能看到原因。 */
 function ActionButton({
+  loading,
+  pending,
   label,
   reason,
   primary = false,
@@ -451,6 +461,8 @@ function ActionButton({
   /** 不可用的原因；没有则可点 */
   reason?: string;
   primary?: boolean;
+  loading?: boolean;
+  pending?: boolean;
   onClick: () => void;
 }) {
   const disabled = reason !== undefined;
@@ -459,14 +471,16 @@ function ActionButton({
       <Button
         type="button"
         title={reason}
-        aria-disabled={disabled}
-        $disabled={disabled}
+        disabled={pending}
+        aria-busy={loading}
+        aria-disabled={disabled || pending}
+        $disabled={disabled || !!pending}
         $primary={primary}
         onClick={() => {
           if (!disabled) onClick();
         }}
       >
-        {label}
+        {loading ? <OrderSpinner /> : label}
       </Button>
       {disabled && <Note>{reason}</Note>}
     </>

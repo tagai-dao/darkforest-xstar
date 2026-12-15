@@ -1,3 +1,5 @@
+import { browserAction, waitForAction } from "./history";
+import { beginAction } from "./pending";
 import { confirmedExchange } from "./exchange";
 import { locationIdFromDecStr } from "@df/serde";
 import { getMaterialScoreMultiplier } from "@df/gamelogic";
@@ -31,7 +33,7 @@ import {
   type Session,
 } from "./session";
 
-type Order = {
+export type Order = {
   call: string;
   planetHash: string;
   entryFeeWei?: string;
@@ -158,7 +160,7 @@ async function send(s: Session, o: Order, name: string) {
   if (session() !== s) throw Error(t("授权已失效"));
   const hash = await wallet.writeContract(request);
   announce(t("已提交，等待链上确认") + " · " + hash.slice(0, 10));
-  const receipt = await chain.waitForTransactionReceipt({ hash });
+  const receipt = await waitForAction(s, browserAction(name, hash, o));
   if (receipt.status !== "success") throw Error(t("交易未成功"));
   if (name === "withdrawSilver" || name === "withdrawMaterial") {
     const material = name === "withdrawSilver" ? 0 : o.materialType;
@@ -182,8 +184,11 @@ async function send(s: Session, o: Order, name: string) {
   announce(t("链上已确认") + " · " + hash.slice(0, 10));
 }
 
-let busy = false;
-export function submitBrowserOrder(ui: GameUIManager, text: string) {
+export function submitBrowserOrder(
+  ui: GameUIManager,
+  text: string,
+  action?: string,
+) {
   const s = session();
   if (
     !s ||
@@ -197,19 +202,17 @@ export function submitBrowserOrder(ui: GameUIManager, text: string) {
     (o.call === "df__move" && (o.artifactId !== "0" || o.population === "0"))
   )
     return false;
-  if (busy) {
+  const release = beginAction(action ?? o.call);
+  if (!release) {
     announce(t("上一笔操作确认后请重试"));
     return true;
   }
-  busy = true;
   const run = async () => {
     if (o.phase === "prospect-then-find") await send(s, o, "prospectPlanet");
     await send(s, o, o.call.slice(4));
   };
   void run()
     .catch((e) => announce(e.shortMessage || e.message || t("交易未成功")))
-    .finally(() => {
-      busy = false;
-    });
+    .finally(release);
   return true;
 }

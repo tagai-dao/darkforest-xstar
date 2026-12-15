@@ -1,3 +1,4 @@
+import { pendingAction, subscribePending, beginAction } from "./pending";
 import { afterEach, expect, it, vi } from "vitest";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { getAddress, zeroHash } from "viem";
@@ -119,3 +120,61 @@ it.each([
     }
   },
 );
+
+it.each(["success", "reverted"] as const)(
+  "locks synchronously until a %s receipt, even on repeated clicks",
+  async (status) => {
+    const account = privateKeyToAccount(generatePrivateKey());
+    sessions.switchSession({ player, world, account, expires: 123 });
+    vi.spyOn(sessions, "grantState").mockResolvedValue({
+      control: world,
+      authorized: true,
+      balance: 1n,
+      expires: 123,
+    });
+    vi.spyOn(sessions.chain, "simulateContract").mockResolvedValue({
+      request: {},
+    } as never);
+    const write = vi
+      .spyOn(sessions.wallet, "writeContract")
+      .mockResolvedValue(zeroHash);
+    let finish!: () => void;
+    const wait = vi
+      .spyOn(sessions.chain, "waitForTransactionReceipt")
+      .mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            finish = () => resolve({ status } as never);
+          }),
+      );
+    const events: (string | undefined)[] = [];
+    const unsubscribe = subscribePending(() => events.push(pendingAction()));
+    try {
+      expect(submitBrowserOrder(ui, upgrade, "upgrade:42:1")).toBe(true);
+      expect(pendingAction()).toBe("upgrade:42:1");
+      expect(submitBrowserOrder(ui, upgrade, "upgrade:42:1")).toBe(true);
+      await vi.waitFor(() => expect(wait).toHaveBeenCalledTimes(1));
+      expect(beginAction("revoke")).toBeUndefined();
+      expect(submitBrowserOrder(ui, upgrade, "upgrade:42:2")).toBe(true);
+      expect(pendingAction()).toBe("upgrade:42:1");
+      finish();
+      await vi.waitFor(() => expect(pendingAction()).toBeUndefined());
+      expect(events).toEqual(["upgrade:42:1", undefined]);
+      expect(write).toHaveBeenCalledTimes(1);
+    } finally {
+      unsubscribe();
+    }
+  },
+);
+it("unlocks after failed preparation without sending a transaction", async () => {
+  const account = privateKeyToAccount(generatePrivateKey());
+  sessions.switchSession({ player, world, account, expires: 123 });
+  vi.spyOn(sessions, "grantState").mockRejectedValue(new Error("offline"));
+  const write = vi
+    .spyOn(sessions.wallet, "writeContract")
+    .mockResolvedValue(zeroHash);
+  submitBrowserOrder(ui, upgrade);
+  expect(pendingAction()).toBe("df__upgradePlanet");
+  await vi.waitFor(() => expect(pendingAction()).toBeUndefined());
+  expect(write).not.toHaveBeenCalled();
+});

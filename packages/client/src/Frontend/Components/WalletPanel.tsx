@@ -1,3 +1,4 @@
+import { OrderSpinner } from "./OrderSpinner";
 import { useState } from "react";
 import styled from "styled-components";
 import { formatEther, type Address } from "viem";
@@ -276,6 +277,7 @@ type Props = {
   failed: boolean;
   loading: boolean;
   busy: boolean;
+  revoking: boolean;
   feedback: string;
   password: string;
   onPassword: (value: string) => void;
@@ -295,6 +297,7 @@ export function WalletPanel({
   failed,
   loading,
   busy,
+  revoking,
   feedback,
   password,
   onPassword,
@@ -462,13 +465,13 @@ export function WalletPanel({
                       </button>
                       <button
                         disabled={busy}
+                        aria-busy={revoking}
                         className="danger"
                         onClick={() => {
-                          setConfirm(false);
                           onRevoke();
                         }}
                       >
-                        {t("确认撤销")}
+                        {revoking ? <OrderSpinner /> : t("确认撤销")}
                       </button>
                     </div>
                   </>

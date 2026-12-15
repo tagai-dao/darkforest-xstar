@@ -1,3 +1,5 @@
+import { useBrowserPending } from "@frontend/Utils/useBrowserMode";
+import { OrderSpinner } from "@frontend/Components/OrderSpinner";
 import { submitBrowserOrder } from "@backend/BrowserWallet/orders";
 import { EMPTY_ADDRESS } from "@df/constants";
 import { isLocatable } from "@df/gamelogic";
@@ -40,6 +42,8 @@ export function ManageJunkButton({
 }) {
   const uiManager = useUIManager();
   const planet = wrapper.value;
+  const pending = useBrowserPending();
+  const submitting = pending === `junk:${planet?.locationId}`;
   const account = uiManager.getAccount();
 
   const preAddJunkCheck = useMemo(() => {
@@ -71,7 +75,8 @@ export function ManageJunkButton({
       mirrorY: hashConfig.perlinMirrorY,
       entryFeeWei: uiManager.getGameManager().getTransactionFee(),
     });
-    if (submitBrowserOrder(uiManager, text)) return;
+    if (submitBrowserOrder(uiManager, text, `junk:${planet.locationId}`))
+      return;
     void copyText(text).then((copied) => {
       UIEmitter.getInstance().emit(UIEmitterEvent.MoveOrderCopied, {
         text,
@@ -137,11 +142,14 @@ export function ManageJunkButton({
           shortcutText={TOGGLE_MANAGE_JUNK}
           onClick={handleAction}
           onShortcutPressed={handleAction}
-          disabled={adding || clearing}
+          aria-busy={submitting}
+          disabled={(!!pending && !!preAddJunkCheck) || adding || clearing}
         >
           {preAddJunkCheck && (
             <TextWrapper>
-              {adding ? (
+              {submitting ? (
+                <OrderSpinner />
+              ) : adding ? (
                 <LoadingSpinner initialText="Adding Junk..." />
               ) : (
                 t("登记")

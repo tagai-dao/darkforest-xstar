@@ -1,3 +1,4 @@
+import { WalletStatus, StatusStack } from "../Components/BrowserWallet";
 import type { GameManager } from "@backend/GameLogic/GameManager";
 import type { ModalId } from "@df/types";
 import { ModalName, Setting } from "@df/types";
@@ -88,6 +89,10 @@ export function GameWindowLayout({
   onReturnHome?: () => void;
 }) {
   const uiManager = useUIManager();
+  const historySetting = useBooleanSetting(
+    uiManager,
+    Setting.ShowActionHistory,
+  );
   const [mapInputReady, setMapInputReady] = useState(false);
   const { guideStart, openGuide, closeGuide } = useNewPlayerGuide(
     uiManager,
@@ -373,13 +378,21 @@ export function GameWindowLayout({
     <WindowWrapper>
       <GameCinematics
         key={account ?? "guest"}
+        historySetting={showPublicStatus ? historySetting : undefined}
         ready={mapInputReady}
         blocked={guideStart !== undefined}
       />
+      {!showPublicStatus && (
+        <StatusStack>
+          <WalletStatus />
+        </StatusStack>
+      )}
       {showPublicStatus && (
         <PublicGameStatus homeReady={homeReady} onOpenGuide={openGuide} />
       )}
-      {showPublicStatus && <ActionHistory actions={actions} />}
+      {showPublicStatus && (
+        <ActionHistory actions={actions} visible={historySetting[0]} />
+      )}
       {showPublicStatus && mapInputReady && guideStart !== undefined && (
         <NewPlayerGuide
           key={guideStart}

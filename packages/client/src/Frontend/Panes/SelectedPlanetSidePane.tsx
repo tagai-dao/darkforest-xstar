@@ -1,4 +1,5 @@
-import { useBrowserMode } from "../Utils/useBrowserMode";
+import { OrderSpinner } from "@frontend/Components/OrderSpinner";
+import { useBrowserMode, useBrowserPending } from "../Utils/useBrowserMode";
 import { submitBrowserOrder } from "@backend/BrowserWallet/orders";
 import { EMPTY_ADDRESS } from "@df/constants";
 import { isLocatable } from "@df/gamelogic";
@@ -34,7 +35,7 @@ import UIEmitter, { UIEmitterEvent } from "../Utils/UIEmitter";
 import { PlanetCard, PlanetCardMetadata } from "../Views/PlanetCard";
 import { getMaterialColor } from "./PlanetMaterialsPane";
 
-const STATUS_SELECTOR = "[data-public-status]";
+const STATUS_SELECTOR = "[data-status-stack]";
 const PANEL_GAP = 8;
 const DEFAULT_TOP = 72;
 
@@ -91,6 +92,7 @@ function canConvertToScore(amount: number, cap: number): boolean {
 function DepartureSliders({ planet }: { planet: LocatablePlanet }) {
   const uiManager = useUIManager();
   const direct = useBrowserMode();
+  const pending = useBrowserPending();
   const [energyPercent, setEnergyPercent] = useState(50);
   const [silverPercent, setSilverPercent] = useState(0);
   const [carryPercents, setCarryPercents] = useState<Record<number, number>>(
@@ -155,7 +157,14 @@ function DepartureSliders({ planet }: { planet: LocatablePlanet }) {
       displayAmount: amount,
       entryFeeWei: uiManager.getGameManager().getTransactionFee(),
     });
-    if (submitBrowserOrder(uiManager, text)) return;
+    if (
+      submitBrowserOrder(
+        uiManager,
+        text,
+        `material:${planet.locationId}:${material.materialId}`,
+      )
+    )
+      return;
     void copyText(text).then((copied) => {
       UIEmitter.getInstance().emit(UIEmitterEvent.MoveOrderCopied, {
         text,
@@ -179,7 +188,8 @@ function DepartureSliders({ planet }: { planet: LocatablePlanet }) {
       displayAmount: silverScoreAmount,
       entryFeeWei: uiManager.getGameManager().getTransactionFee(),
     });
-    if (submitBrowserOrder(uiManager, text)) return;
+    if (submitBrowserOrder(uiManager, text, `silver:${planet.locationId}`))
+      return;
     void copyText(text).then((copied) => {
       UIEmitter.getInstance().emit(UIEmitterEvent.MoveOrderCopied, {
         text,
@@ -240,10 +250,17 @@ function DepartureSliders({ planet }: { planet: LocatablePlanet }) {
           <CopyScore
             type="button"
             data-guide-target="convert-score"
-            disabled={!silverScoreReady}
+            disabled={!!pending || !silverScoreReady}
+            aria-busy={pending === `silver:${planet.locationId}`}
             onClick={copySilverScore}
           >
-            {direct ? t("换分") : t("复制换分")}
+            {pending === `silver:${planet.locationId}` ? (
+              <OrderSpinner />
+            ) : direct ? (
+              t("换分")
+            ) : (
+              t("复制换分")
+            )}
           </CopyScore>
         </Row>
       )}
@@ -306,10 +323,21 @@ function DepartureSliders({ planet }: { planet: LocatablePlanet }) {
                 <CopyScore
                   type="button"
                   data-guide-target="convert-score"
-                  disabled={!ready}
+                  disabled={!!pending || !ready}
+                  aria-busy={
+                    pending ===
+                    `material:${planet.locationId}:${material.materialId}`
+                  }
                   onClick={() => copyScore(material)}
                 >
-                  {direct ? t("换分") : t("复制换分")}
+                  {pending ===
+                  `material:${planet.locationId}:${material.materialId}` ? (
+                    <OrderSpinner />
+                  ) : direct ? (
+                    t("换分")
+                  ) : (
+                    t("复制换分")
+                  )}
                 </CopyScore>
               </Row>
             );
@@ -412,6 +440,7 @@ function nextUpgradeSilver(planet: LocatablePlanet): number {
  * 普通星球银够下一档时，可以复制射程、速度或防御的升级。
  */
 function UpgradeCopy({ planet }: { planet: LocatablePlanet }) {
+  const pending = useBrowserPending();
   const uiManager = useUIManager();
   const account = useAccount(uiManager);
   const owned =
@@ -445,7 +474,14 @@ function UpgradeCopy({ planet }: { planet: LocatablePlanet }) {
       defenseTimes: branch.defenseTimes,
       entryFeeWei: uiManager.getGameManager().getTransactionFee(),
     });
-    if (submitBrowserOrder(uiManager, text)) return;
+    if (
+      submitBrowserOrder(
+        uiManager,
+        text,
+        `upgrade:${planet.locationId}:${branch.index}`,
+      )
+    )
+      return;
     void copyText(text).then((copied) => {
       UIEmitter.getInstance().emit(UIEmitterEvent.MoveOrderCopied, {
         text,
@@ -483,10 +519,19 @@ function UpgradeCopy({ planet }: { planet: LocatablePlanet }) {
             </TierPrice>
             <CopyScore
               type="button"
-              disabled={!enoughSilver || branchFull}
+              disabled={!!pending || !enoughSilver || branchFull}
+              aria-busy={
+                pending === `upgrade:${planet.locationId}:${branch.index}`
+              }
               onClick={() => copyUpgrade(branch)}
             >
-              {branchFull ? t("已满") : t("升级")}
+              {pending === `upgrade:${planet.locationId}:${branch.index}` ? (
+                <OrderSpinner />
+              ) : branchFull ? (
+                t("已满")
+              ) : (
+                t("升级")
+              )}
             </CopyScore>
           </TierLine>
         );
@@ -499,6 +544,7 @@ function UpgradeCopy({ planet }: { planet: LocatablePlanet }) {
  * 自己占领的星球可以复制登记和清除。清除自己的星球会把它放弃。
  */
 function JunkCopy({ planet }: { planet: LocatablePlanet }) {
+  const pending = useBrowserPending();
   const uiManager = useUIManager();
   const account = useAccount(uiManager);
   const owned = sameAddress(planet.owner, account);
@@ -519,7 +565,8 @@ function JunkCopy({ planet }: { planet: LocatablePlanet }) {
       mirrorY: hashConfig.perlinMirrorY,
       entryFeeWei: uiManager.getGameManager().getTransactionFee(),
     });
-    if (submitBrowserOrder(uiManager, text)) return;
+    if (submitBrowserOrder(uiManager, text, `junk:${planet.locationId}`))
+      return;
     void copyText(text).then((copied) => {
       UIEmitter.getInstance().emit(UIEmitterEvent.MoveOrderCopied, {
         text,
@@ -555,9 +602,15 @@ function JunkCopy({ planet }: { planet: LocatablePlanet }) {
         <CopyScore
           type="button"
           data-guide-target={junkIsMine ? undefined : "add-junk"}
+          disabled={!!pending}
+          aria-busy={pending === `junk:${planet.locationId}`}
           onClick={copyAdd}
         >
-          {t("登记")}
+          {pending === `junk:${planet.locationId}` ? (
+            <OrderSpinner />
+          ) : (
+            t("登记")
+          )}
         </CopyScore>
       </TierLine>
       <TierLine>
@@ -606,6 +659,7 @@ function artifactPhase(
 function ArtifactCopy({ planet }: { planet: LocatablePlanet }) {
   const uiManager = useUIManager();
   const direct = useBrowserMode();
+  const pending = useBrowserPending();
   const account = useAccount(uiManager);
   const blockNumber = useEmitterValue(
     uiManager.getEthConnection().blockNumber$,
@@ -633,7 +687,8 @@ function ArtifactCopy({ planet }: { planet: LocatablePlanet }) {
       phase,
       entryFeeWei: uiManager.getGameManager().getTransactionFee(),
     });
-    if (submitBrowserOrder(uiManager, text)) return;
+    if (submitBrowserOrder(uiManager, text, `find:${planet.locationId}`))
+      return;
     void copyText(text).then((copied) => {
       UIEmitter.getInstance().emit(UIEmitterEvent.MoveOrderCopied, {
         text,
@@ -653,10 +708,17 @@ function ArtifactCopy({ planet }: { planet: LocatablePlanet }) {
           <TierPrice>{artifactCopyHint(junkIsMine, phase)}</TierPrice>
           <CopyScore
             type="button"
-            disabled={!junkIsMine}
+            disabled={!!pending || !junkIsMine}
+            aria-busy={pending === `find:${planet.locationId}`}
             onClick={copyArtifact}
           >
-            {direct ? t("获得神器") : t("复制获得神器")}
+            {pending === `find:${planet.locationId}` ? (
+              <OrderSpinner />
+            ) : direct ? (
+              t("获得神器")
+            ) : (
+              t("复制获得神器")
+            )}
           </CopyScore>
         </TierLine>
       )}

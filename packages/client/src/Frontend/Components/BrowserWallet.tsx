@@ -1,3 +1,7 @@
+import { browserAction, waitForAction } from "@backend/BrowserWallet/history";
+import UIEmitter, { UIEmitterEvent } from "../Utils/UIEmitter";
+import { beginAction } from "@backend/BrowserWallet/pending";
+import { useBrowserPending } from "../Utils/useBrowserMode";
 import { useEffect, useState, useSyncExternalStore, useRef } from "react";
 import styled from "styled-components";
 import { getAddress, parseEther, type Address, type Hex } from "viem";
@@ -88,20 +92,69 @@ const Overlay = styled.div`
     font-size: 22px;
   }
 `;
-const Badge = styled.div`
+export const StatusStack = styled.div`
   position: fixed;
+  top: 52px;
   right: 16px;
-  top: 68px;
-  z-index: 1001;
-  background: #071529ed;
-  color: #82f2df;
-  max-width: min(360px, 80vw);
-  border: 1px solid #417079;
-  border-radius: 8px;
-  padding: 8px 12px;
-  font-size: 13px;
+  z-index: 6;
+  width: min(288px, calc(100vw - 32px));
+  max-height: calc(100dvh - 70px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   pointer-events: none;
-  overflow-wrap: anywhere;
+  > * {
+    pointer-events: auto;
+  }
+`;
+const Badge = styled.button`
+  align-self: flex-end;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  cursor: pointer;
+  box-sizing: border-box;
+  background: linear-gradient(115deg, #0e3038f5, #0b192ff5);
+  color: #98ffe6;
+  max-width: 100%;
+  border: 1px solid #458f8b;
+  border-radius: 10px;
+  padding: 7px 11px;
+  font:
+    500 13px/1.4 system-ui,
+    sans-serif;
+  text-align: left;
+  &:hover,
+  &:focus-visible {
+    border-color: #82f2df;
+    background: #113944;
+  }
+  &::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    flex: none;
+    border-radius: 50%;
+    background: currentColor;
+    box-shadow: 0 0 8px #7effde88;
+  }
+  &::after {
+    content: "";
+    width: 6px;
+    height: 6px;
+    flex: none;
+    border: solid currentColor;
+    border-width: 1px 1px 0 0;
+    transform: rotate(45deg);
+  }
+  span {
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
 `;
 type Pair = Scope & {
   expires: number;
@@ -411,7 +464,16 @@ export function WalletStatus() {
     return () => clearInterval(timer);
   }, [s, ui]);
   return shown || s ? (
-    <Badge role="status">{shown || t("浏览器已授权")}</Badge>
+    <Badge
+      type="button"
+      title={[shown, t("钱包与授权")].filter(Boolean).join(" · ")}
+      aria-label={`${shown || t("浏览器已授权")} · ${t("钱包与授权")}`}
+      onClick={() =>
+        UIEmitter.getInstance().emit(UIEmitterEvent.OpenWalletSettings)
+      }
+    >
+      <span role="status">{shown || t("浏览器已授权")}</span>
+    </Badge>
   ) : null;
 }
 
@@ -429,6 +491,7 @@ export function WalletSettings() {
 }
 function WalletDetails({ scope }: { scope: Scope }) {
   const active = useSyncExternalStore(subscribe, session);
+  const pending = useBrowserPending();
   const enabled = active && matches(scope, active);
   const [password, setPassword] = useState("");
   const [delegate, setDelegate] = useState<Address>();
@@ -478,6 +541,8 @@ function WalletDetails({ scope }: { scope: Scope }) {
     }
   }
   async function unlock(revoke = false) {
+    const release = revoke ? beginAction("revoke") : undefined;
+    if (revoke && !release) return;
     setBusy(true);
     setError("");
     try {
@@ -496,7 +561,10 @@ function WalletDetails({ scope }: { scope: Scope }) {
           account,
         });
         const hash = await wallet.writeContract(request);
-        const receipt = await chain.waitForTransactionReceipt({ hash });
+        const receipt = await waitForAction(
+          scope,
+          browserAction("revoke", hash),
+        );
         if (receipt.status !== "success") throw Error(t("交易未成功"));
         switchSession();
         await forgetBrowser(scope);
@@ -509,6 +577,7 @@ function WalletDetails({ scope }: { scope: Scope }) {
     } catch (e) {
       setError(explain(e));
     } finally {
+      release?.();
       setBusy(false);
     }
   }
@@ -526,7 +595,8 @@ function WalletDetails({ scope }: { scope: Scope }) {
       enabled={!!enabled}
       loading={loading}
       failed={failed}
-      busy={busy}
+      busy={busy || !!pending}
+      revoking={pending === "revoke"}
       feedback={error}
       password={password}
       onPassword={setPassword}

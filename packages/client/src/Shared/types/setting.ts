@@ -69,6 +69,8 @@ export const Setting = {
   PaneVisible: "PaneVisible" as Setting,
   BottomHotkeyVisible: "BottomHotkeyVisible" as Setting,
 
+  ShowActionHistory: "ShowActionHistory" as Setting,
+
   // Background Music Settings
   EffectsEnabled: "EffectsEnabled" as Setting,
   EffectsVolume: "EffectsVolume" as Setting,

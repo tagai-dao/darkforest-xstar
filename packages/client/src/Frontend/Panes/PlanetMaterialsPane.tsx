@@ -1,4 +1,5 @@
-import { useBrowserMode } from "../Utils/useBrowserMode";
+import { OrderSpinner } from "@frontend/Components/OrderSpinner";
+import { useBrowserMode, useBrowserPending } from "../Utils/useBrowserMode";
 import { submitBrowserOrder } from "@backend/BrowserWallet/orders";
 import { formatNumber, getMaterialScoreMultiplier } from "@df/gamelogic";
 import type { LocationId, Materials, MaterialType } from "@df/types";
@@ -383,6 +384,7 @@ export function PlanetMaterialsPane({
 }) {
   const uiManager = useUIManager();
   const direct = useBrowserMode();
+  const pending = useBrowserPending();
   const planetId = useEmitterValue(
     uiManager.selectedPlanetId$,
     initialPlanetId,
@@ -407,7 +409,14 @@ export function PlanetMaterialsPane({
       displayAmount: amount,
       entryFeeWei: uiManager.getGameManager().getTransactionFee(),
     });
-    if (submitBrowserOrder(uiManager, text)) return;
+    if (
+      submitBrowserOrder(
+        uiManager,
+        text,
+        `material:${planet.locationId}:${materialType}`,
+      )
+    )
+      return;
     void copyText(text).then((copied) => {
       UIEmitter.getInstance().emit(UIEmitterEvent.MoveOrderCopied, {
         text,
@@ -667,13 +676,25 @@ export function PlanetMaterialsPane({
                             withdrawAmounts[mat.materialId] || 0,
                           )
                         }
+                        aria-busy={
+                          pending ===
+                          `material:${planet.locationId}:${mat.materialId}`
+                        }
                         disabled={
+                          !!pending ||
                           !withdrawAmounts[mat.materialId] ||
                           withdrawAmounts[mat.materialId] <= 0 ||
                           isBelowThreshold
                         }
                       >
-                        {direct ? t("换分") : t("复制换分")}
+                        {pending ===
+                        `material:${planet.locationId}:${mat.materialId}` ? (
+                          <OrderSpinner />
+                        ) : direct ? (
+                          t("换分")
+                        ) : (
+                          t("复制换分")
+                        )}
                       </WithdrawButton>
                     </MaterialWithdrawContainer>
                   </MaterialWithdrawBar>

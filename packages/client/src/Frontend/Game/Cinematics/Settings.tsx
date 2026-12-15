@@ -1,6 +1,6 @@
-import { WalletStatus, WalletSettings } from "../../Components/BrowserWallet";
-import { LanguageSelect } from "@frontend/i18n/LanguageSelect";
-import { t } from "@frontend/i18n/locale";
+import UIEmitter, { UIEmitterEvent } from "../../Utils/UIEmitter";
+import { WalletSettings } from "../../Components/BrowserWallet";
+import { changeLanguage, language, t } from "@frontend/i18n/locale";
 import { useEffect, useId, useRef, useState } from "react";
 import styled from "styled-components";
 
@@ -94,8 +94,55 @@ const Panel = styled.section`
     font-size: 17px;
     padding-bottom: 5px;
   }
+  footer {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    border-top: 1px solid #42517377;
+    padding-top: 12px;
+  }
+  footer label {
+    font-size: 13px;
+    line-height: 1.35;
+    color: #d5e3ff;
+    cursor: pointer;
+  }
+  footer input {
+    flex: none;
+  }
   .language {
-    padding: 7px 0 12px;
+    margin-left: auto;
+    display: flex;
+    gap: 8px;
+  }
+  .language button {
+    box-sizing: border-box;
+    width: 38px;
+    height: 38px;
+    border-radius: 7px;
+    border: 1px solid #52628b;
+    background: #192140;
+    font:
+      600 13px system-ui,
+      sans-serif;
+    color: #afbed8;
+  }
+  .language button:hover {
+    color: #edfffc;
+    border-color: #92c3cf;
+  }
+  .language button[aria-pressed="true"] {
+    border-color: #78f8df;
+    color: #91ffe7;
+    background: #15363f;
+    box-shadow:
+      inset 0 0 0 1px #78f8df44,
+      0 0 10px #55eac316;
+  }
+  [role="alert"] {
+    font-size: 12px;
+    color: #ffb6ab;
+    margin-top: 6px;
   }
   header button {
     font-size: 23px;
@@ -186,17 +233,20 @@ type AudioControl = {
 };
 export function Settings({
   audio,
+  historySetting,
   disabled,
   change,
   preview,
   busy,
 }: {
   audio: AudioControl[];
+  historySetting?: [boolean, (visible: boolean) => void];
   disabled: Kind[];
   change: (value: Kind[]) => void;
   preview: (shot: Shot) => void;
   busy: boolean;
 }) {
+  const [languageError, setLanguageError] = useState(false);
   const [open, setOpen] = useState(false);
   const [showWallet, setShowWallet] = useState(false);
   const [sound, setSound] = useState(true);
@@ -205,6 +255,28 @@ export function Settings({
   const root = useRef<HTMLDivElement>(null);
   const gear = useRef<HTMLButtonElement>(null);
   const id = useId();
+  const panel = useRef<HTMLElement>(null);
+  const walletToggle = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const emitter = UIEmitter.getInstance();
+    let frame: number | undefined;
+    const show = () => {
+      setOpen(true);
+      setShowWallet(true);
+      setSound(false);
+      setAnimations(false);
+      frame = requestAnimationFrame(() => {
+        if (panel.current) panel.current.scrollTop = 0;
+        walletToggle.current?.focus({ preventScroll: true });
+      });
+    };
+    emitter.on(UIEmitterEvent.OpenWalletSettings, show);
+    return () => {
+      emitter.off(UIEmitterEvent.OpenWalletSettings, show);
+      if (frame !== undefined) cancelAnimationFrame(frame);
+    };
+  }, []);
+
   const close = () => {
     setOpen(false);
     gear.current?.focus({ preventScroll: true });
@@ -244,9 +316,9 @@ export function Settings({
       hidden={busy}
       style={busy ? { display: "none" } : undefined}
     >
-      <WalletStatus />
       {open && (
         <Panel
+          ref={panel}
           data-wallet={showWallet ? "open" : "closed"}
           aria-label={t("游戏设置")}
           id={id}
@@ -259,6 +331,7 @@ export function Settings({
           </header>
           <button
             className="section"
+            ref={walletToggle}
             aria-expanded={showWallet}
             onClick={() => setShowWallet(!showWallet)}
           >
@@ -266,9 +339,6 @@ export function Settings({
             {caret}
           </button>
           {showWallet && <WalletSettings />}
-          <div className="language">
-            <LanguageSelect resumeGame />
-          </div>
           <button
             className="section"
             aria-expanded={sound}
@@ -379,6 +449,33 @@ export function Settings({
               ))}
             </>
           )}
+          <footer>
+            {historySetting && (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={historySetting[0]}
+                  onChange={(e) => historySetting[1](e.target.checked)}
+                />
+                {t("显示动作记录")}
+              </label>
+            )}
+            <div role="group" aria-label={t("界面语言")} className="language">
+              {(["zh-CN", "en"] as const).map((code) => (
+                <button
+                  type="button"
+                  key={code}
+                  lang={code}
+                  title={code === "en" ? "English" : "简体中文"}
+                  aria-pressed={language === code}
+                  onClick={() => setLanguageError(!changeLanguage(code, true))}
+                >
+                  {code === "en" ? "EN" : "中文"}
+                </button>
+              ))}
+            </div>
+          </footer>
+          {languageError && <div role="alert">{t("无法保存语言设置。")}</div>}
         </Panel>
       )}
       <button
