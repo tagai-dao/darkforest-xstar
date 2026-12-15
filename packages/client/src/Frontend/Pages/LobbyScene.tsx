@@ -17,6 +17,33 @@ function Brand() {
   );
 }
 
+function ForestTitle({ echo = false }: { echo?: boolean }) {
+  return (
+    <span className={styles.forest} aria-hidden={echo || undefined}>
+      DARK F
+      <span className={styles.eclipse}>
+        O
+        <svg aria-hidden="true" className={styles.corona} viewBox="0 0 150 100">
+          <path
+            d="M35 36C-68 51 97 78 144 54Q157 43 115 36"
+            strokeWidth="0.65"
+          />
+          <path
+            d="M34 37C-44 51 100 73 139 53Q150 44 116 37"
+            strokeWidth="1.6"
+          />
+          <path
+            className={styles.signal}
+            pathLength="100"
+            d="M34 37C-44 51 100 73 139 53Q150 44 116 37"
+          />
+        </svg>
+      </span>
+      REST
+    </span>
+  );
+}
+
 // Hand-lettered second line of the game title.
 function Punk() {
   return (
@@ -172,31 +199,9 @@ export function LobbyScene({ children }: { children: ReactNode }) {
           链上星际策略游戏
         </p>
         <h1 aria-label="Dark Forest Punk">
-          <span className={styles.forest}>
-            DARK F
-            <span className={styles.eclipse}>
-              O
-              <svg
-                aria-hidden="true"
-                className={styles.corona}
-                viewBox="0 0 150 100"
-              >
-                <path
-                  d="M35 36C-68 51 97 78 144 54Q157 43 115 36"
-                  strokeWidth="0.65"
-                />
-                <path
-                  d="M34 37C-44 51 100 73 139 53Q150 44 116 37"
-                  strokeWidth="1.6"
-                />
-                <path
-                  className={styles.signal}
-                  pathLength="100"
-                  d="M34 37C-44 51 100 73 139 53Q150 44 116 37"
-                />
-              </svg>
-            </span>
-            REST
+          <span className={styles.receiver}>
+            <ForestTitle />
+            <ForestTitle echo />
           </span>
           <Punk />
         </h1>

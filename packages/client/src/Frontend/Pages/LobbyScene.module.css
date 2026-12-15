@@ -186,14 +186,14 @@
   display: block;
   background:
     linear-gradient(
-        108deg,
-        transparent 41%,
-        #aefff8 48%,
-        white 51%,
-        transparent 60%
+        transparent 46%,
+        #b2fff771 49%,
+        #dcfffe 50%,
+        transparent 50.5%
       )
-      110% 0 / 260% 100% no-repeat,
-    linear-gradient(#fff 7%, #eaf8ffef 40%, #8cc1ff9c 74%, #716aff26 94%),
+      center 115% / 100% 240% no-repeat,
+    repeating-linear-gradient(#020f291f 0 1px, transparent 1px 3px),
+    linear-gradient(#fff 7%, #dafcffef 40%, #80ccffac 74%, #716aff26 94%),
     var(--cosmos) center 45% / 145% auto;
   background-clip: text;
   color: transparent;
@@ -261,34 +261,121 @@
   stroke-dasharray: 1 2 10 87;
   filter: drop-shadow(0 0 2px #5bfffb);
 }
-@media (prefers-reduced-motion: no-preference) {
+/* Swap a band of the live title for the same scan lines, out of sync. */
+.receiver {
+  display: block;
+  position: relative;
+}
+.forest[aria-hidden] {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  .receiver {
+    --row: 0%;
+    --band: 0%;
+    --shift: 0em;
+    --split: drop-shadow(-0.023em 0 #00fffacc) drop-shadow(0.03em 0 #ff346ca8);
+    animation: reception 6s steps(1, end) infinite;
+  }
   .forest {
-    animation:
-      revealStars 1.5s ease-out,
-      starlight 9s ease-in-out infinite;
+    --ink: black;
+    --gap: transparent;
+    --end: calc(var(--row) + var(--band));
+    mask-image: linear-gradient(
+      var(--ink) var(--row),
+      var(--gap) var(--row) var(--end),
+      var(--ink) var(--end) calc(var(--end) + 5%),
+      var(--gap) calc(var(--end) + 5%)
+        calc(var(--end) + 5% + var(--band) * 0.18),
+      var(--ink) calc(var(--end) + 5% + var(--band) * 0.18)
+    );
+    animation: scan 6s linear infinite;
+  }
+  .forest[aria-hidden] {
+    --ink: transparent;
+    --gap: black;
+    display: block;
+    position: absolute;
+    inset: 0;
+    transform: translateX(var(--shift));
+    filter: var(--split);
+    user-select: none;
+    pointer-events: none;
   }
   .eclipse::after {
-    animation: occultation 10s linear infinite;
+    animation: occultation 12s linear infinite;
   }
   .signal {
-    animation: transmission 4.5s linear infinite;
+    animation: transmission 3s linear infinite;
   }
 }
-@keyframes revealStars {
-  from {
-    opacity: 0.36;
-    transform: translateY(0.055em);
-  }
-}
-@keyframes starlight {
-  0% {
-    background-position-x: 110%, center, 46%;
-  }
-  35% {
-    background-position-x: -10%, center, 54%;
-  }
+@keyframes reception {
+  0%,
+  15%,
+  42%,
+  73%,
+  80%,
   100% {
-    background-position-x: -10%, center, 46%;
+    --band: 0%;
+    filter: none;
+    transform: none;
+    opacity: 1;
+  }
+  4%,
+  69% {
+    --row: 21%;
+    --band: 8%;
+    --shift: -0.09em;
+    transform: translateX(0.018em);
+  }
+  6%,
+  75% {
+    --row: 43%;
+    --band: 17%;
+    --shift: 0.16em;
+    transform: translate(-0.045em, 0.01em) skewX(-2deg);
+    filter: var(--split);
+  }
+  7%,
+  39% {
+    --row: 59%;
+    --band: 10%;
+    --shift: -0.135em;
+    transform: translate(0.034em, -0.016em);
+    opacity: 0.78;
+  }
+  9%,
+  71% {
+    --row: 12%;
+    --band: 34%;
+    --shift: 0.055em;
+    transform: scaleY(0.94) skewX(4deg);
+    opacity: 0.37;
+  }
+  11%,
+  77% {
+    opacity: 1;
+    --row: 32%;
+    --band: 12%;
+    --shift: -0.17em;
+    transform: translateX(-0.012em);
+    filter: var(--split);
+  }
+  13%,
+  40%,
+  78% {
+    --row: 72%;
+    --band: 4%;
+    --shift: 0.065em;
+  }
+}
+@keyframes scan {
+  0% {
+    background-position-y: 115%, center, center, 45%;
+  }
+  30%,
+  100% {
+    background-position-y: -15%, center, center, 45%;
   }
 }
 @keyframes occultation {
