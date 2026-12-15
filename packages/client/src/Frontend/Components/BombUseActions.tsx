@@ -1,3 +1,4 @@
+import { useBrowserMode } from "../Utils/useBrowserMode";
 import { isLocatable } from "@df/gamelogic";
 import { getPlanetName } from "@df/procedural";
 import type { Artifact, LocatablePlanet, LocationId } from "@df/types";
@@ -60,6 +61,7 @@ export function BombUseActions({
   carry,
 }: Props) {
   const uiManager = useUIManager();
+  const direct = useBrowserMode();
   const [clock, setClock] = useState(() => readClock(uiManager));
 
   // 充能、飞行、倒计时都按 tick 走，每秒读一次当前 tick。
@@ -242,7 +244,7 @@ export function BombUseActions({
       {phase === "charge" && (
         <Row>
           <ActionButton
-            label={t("复制充能")}
+            label={direct ? t("充能") : t("复制充能")}
             primary
             reason={copyDisabledReason(junkOk, levelOk, !target)}
             onClick={() => copy("charge", target)}
@@ -269,7 +271,7 @@ export function BombUseActions({
           <Note>{t("已充满。激活后炸弹起飞，射程和速度减半。")}</Note>
           <Row>
             <ActionButton
-              label={t("复制激活")}
+              label={direct ? t("激活") : t("复制激活")}
               primary
               reason={copyDisabledReason(junkOk, levelOk, false)}
               onClick={() => copy("activate", planet)}
@@ -369,7 +371,7 @@ export function BombUseActions({
         {(phase === "charging" || phase === "launch" || phase === "flying") &&
           hasChoice("shutdown") && (
             <ActionButton
-              label={t("复制关闭")}
+              label={direct ? t("关闭") : t("复制关闭")}
               reason={copyDisabledReason(junkOk, levelOk, false)}
               onClick={() => copy("shutdown")}
             />

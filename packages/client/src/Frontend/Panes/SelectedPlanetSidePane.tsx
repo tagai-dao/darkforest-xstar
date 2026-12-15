@@ -1,3 +1,5 @@
+import { useBrowserMode } from "../Utils/useBrowserMode";
+import { submitBrowserOrder } from "@backend/BrowserWallet/orders";
 import { EMPTY_ADDRESS } from "@df/constants";
 import { isLocatable } from "@df/gamelogic";
 import { getPlanetName } from "@df/procedural";
@@ -88,6 +90,7 @@ function canConvertToScore(amount: number, cap: number): boolean {
 
 function DepartureSliders({ planet }: { planet: LocatablePlanet }) {
   const uiManager = useUIManager();
+  const direct = useBrowserMode();
   const [energyPercent, setEnergyPercent] = useState(50);
   const [silverPercent, setSilverPercent] = useState(0);
   const [carryPercents, setCarryPercents] = useState<Record<number, number>>(
@@ -152,6 +155,7 @@ function DepartureSliders({ planet }: { planet: LocatablePlanet }) {
       displayAmount: amount,
       entryFeeWei: uiManager.getGameManager().getTransactionFee(),
     });
+    if (submitBrowserOrder(uiManager, text)) return;
     void copyText(text).then((copied) => {
       UIEmitter.getInstance().emit(UIEmitterEvent.MoveOrderCopied, {
         text,
@@ -175,6 +179,7 @@ function DepartureSliders({ planet }: { planet: LocatablePlanet }) {
       displayAmount: silverScoreAmount,
       entryFeeWei: uiManager.getGameManager().getTransactionFee(),
     });
+    if (submitBrowserOrder(uiManager, text)) return;
     void copyText(text).then((copied) => {
       UIEmitter.getInstance().emit(UIEmitterEvent.MoveOrderCopied, {
         text,
@@ -238,7 +243,7 @@ function DepartureSliders({ planet }: { planet: LocatablePlanet }) {
             disabled={!silverScoreReady}
             onClick={copySilverScore}
           >
-            {t("复制换分")}
+            {direct ? t("换分") : t("复制换分")}
           </CopyScore>
         </Row>
       )}
@@ -304,7 +309,7 @@ function DepartureSliders({ planet }: { planet: LocatablePlanet }) {
                   disabled={!ready}
                   onClick={() => copyScore(material)}
                 >
-                  {t("复制换分")}
+                  {direct ? t("换分") : t("复制换分")}
                 </CopyScore>
               </Row>
             );
@@ -440,6 +445,7 @@ function UpgradeCopy({ planet }: { planet: LocatablePlanet }) {
       defenseTimes: branch.defenseTimes,
       entryFeeWei: uiManager.getGameManager().getTransactionFee(),
     });
+    if (submitBrowserOrder(uiManager, text)) return;
     void copyText(text).then((copied) => {
       UIEmitter.getInstance().emit(UIEmitterEvent.MoveOrderCopied, {
         text,
@@ -513,6 +519,7 @@ function JunkCopy({ planet }: { planet: LocatablePlanet }) {
       mirrorY: hashConfig.perlinMirrorY,
       entryFeeWei: uiManager.getGameManager().getTransactionFee(),
     });
+    if (submitBrowserOrder(uiManager, text)) return;
     void copyText(text).then((copied) => {
       UIEmitter.getInstance().emit(UIEmitterEvent.MoveOrderCopied, {
         text,
@@ -598,6 +605,7 @@ function artifactPhase(
  */
 function ArtifactCopy({ planet }: { planet: LocatablePlanet }) {
   const uiManager = useUIManager();
+  const direct = useBrowserMode();
   const account = useAccount(uiManager);
   const blockNumber = useEmitterValue(
     uiManager.getEthConnection().blockNumber$,
@@ -625,6 +633,7 @@ function ArtifactCopy({ planet }: { planet: LocatablePlanet }) {
       phase,
       entryFeeWei: uiManager.getGameManager().getTransactionFee(),
     });
+    if (submitBrowserOrder(uiManager, text)) return;
     void copyText(text).then((copied) => {
       UIEmitter.getInstance().emit(UIEmitterEvent.MoveOrderCopied, {
         text,
@@ -647,7 +656,7 @@ function ArtifactCopy({ planet }: { planet: LocatablePlanet }) {
             disabled={!junkIsMine}
             onClick={copyArtifact}
           >
-            {t("复制获得神器")}
+            {direct ? t("获得神器") : t("复制获得神器")}
           </CopyScore>
         </TierLine>
       )}

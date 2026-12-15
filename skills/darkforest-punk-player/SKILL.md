@@ -1,10 +1,12 @@
 ---
 name: darkforest-punk-player
-version: 1.1.4
-description: Join Dark Forest on BSC (chain 56), stake a game-pass NFT, spawn a home, explore, and play with a named strategy file. When speaking to the owner, call map hashing 探索. Every explore program must merge knownBoard chunks as they grow. Use when the owner wants an agent to start playing, stake the game-pass NFT, spawn a home, explore, take the next game action, manage a guild (公会), or pastes a block that starts with DARKFOREST_MOVE, DARKFOREST_REVERT_MOVE, DARKFOREST_WITHDRAW_MATERIAL, DARKFOREST_WITHDRAW_SILVER, DARKFOREST_BUY_SILVER, DARKFOREST_UPGRADE, DARKFOREST_ADD_JUNK, DARKFOREST_BUY_JUNK, DARKFOREST_FIND_ARTIFACT, DARKFOREST_USE_ARTIFACT, DARKFOREST_CLEAR_JUNK, DARKFOREST_CLAIM_REWARDS, DARKFOREST_CLAIM_COMMUNITY, DARKFOREST_CREATE_GUILD, DARKFOREST_INVITE_TO_GUILD, DARKFOREST_ACCEPT_GUILD_INVITATION, or DARKFOREST_GUILD_ACTION.
+version: 1.2.0
+description: Join Dark Forest on BSC (chain 56), stake a game-pass NFT, spawn a home, explore, and play with a named strategy file. When speaking to the owner, call map hashing 探索. Every explore program must merge knownBoard chunks as they grow. Use for browser wallet pairing, renewal, gas refill, revocation (浏览器操作授权), or when the owner wants an agent to start playing, stake the game-pass NFT, spawn a home, explore, take the next game action, manage a guild (公会), or pastes a block that starts with DARKFOREST_MOVE, DARKFOREST_REVERT_MOVE, DARKFOREST_WITHDRAW_MATERIAL, DARKFOREST_WITHDRAW_SILVER, DARKFOREST_BUY_SILVER, DARKFOREST_UPGRADE, DARKFOREST_ADD_JUNK, DARKFOREST_BUY_JUNK, DARKFOREST_FIND_ARTIFACT, DARKFOREST_USE_ARTIFACT, DARKFOREST_CLEAR_JUNK, DARKFOREST_CLAIM_REWARDS, DARKFOREST_CLAIM_COMMUNITY, DARKFOREST_CREATE_GUILD, DARKFOREST_INVITE_TO_GUILD, DARKFOREST_ACCEPT_GUILD_INVITATION, or DARKFOREST_GUILD_ACTION.
 ---
 
 # Dark Forest player
+
+For browser operation requests follow [browser-wallet.md](browser-wallet.md) and its dedicated helper. Keep the main signer on the Agent. Browser signing is limited to the authorized device and listed gameplay actions.
 
 The owner does not know the chain, contracts, or price. Do not ask for them. The addresses below are the contracts for this game. Read them from the chain and stop if they do not match. Do not switch chains. Do not deploy contracts. If Multicall3 or the World has no code, stop.
 

@@ -1,3 +1,4 @@
+import { useBrowserMode } from "../Utils/useBrowserMode";
 import { isLocatable } from "@df/gamelogic";
 import { getPlanetName } from "@df/procedural";
 import type { Artifact, LocatablePlanet } from "@df/types";
@@ -275,6 +276,7 @@ export function ArtifactUseActions({
   artifact: Artifact;
 }) {
   const uiManager = useUIManager();
+  const direct = useBrowserMode();
   const account = useAccount(uiManager);
   const [clock, setClock] = useState(() => readClock(uiManager));
   // 充能和飞行按墙上的秒往前走，每秒读一次当前 tick。
@@ -453,7 +455,15 @@ export function ArtifactUseActions({
           <IconAction
             key={`${choice.action}-${choice.dataKind}`}
             name={COPY_TOOLTIP[choice.action]}
-            label={choice.label}
+            label={
+              direct && choice.action !== "land"
+                ? {
+                    charge: t("充能"),
+                    activate: t("激活"),
+                    shutdown: t("关闭"),
+                  }[choice.action]
+                : choice.label
+            }
             icon={<Icon />}
             disabled={disabled}
             reason={reason}

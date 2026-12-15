@@ -1,3 +1,5 @@
+import { useBrowserMode } from "../Utils/useBrowserMode";
+import { submitBrowserOrder } from "@backend/BrowserWallet/orders";
 import { isUnconfirmedWithdrawSilverTx } from "@df/serde";
 import type { Planet } from "@df/types";
 import { PlanetType, TooltipName } from "@df/types";
@@ -104,6 +106,7 @@ export function WithdrawSilver({
   wrapper: Wrapper<Planet | undefined>;
 }) {
   const uiManager = useUIManager();
+  const direct = useBrowserMode();
 
   const [error, setError] = useState<boolean>(false);
   const [amt, setAmt] = useState<number | undefined>(0);
@@ -120,6 +123,7 @@ export function WithdrawSilver({
         displayAmount: silver,
         entryFeeWei: uiManager.getGameManager().getTransactionFee(),
       });
+      if (submitBrowserOrder(uiManager, text)) return;
       void copyText(text).then((copied) => {
         UIEmitter.getInstance().emit(UIEmitterEvent.MoveOrderCopied, {
           text,
@@ -157,7 +161,9 @@ export function WithdrawSilver({
   if (wrapper.value?.planetType === PlanetType.TRADING_POST) {
     const minimum = Math.ceil(wrapper.value.silverCap * 0.2);
     const buttonLabel = enough
-      ? t("复制换分")
+      ? direct
+        ? t("换分")
+        : t("复制换分")
       : `Need at least ${minimum} silver to withdraw`;
     return (
       <>

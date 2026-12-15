@@ -168,6 +168,13 @@ export const gameDocs: DocChapter[] = [
         label: t("Binance 官方登录说明"),
         href: "https://github.com/binance/binance-skills-hub/blob/main/skills/binance-web3/binance-agentic-wallet/references/authentication.md",
       },
+      { kind: "h2", id: "browser-wallet", title: t("浏览器操作授权") },
+      {
+        kind: "p",
+        text: t(
+          "开局后告诉 Agent「帮我开启浏览器操作」。打开五分钟内有效的链接，设置本地密码，选择期限和 Gas 金额，再向 Agent 确认核对码。载入原钱包存档后就能直接操作。重新打开页面时，到设置中的「钱包与授权」解锁，也可以在这里切换模式、续期或撤销。",
+        ),
+      },
       { kind: "h2", id: "entry", title: t("入场") },
       {
         kind: "p",
@@ -1074,9 +1081,7 @@ export const gameDocs: DocChapter[] = [
       },
       {
         kind: "p",
-        text: t(
-          "游戏 API 从启用增量索引起统计分数池已确认的奖励注入。",
-        ),
+        text: t("游戏 API 从启用增量索引起统计分数池已确认的奖励注入。"),
       },
       { kind: "h2", id: "one-pool", title: t("换局和关闭矿池") },
       {

@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import express from "express";
 import { WebSocketServer } from "ws";
 
+import { browserPairing } from "./browserPairing";
 import type { LeaderboardDb } from "./db";
 import type { LeaderboardMode } from "./types";
 
@@ -20,7 +21,7 @@ export class LeaderboardServer {
     // 前端（如 Vite :3000）与 API（:4100）不同源时，浏览器会校验 CORS；本 API 无 cookie 鉴权，开发环境用 * 即可。
     this.app.use((_req, res, next) => {
       res.setHeader("Access-Control-Allow-Origin", "*");
-      res.setHeader("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
+      res.setHeader("Access-Control-Allow-Methods", "GET, HEAD, POST, OPTIONS");
       res.setHeader(
         "Access-Control-Allow-Headers",
         (_req.headers["access-control-request-headers"] as
@@ -34,6 +35,7 @@ export class LeaderboardServer {
       next();
     });
 
+    this.app.use("/api/pairing", browserPairing());
     this.app.get("/health", (_request, response) => {
       response.json({ ok: true });
     });

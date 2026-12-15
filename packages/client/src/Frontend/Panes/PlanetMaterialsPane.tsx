@@ -1,3 +1,5 @@
+import { useBrowserMode } from "../Utils/useBrowserMode";
+import { submitBrowserOrder } from "@backend/BrowserWallet/orders";
 import { formatNumber, getMaterialScoreMultiplier } from "@df/gamelogic";
 import type { LocationId, Materials, MaterialType } from "@df/types";
 import { ModalName } from "@df/types";
@@ -380,6 +382,7 @@ export function PlanetMaterialsPane({
   modal: ModalHandle;
 }) {
   const uiManager = useUIManager();
+  const direct = useBrowserMode();
   const planetId = useEmitterValue(
     uiManager.selectedPlanetId$,
     initialPlanetId,
@@ -404,6 +407,7 @@ export function PlanetMaterialsPane({
       displayAmount: amount,
       entryFeeWei: uiManager.getGameManager().getTransactionFee(),
     });
+    if (submitBrowserOrder(uiManager, text)) return;
     void copyText(text).then((copied) => {
       UIEmitter.getInstance().emit(UIEmitterEvent.MoveOrderCopied, {
         text,
@@ -669,7 +673,7 @@ export function PlanetMaterialsPane({
                           isBelowThreshold
                         }
                       >
-                        {t("复制换分")}
+                        {direct ? t("换分") : t("复制换分")}
                       </WithdrawButton>
                     </MaterialWithdrawContainer>
                   </MaterialWithdrawBar>

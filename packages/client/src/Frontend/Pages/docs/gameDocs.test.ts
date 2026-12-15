@@ -253,6 +253,7 @@ describe("game docs", () => {
       "round",
       "contracts",
       "wallet-login",
+      "browser-wallet",
       "entry",
     ]);
   });

@@ -1,3 +1,4 @@
+import { WalletStatus, WalletSettings } from "../../Components/BrowserWallet";
 import { LanguageSelect } from "@frontend/i18n/LanguageSelect";
 import { t } from "@frontend/i18n/locale";
 import { useEffect, useId, useRef, useState } from "react";
@@ -194,6 +195,7 @@ export function Settings({
   busy: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const [showWallet, setShowWallet] = useState(false);
   const [sound, setSound] = useState(true);
   const [animations, setAnimations] = useState(false);
   const [sample, setSample] = useState<ArtifactIndex>(5);
@@ -239,6 +241,7 @@ export function Settings({
       hidden={busy}
       style={busy ? { display: "none" } : undefined}
     >
+      <WalletStatus />
       {open && (
         <Panel aria-label={t("游戏设置")} id={id}>
           <header>
@@ -247,6 +250,15 @@ export function Settings({
               ×
             </button>
           </header>
+          <button
+            className="section"
+            aria-expanded={showWallet}
+            onClick={() => setShowWallet(!showWallet)}
+          >
+            {t("钱包与授权")}
+            {caret}
+          </button>
+          {showWallet && <WalletSettings />}
           <div className="language">
             <LanguageSelect resumeGame />
           </div>

@@ -1,3 +1,4 @@
+import { submitBrowserOrder } from "@backend/BrowserWallet/orders";
 import type { Artifact, LocatablePlanet } from "@df/types";
 import { t } from "@frontend/i18n/locale";
 
@@ -49,6 +50,7 @@ export function copyArtifactOrder(input: {
     mirrorY: hashConfig.perlinMirrorY,
     entryFeeWei: uiManager.getGameManager().getTransactionFee(),
   });
+  if (submitBrowserOrder(uiManager, text)) return;
   void copyText(text).then((copied) => {
     UIEmitter.getInstance().emit(UIEmitterEvent.MoveOrderCopied, {
       text,

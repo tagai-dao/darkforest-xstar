@@ -1,3 +1,4 @@
+import { submitBrowserOrder } from "@backend/BrowserWallet/orders";
 import { EMPTY_ADDRESS } from "@df/constants";
 import { isLocatable } from "@df/gamelogic";
 import { isUnconfirmedAddJunkTx, isUnconfirmedClearJunkTx } from "@df/serde";
@@ -70,6 +71,7 @@ export function ManageJunkButton({
       mirrorY: hashConfig.perlinMirrorY,
       entryFeeWei: uiManager.getGameManager().getTransactionFee(),
     });
+    if (submitBrowserOrder(uiManager, text)) return;
     void copyText(text).then((copied) => {
       UIEmitter.getInstance().emit(UIEmitterEvent.MoveOrderCopied, {
         text,

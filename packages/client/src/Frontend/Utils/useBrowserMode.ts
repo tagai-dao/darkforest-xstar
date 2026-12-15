@@ -1,0 +1,13 @@
+import { useSyncExternalStore } from "react";
+import { session, subscribe } from "@backend/BrowserWallet/session";
+import { useUIManager } from "./AppHooks";
+
+export function useBrowserMode() {
+  const ui = useUIManager();
+  const active = useSyncExternalStore(subscribe, session);
+  return Boolean(
+    active &&
+      active.player.toLowerCase() === ui.getAccount()?.toLowerCase() &&
+      active.world.toLowerCase() === ui.getContractAddress().toLowerCase(),
+  );
+}

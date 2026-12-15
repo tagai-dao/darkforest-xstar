@@ -1,3 +1,5 @@
+import { useBrowserMode } from "../Utils/useBrowserMode";
+import { submitBrowserOrder } from "@backend/BrowserWallet/orders";
 import { formatCompact, formatNumber } from "@df/gamelogic";
 import { getPlanetName } from "@df/procedural";
 import type { QueuedArrival } from "@df/types";
@@ -281,6 +283,7 @@ export function SelectedVoyagePane({
   onPositionChange,
 }: SelectedVoyagePaneProps) {
   const uiManager = useUIManager();
+  const direct = useBrowserMode();
 
   // Drag and drop state
   const [position, setPosition] = useState<{ x: number; y: number }>(() => {
@@ -365,6 +368,7 @@ export function SelectedVoyagePane({
       toPlanetId: voyage.toPlanet,
       entryFeeWei: uiManager.getGameManager().getTransactionFee(),
     });
+    if (submitBrowserOrder(uiManager, text)) return;
     void copyText(text).then((copied) => {
       UIEmitter.getInstance().emit(UIEmitterEvent.MoveOrderCopied, {
         text,
@@ -624,7 +628,7 @@ export function SelectedVoyagePane({
                   disabled={!canRevert}
                   title={revertNote}
                 >
-                  {t("复制取消航行")}
+                  {direct ? t("取消航行") : t("复制取消航行")}
                 </RevertButton>
                 <ConfirmMessage>{revertNote}</ConfirmMessage>
               </>

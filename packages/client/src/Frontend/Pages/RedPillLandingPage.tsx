@@ -1,3 +1,4 @@
+import { PairBrowser } from "../Components/BrowserWallet";
 import {
   BLOCK_EXPLORER_URL,
   BLOCKCHAIN_BRIDGE,
@@ -2059,6 +2060,12 @@ export function RedPillLandingPage() {
               )}
             </LoadingPanel>
           </LoadingContent>
+        )}
+        {!gameManager && (
+          <PairBrowser
+            world={getNetworkConfig().worldAddress}
+            onEnter={() => void openWalletFolder(false)}
+          />
         )}
         {!gameManager && (
           <HomeLobby

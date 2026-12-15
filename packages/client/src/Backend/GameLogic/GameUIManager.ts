@@ -1,3 +1,4 @@
+import { submitBrowserOrder } from "../BrowserWallet/orders";
 import { EMPTY_ADDRESS } from "@df/constants";
 import type { Monomitter } from "@df/events";
 import { monomitter } from "@df/events";
@@ -1199,16 +1200,20 @@ export class GameUIManager extends EventEmitter {
             mirrorY: hashConfig.perlinMirrorY,
             entryFeeWei: this.gameManager.getTransactionFee(),
           });
-          this.terminal.current?.printShellLn(orderText);
-          this.playClickSound();
-          void copyText(orderText).then((copied) => {
-            uiEmitter.emit(UIEmitterEvent.MoveOrderCopied, {
-              text: orderText,
-              copied,
-              kind: "move",
-              label: artifact ? t("已复制运送单，直接粘贴给 agent") : undefined,
+          if (!submitBrowserOrder(this, orderText)) {
+            this.terminal.current?.printShellLn(orderText);
+            this.playClickSound();
+            void copyText(orderText).then((copied) => {
+              uiEmitter.emit(UIEmitterEvent.MoveOrderCopied, {
+                text: orderText,
+                copied,
+                kind: "move",
+                label: artifact
+                  ? t("已复制运送单，直接粘贴给 agent")
+                  : undefined,
+              });
             });
-          });
+          }
         }
 
         if (
