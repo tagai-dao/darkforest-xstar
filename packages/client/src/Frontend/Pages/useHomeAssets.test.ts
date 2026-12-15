@@ -8,7 +8,7 @@ import {
 import { bsc } from "viem/chains";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { loadHomeAssets, readGameInjections } from "./useHomeAssets";
+import { loadHomeAssets } from "./useHomeAssets";
 
 const POOL = "0x375dED0C49aEb8DdD3E9DB6A4b5c84A0adD93C9F";
 const TOKEN = "0x935FB3D106c259840d4abE96351867fb63123333";
@@ -41,16 +41,15 @@ type Query = {
   args?: readonly unknown[];
 };
 
-function assetClient(released?: bigint) {
+function assetClient(released?: bigint, rewardToken = TOKEN) {
   const response: Record<string, unknown> = {
     getTotalStakedAmount: 1000n,
-    getCommunity: COMMUNITY,
     [`${TOKEN}.symbol`]: "Starship",
     balanceOf: parseEther("5000"),
     decimals: 18,
     nft: NFT,
     rewardCalculator: CALCULATOR,
-    getCommunityToken: TOKEN,
+    getCommunityToken: rewardToken,
     getCurrentRewardRate: parseEther("100"),
     handleRegistry: REGISTRY,
     [PLAYER]: "explorer",
@@ -89,9 +88,7 @@ function assetClient(released?: bigint) {
       .mockResolvedValue({ number: BLOCK, timestamp: HEAD + 120n }),
     getLogs: vi
       .fn()
-      .mockResolvedValueOnce([{ args: { amount: parseEther("10000") } }])
-      .mockResolvedValueOnce([{ args: { amount: parseEther("20000") } }])
-      .mockResolvedValue([]),
+      .mockRejectedValue(new Error("History must not be queried")),
     multicall: vi.fn(({ contracts }: { contracts: Query[] }) =>
       Promise.resolve(
         contracts.map(({ address, functionName, args }) => {
@@ -112,11 +109,10 @@ function assetClient(released?: bigint) {
 describe("home assets", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("pins all stages to one Multicall3 snapshot and totals released and injected rewards", async () => {
+  it("pins all stages to one Multicall3 snapshot and reads community releases without logs", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false }));
     const mock = assetClient(parseEther("60000"));
     const client = mock as unknown as PublicClient;
-    const history = readGameInjections(BLOCK - 10000n);
     const rows = [
       { address: PLAYER, score: "12000", kills: "4000", rank: 1 },
       { address: PLAYER_WITHOUT_HANDLE, score: "4000", kills: "1000", rank: 2 },
@@ -124,14 +120,13 @@ describe("home assets", () => {
     const assets = await loadHomeAssets(
       client,
       WORLD,
-      history,
       Promise.resolve({ score: rows, kills: rows }),
     );
     expect(assets.match).toMatchObject({ players: 8, maxPlanetLevel: 5 });
     expect(assets.match?.shrinkPct).toBeCloseTo(10);
     expect(assets.handles).toEqual(new Map([[PLAYER, "explorer"]]));
 
-    expect(assets.totalRewards).toBe("90,000");
+    expect(assets.communityRewardsReleased).toBe("60,000");
     expect(assets.nfts[0]).toMatchObject({
       address: NFT,
       mintPrice: "100,000 Starship + 0.001 BNB",
@@ -156,7 +151,6 @@ describe("home assets", () => {
       ],
       [
         [POOL, "getTotalStakedAmount", []],
-        [POOL, "getCommunity", []],
         [TOKEN, "symbol", []],
         [TOKEN, "balanceOf", ["0x000000000000000000000000000000000000dEaD"]],
         [TOKEN, "decimals", []],
@@ -176,6 +170,8 @@ describe("home assets", () => {
           "communityTokenPrice",
           "nativePrice",
         ].map((name) => [NFT, name, []]),
+      ],
+      [
         [REGISTRY, "handleOf", [PLAYER]],
         [REGISTRY, "handleOf", [PLAYER_WITHOUT_HANDLE]],
       ],
@@ -186,64 +182,30 @@ describe("home assets", () => {
         blockNumber: BLOCK,
       });
     }
-    expect(mock.getLogs.mock.calls.map(([args]) => args)).toMatchObject([
-      {
-        address: POOL,
-        event: { name: "InjectedRewards" },
-        fromBlock: BLOCK - 10000n,
-        toBlock: BLOCK - 1n,
-      },
-      {
-        address: POOL,
-        event: { name: "InjectedRewards" },
-        fromBlock: BLOCK,
-        toBlock: BLOCK,
-      },
-    ]);
-    expect(await history(client, POOL, BLOCK + 1n)).toBe(parseEther("30000"));
-    expect(mock.getLogs).toHaveBeenLastCalledWith(
-      expect.objectContaining({ fromBlock: BLOCK + 1n, toBlock: BLOCK + 1n }),
-    );
+    expect(mock.getLogs).not.toHaveBeenCalled();
   });
 
-  it("uses the verified reward checkpoint only for the matching BSC round and pool", async () => {
-    const getLogs = vi
-      .fn()
-      .mockResolvedValue([{ args: { amount: parseEther("1.5") } }]);
-    const client = { chain: bsc, getLogs } as unknown as PublicClient;
-    const history = readGameInjections(135405573n, WORLD);
-    const nextBlock = 135779389n;
+  it("does not display a community reward amount in a different payment token", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false }));
+    const mock = assetClient(parseEther("60000"), LOCKER);
+    const assets = await loadHomeAssets(mock as unknown as PublicClient, WORLD);
 
-    expect(await history(client, POOL, nextBlock)).toBe(parseEther("7033"));
-    expect(getLogs).toHaveBeenCalledTimes(1);
-    expect(getLogs).toHaveBeenCalledWith(
-      expect.objectContaining({
-        address: POOL,
-        event: expect.objectContaining({ name: "InjectedRewards" }),
-        fromBlock: nextBlock,
-        toBlock: nextBlock,
-      }),
+    expect(assets.communityRewardsReleased).toBeUndefined();
+    expect(assets.rewardsUnavailable).toBe(true);
+    expect(
+      mock.multicall.mock.calls.flatMap(([call]) => call.contracts),
+    ).not.toContainEqual(
+      expect.objectContaining({ functionName: "calculateReward" }),
     );
-    getLogs.mockClear();
-    expect(await history(client, LOCKER, nextBlock)).not.toBe(
-      parseEther("7033"),
-    );
-    expect(getLogs).toHaveBeenNthCalledWith(
-      1,
-      expect.objectContaining({ address: LOCKER, fromBlock: 135405573n }),
-    );
+    expect(mock.getLogs).not.toHaveBeenCalled();
   });
 
-  it("keeps a partial reward total hidden when the community release read fails", async () => {
+  it("marks community releases unavailable when the calculator read fails", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false }));
     const mock = assetClient();
-    const assets = await loadHomeAssets(
-      mock as unknown as PublicClient,
-      WORLD,
-      vi.fn().mockResolvedValue(parseEther("30000")),
-    );
+    const assets = await loadHomeAssets(mock as unknown as PublicClient, WORLD);
 
-    expect(assets.totalRewards).toBeUndefined();
+    expect(assets.communityRewardsReleased).toBeUndefined();
     expect(assets.rewardsUnavailable).toBe(true);
     expect(assets.nfts[0]?.mintPrice).toBe("100,000 Starship + 0.001 BNB");
   });

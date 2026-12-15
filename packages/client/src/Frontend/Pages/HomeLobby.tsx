@@ -296,11 +296,11 @@ export function HomeLobby({
               </dd>
             </div>
             <div>
-              <dt>{t("累计发放奖励")}</dt>
+              <dt>{t("社区累计释放")}</dt>
               <dd>
-                {assets.totalRewards !== undefined ? (
+                {assets.communityRewardsReleased !== undefined ? (
                   <>
-                    <FlipReadout value={assets.totalRewards} />{" "}
+                    <FlipReadout value={assets.communityRewardsReleased} />{" "}
                     <small>{assets.tokenSymbol}</small>
                   </>
                 ) : (

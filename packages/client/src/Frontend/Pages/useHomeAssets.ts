@@ -12,7 +12,6 @@ import {
   type Hex,
   isAddress,
   parseAbi,
-  parseAbiItem,
   type PublicClient,
   sliceHex,
   zeroAddress,
@@ -45,7 +44,6 @@ const calculatorAbi = parseAbi([
 
 const poolAbi = parseAbi([
   "function getTotalStakedAmount() view returns (uint256)",
-  "function getCommunity() view returns (address)",
 ]);
 
 const erc20Abi = parseAbi([
@@ -70,12 +68,6 @@ const lockerAbi = parseAbi([
 const registryAbi = parseAbi([
   "function handleOf(address owner) view returns (string)",
 ]);
-const injectedEvent = parseAbiItem(
-  "event InjectedRewards(address indexed injector, uint256 amount, uint256 totalStaked)",
-);
-const LOG_BLOCK_SPAN = 10_000n;
-const LOG_CONCURRENCY = 4;
-
 export type PoolRow = {
   address: string;
   label: string;
@@ -105,7 +97,7 @@ export type HomeAssets = {
   /** 完全稀释市值（FDV）文案。 */
   tokenFdv?: string;
   nfts: NftRow[];
-  totalRewards?: string;
+  communityRewardsReleased?: string;
   rewardsUnavailable?: boolean;
   match?: { players?: number; maxPlanetLevel?: number; shrinkPct?: number };
   boards?: HomeBoards;
@@ -227,75 +219,6 @@ async function readAssetStage(
   );
 }
 
-type GameRewardHistory = {
-  blockNumber: bigint;
-  total: bigint;
-};
-
-// BSC round 1: sum of InjectedRewards from deployment through finalized block
-// 135779388 (0x387e1445a8f4c58c44826e6ac9abfa6ee79d0c11d8f6005f555dc9d64118af7a).
-const ROUND_ONE_REWARDS = {
-  world: "0xfad1cddad97113e4c0335ff5a815955c21b2ddca",
-  pool: "0x375ded0c49aeb8ddd3e9db6a4b5c84a0add93c9f",
-  startBlock: 135405573n,
-  blockNumber: 135779388n,
-  total: 7031500000000000000000n,
-} as const;
-
-export function readGameInjections(
-  startBlock: bigint | undefined,
-  world?: string,
-) {
-  const histories = new Map<Address, GameRewardHistory>();
-  return async (client: PublicClient, pool: Address, blockNumber: bigint) => {
-    if (startBlock === undefined) throw new Error("Missing World start block");
-    const checkpoint = ROUND_ONE_REWARDS;
-    const matchesCheckpoint =
-      client.chain?.id === 56 &&
-      startBlock === checkpoint.startBlock &&
-      world?.toLowerCase() === checkpoint.world &&
-      pool.toLowerCase() === checkpoint.pool;
-    const history =
-      histories.get(pool) ?? (matchesCheckpoint ? checkpoint : undefined);
-    const cached =
-      history && history.blockNumber <= blockNumber ? history : undefined;
-    let total = cached?.total ?? 0n;
-    let fromBlock = cached ? cached.blockNumber + 1n : startBlock;
-    while (fromBlock <= blockNumber) {
-      const windows = [];
-      for (
-        let index = 0;
-        index < LOG_CONCURRENCY && fromBlock <= blockNumber;
-        index++
-      ) {
-        const end = fromBlock + LOG_BLOCK_SPAN - 1n;
-        windows.push({
-          fromBlock,
-          toBlock: end < blockNumber ? end : blockNumber,
-        });
-        fromBlock = end + 1n;
-      }
-      const results = await Promise.all(
-        windows.map((window) =>
-          client.getLogs({
-            address: pool,
-            event: injectedEvent,
-            strict: true,
-            ...window,
-          }),
-        ),
-      );
-      for (const logs of results) {
-        for (const log of logs) total += log.args.amount;
-      }
-    }
-    // The snapshot is finalized, so subsequent refreshes can reuse these logs.
-    if (!history || history.blockNumber < blockNumber)
-      histories.set(pool, { blockNumber, total });
-    return total;
-  };
-}
-
 function packedAddress(data: Hex, offset: number) {
   if (data.length < (offset + 20) * 2 + 2) return undefined;
   return configured(getAddress(sliceHex(data, offset, offset + 20)));
@@ -309,7 +232,6 @@ function packedNumber(data: Hex | undefined, offset: number, size: number) {
 export async function loadHomeAssets(
   publicClient: PublicClient,
   worldAddress: Address,
-  gameInjections: ReturnType<typeof readGameInjections>,
   boardPromise?: Promise<HomeBoards>,
   onMetadata?: (assets: HomeAssets) => void,
 ): Promise<HomeAssets> {
@@ -361,20 +283,12 @@ export async function loadHomeAssets(
 
   const round1: AssetRead[] = [];
   if (scorePool) {
-    round1.push(
-      {
-        slot: "stake",
-        address: scorePool,
-        abi: poolAbi,
-        functionName: "getTotalStakedAmount",
-      },
-      {
-        slot: "poolCommunity",
-        address: scorePool,
-        abi: poolAbi,
-        functionName: "getCommunity",
-      },
-    );
+    round1.push({
+      slot: "stake",
+      address: scorePool,
+      abi: poolAbi,
+      functionName: "getTotalStakedAmount",
+    });
   }
   if (paymentToken) {
     round1.push(
@@ -437,24 +351,13 @@ export async function loadHomeAssets(
   const symbol = first.get("symbol") as string | undefined;
   const burn = first.get("burn") as bigint | undefined;
   const decimals = first.get("decimals") as number | undefined;
-  const poolCommunity = configured(
-    first.get("poolCommunity") as Address | undefined,
-  );
   const rewardToken = configured(
     first.get("rewardToken") as Address | undefined,
   );
   const passNft = configured(first.get("lockerNft") as Address | undefined);
   const calculator = configured(first.get("calculator") as Address | undefined);
-  const gameRewards =
-    scorePool &&
-    community &&
-    poolCommunity?.toLowerCase() === community.toLowerCase() &&
-    paymentToken &&
-    rewardToken?.toLowerCase() === paymentToken.toLowerCase()
-      ? gameInjections(publicClient, scorePool, blockNumber).catch(
-          () => undefined,
-        )
-      : undefined;
+  const sameToken =
+    paymentToken && rewardToken?.toLowerCase() === paymentToken.toLowerCase();
 
   if (scorePool) {
     next.pools = [
@@ -472,7 +375,7 @@ export async function loadHomeAssets(
   }
 
   const round2: AssetRead[] = [];
-  if (calculator && community) {
+  if (calculator && community && sameToken) {
     round2.push({
       slot: "rate",
       address: calculator,
@@ -480,18 +383,14 @@ export async function loadHomeAssets(
       functionName: "getCurrentRewardRate",
       args: [community],
     });
-    if (gameRewards) {
-      // HourlyTickCalculator measures releases from its injection history.
-      // Calculate up to the current hour of this same finalized block.
-      const rewardHead = timestamp - (timestamp % 3600n);
-      round2.push({
-        slot: "released",
-        address: calculator,
-        abi: calculatorAbi,
-        functionName: "calculateReward",
-        args: [community, 0n, rewardHead],
-      });
-    }
+    const rewardHead = timestamp - (timestamp % 3600n);
+    round2.push({
+      slot: "released",
+      address: calculator,
+      abi: calculatorAbi,
+      functionName: "calculateReward",
+      args: [community, 0n, rewardHead],
+    });
   }
   if (passNft) {
     for (const functionName of [
@@ -507,25 +406,6 @@ export async function loadHomeAssets(
         address: passNft,
         abi: nftAbi,
         functionName,
-      });
-    }
-  }
-
-  const boards = await boardPromise;
-  const registry = configured(first.get("registry") as Address | undefined);
-  const boardAddresses = new Set(
-    [...(boards?.score ?? []), ...(boards?.kills ?? [])]
-      .map(({ address }) => address.toLowerCase())
-      .filter((address): address is Address => isAddress(address)),
-  );
-  if (registry) {
-    for (const address of boardAddresses) {
-      round2.push({
-        slot: address,
-        address: registry,
-        abi: registryAbi,
-        functionName: "handleOf",
-        args: [address],
       });
     }
   }
@@ -567,9 +447,44 @@ export async function loadHomeAssets(
     });
   }
 
+  const released = second.get("released") as bigint | undefined;
+  if (decimals !== undefined && released !== undefined) {
+    next.communityRewardsReleased = formatWholeToken(released, decimals);
+    next.rewardsUnavailable = false;
+  } else {
+    next.communityRewardsReleased = undefined;
+    next.rewardsUnavailable = true;
+  }
+  onMetadata?.({ ...next });
+
+  const boards = await boardPromise;
+  const registry = configured(first.get("registry") as Address | undefined);
+  const boardAddresses = new Set(
+    [...(boards?.score ?? []), ...(boards?.kills ?? [])]
+      .map(({ address }) => address.toLowerCase())
+      .filter((address): address is Address => isAddress(address)),
+  );
+  const handleReads: AssetRead[] = [];
+  if (registry) {
+    for (const address of boardAddresses) {
+      handleReads.push({
+        slot: address,
+        address: registry,
+        abi: registryAbi,
+        functionName: "handleOf",
+        args: [address],
+      });
+    }
+  }
+
+  const handleResults = await readAssetStage(
+    publicClient,
+    blockNumber,
+    handleReads,
+  ).catch(() => undefined);
   const handles = new Map<string, string>();
   for (const address of boardAddresses) {
-    const handle = second.get(address);
+    const handle = handleResults?.get(address);
     if (typeof handle === "string" && handle) handles.set(address, handle);
   }
   next.boards = boards;
@@ -578,19 +493,6 @@ export async function loadHomeAssets(
   const quote = await quotePromise;
   next.tokenPrice = quote.price ?? (paymentToken ? t("价格未接入") : undefined);
   next.tokenFdv = quote.fdv ?? (paymentToken ? t("未接入") : undefined);
-  onMetadata?.({ ...next });
-
-  const released = second.get("released") as bigint | undefined;
-  const injected = await gameRewards;
-  if (
-    decimals !== undefined &&
-    released !== undefined &&
-    injected !== undefined
-  ) {
-    next.totalRewards = formatWholeToken(released + injected, decimals);
-  } else {
-    next.rewardsUnavailable = true;
-  }
   return next;
 }
 
@@ -598,18 +500,13 @@ export function useHomeAssets(enabled: boolean): HomeAssets {
   const {
     network: { publicClient },
   } = useMUD();
-  const { worldAddress, initialBlockNumber } = getNetworkConfig();
+  const { worldAddress } = getNetworkConfig();
   const [assets, setAssets] = useState<HomeAssets>(EMPTY);
 
   useEffect(() => {
     if (!enabled) return;
     let stopped = false;
     let inFlight = false;
-    const gameInjections = readGameInjections(
-      initialBlockNumber >= 0 ? BigInt(initialBlockNumber) : undefined,
-      worldAddress,
-    );
-
     const boardPromise = fetchHomeBoards();
 
     const refresh = () => {
@@ -618,17 +515,12 @@ export function useHomeAssets(enabled: boolean): HomeAssets {
       void loadHomeAssets(
         publicClient,
         getAddress(worldAddress),
-        gameInjections,
         boardPromise,
         (metadata) => {
           if (stopped) return;
           setAssets((previous) => ({
+            ...previous,
             ...metadata,
-            totalRewards:
-              previous.tokenAddress === metadata.tokenAddress &&
-              previous.pools[0]?.address === metadata.pools[0]?.address
-                ? previous.totalRewards
-                : undefined,
           }));
         },
       )
@@ -658,7 +550,7 @@ export function useHomeAssets(enabled: boolean): HomeAssets {
       stopped = true;
       window.clearInterval(timer);
     };
-  }, [enabled, initialBlockNumber, publicClient, worldAddress]);
+  }, [enabled, publicClient, worldAddress]);
 
   return assets;
 }
