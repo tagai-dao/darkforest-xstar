@@ -25,6 +25,7 @@ type Transaction = {
   explored: Set<LocationId>;
   materials: Map<number, LocationId>;
   points?: bigint;
+  planet?: LocationId;
 };
 function transaction(): Transaction {
   return {
@@ -83,6 +84,8 @@ export class ChainEvents {
           tables.ArtifactOwner.tableId,
           tables.PlanetFlags.tableId,
           tables.PlayerScore.tableId,
+          tables.PlayerWithdrawSilver.tableId,
+          tables.Planet.tableId,
           tables.PlanetMaterial.tableId,
           tables.PlayerWithdrawMaterial.tableId,
         ].some((id) => id === tableId)
@@ -106,6 +109,8 @@ export class ChainEvents {
       } else if (tableId === tables.PlanetFlags.tableId) {
         const { flags } = decodeValueArgs(flagsSchema, log.args);
         if (flags & 1n) tx.explored.add(locationIdFromHexStr(key));
+      } else if (tableId === tables.Planet.tableId) {
+        tx.planet = locationIdFromHexStr(key);
       } else if (tableId === tables.PlanetMaterial.tableId) {
         tx.materials.set(Number(keyTuple[1]), locationIdFromHexStr(key));
       } else if (
@@ -115,15 +120,31 @@ export class ChainEvents {
           const { score } = decodeValueArgs(scoreSchema, log.args);
           tx.points = score - this.score;
           this.score = score;
+        } else if (tableId === tables.PlayerWithdrawSilver.tableId) {
+          // Silver converts 1:1. The planet write precedes the withdrawal record.
+          if (tx.planet && tx.points && tx.points > 0n) {
+            events.push({
+              kind: "score",
+              hash,
+              planet: tx.planet,
+              material: 0,
+              amount: tx.points,
+              points: tx.points,
+            });
+          }
+          tx.points = undefined;
+          tx.planet = undefined;
+          tx.materials.clear();
         } else if (tableId === tables.PlayerWithdrawMaterial.tableId) {
           const material = Number(keyTuple[1]);
           const total = decodeValueArgs(withdrawSchema, log.args).amount;
           const amount = total - (this.withdrawn.get(material) ?? 0n);
           this.withdrawn.set(material, total);
-          const planet = tx.materials.get(material);
+          const planet = tx.materials.get(material) ?? tx.planet;
           if (planet && amount > 0n && tx.points && tx.points > 0n) {
             events.push({
               kind: "score",
+              hash,
               planet,
               amount,
               material,
@@ -131,6 +152,7 @@ export class ChainEvents {
             });
           }
           tx.points = undefined;
+          tx.planet = undefined;
           tx.materials.clear();
         }
       }

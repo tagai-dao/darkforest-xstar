@@ -1,18 +1,15 @@
 import { useEffect, useState, useSyncExternalStore, useRef } from "react";
 import styled from "styled-components";
-import {
-  formatEther,
-  getAddress,
-  parseEther,
-  type Address,
-  type Hex,
-} from "viem";
+import { getAddress, parseEther, type Address, type Hex } from "viem";
 import {
   chain,
   wallet,
   controlAbi,
   grantState,
   loadKey,
+  rememberBrowser,
+  restoreBrowser,
+  forgetBrowser,
   localAccount,
   session,
   subscribe,
@@ -23,7 +20,8 @@ import {
   type Scope,
 } from "@backend/BrowserWallet/session";
 import { t } from "../i18n/locale";
-import { API_BASE_URL, shortAddress } from "../Pages/homeLeaderboard";
+import { WalletPanel } from "./WalletPanel";
+import { API_BASE_URL } from "../Pages/homeLeaderboard";
 import { useUIManager } from "../Utils/AppHooks";
 import { copyText } from "@backend/GameLogic/moveOrder";
 
@@ -231,12 +229,15 @@ export function PairBrowser({
             grant.authorized &&
             grant.expires === state.grantUntil
           ) {
-            switchSession({
+            const next = {
               world: pair.world,
               player: pair.player,
               account,
               expires: grant.expires,
-            });
+            };
+            await rememberBrowser(next);
+            if (cancelled.current) return;
+            switchSession(next);
             setReady(true);
             return;
           }
@@ -317,11 +318,14 @@ export function PairBrowser({
                     </label>
                   </>
                 )}
+                <small>
+                  {t(
+                    "授权期内，此浏览器会自动解锁。共用设备请在离开前切换为 Agent 操作。",
+                  )}
+                </small>
                 {!busy && (
                   <label>
-                    {existing
-                      ? t("输入本地密码")
-                      : t("请设置至少 10 位的本地密码")}
+                    {existing ? t("输入本地密码") : t("请设置本地密码")}
                     <input
                       type="password"
                       autoComplete="off"
@@ -353,6 +357,26 @@ export function WalletStatus() {
   const message = useSyncExternalStore(subscribe, getNotice);
   const s = useSyncExternalStore(subscribe, session);
   const ui = useUIManager();
+  useEffect(() => {
+    const player = ui.getAccount();
+    const world = ui.getContractAddress();
+    if (!player) return;
+    const scope = { player: getAddress(player), world: getAddress(world) };
+    const current = session();
+    if (current && matches(current, scope)) return;
+    if (current) switchSession();
+    let cancelled = false;
+    void restoreBrowser(scope)
+      .then((next) => {
+        if (!cancelled && next && !session()) switchSession(next);
+      })
+      .catch(() => {
+        if (!cancelled && !session()) announce(t("请重新解锁"));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [ui]);
   const [shown, setShown] = useState("");
   useEffect(() => {
     setShown(message);
@@ -374,6 +398,7 @@ export function WalletStatus() {
         if (session() !== s) return;
         if (!grant.authorized) {
           switchSession();
+          await forgetBrowser(s);
           announce(t("授权已失效"));
         } else if (grant.balance < parseEther("0.00005"))
           announce(t("Gas 不足"));
@@ -410,15 +435,48 @@ function WalletDetails({ scope }: { scope: Scope }) {
   const [info, setInfo] = useState<Awaited<ReturnType<typeof grantState>>>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [retry, setRetry] = useState(0);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
+    let stale = false;
+    setLoading(true);
+    setFailed(false);
+    setInfo(undefined);
+    setError("");
     void loadKey(scope)
       .then(async (key) => {
+        if (stale) return;
+        setDelegate(key?.delegate);
         if (!key) return;
-        setDelegate(key.delegate);
-        setInfo(await grantState(scope, key.delegate));
+        const state = await grantState(scope, key.delegate);
+        if (!stale) setInfo(state);
       })
-      .catch((e) => setError(explain(e)));
-  }, [scope.player, scope.world, enabled]);
+      .catch((e) => {
+        if (!stale) {
+          setFailed(true);
+          setError(explain(e));
+        }
+      })
+      .finally(() => {
+        if (!stale) setLoading(false);
+      });
+    return () => {
+      stale = true;
+    };
+  }, [scope.player, scope.world, enabled, retry]);
+  async function useAgentMode() {
+    setBusy(true);
+    setError("");
+    try {
+      await forgetBrowser(scope);
+      if (session() === active) switchSession();
+    } catch (e) {
+      setError(explain(e));
+    } finally {
+      setBusy(false);
+    }
+  }
   async function unlock(revoke = false) {
     setBusy(true);
     setError("");
@@ -441,8 +499,13 @@ function WalletDetails({ scope }: { scope: Scope }) {
         const receipt = await chain.waitForTransactionReceipt({ hash });
         if (receipt.status !== "success") throw Error(t("交易未成功"));
         switchSession();
+        await forgetBrowser(scope);
         setInfo(await grantState(scope, account.address));
-      } else switchSession({ ...scope, account, expires: state.expires });
+      } else {
+        const next = { ...scope, account, expires: state.expires };
+        await rememberBrowser(next);
+        switchSession(next);
+      }
     } catch (e) {
       setError(explain(e));
     } finally {
@@ -456,63 +519,27 @@ function WalletDetails({ scope }: { scope: Scope }) {
         .join(" "),
     ).then((ok) => setError(ok ? t("已复制，请发给 Agent") : t("复制失败")));
   return (
-    <Card onKeyDown={(e) => e.stopPropagation()}>
-      <code>
-        {t("主钱包")} · {shortAddress(scope.player)}
-      </code>
-      {delegate && (
-        <code>
-          {t("代理地址")} · {delegate}
-        </code>
-      )}
-      {info && (
-        <div>
-          {formatEther(info.balance)} BNB ·{" "}
-          {info.authorized
-            ? new Date(info.expires * 1000).toLocaleString()
-            : t("授权已失效")}
-        </div>
-      )}
-      {info?.authorized &&
-        (enabled ? (
-          <button disabled={busy} onClick={() => switchSession()}>
-            {t("切换为 Agent 操作")}
-          </button>
-        ) : (
-          <>
-            <input
-              type="password"
-              placeholder={t("输入本地密码")}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-            <button disabled={busy || !password} onClick={() => void unlock()}>
-              {t("启用浏览器操作")}
-            </button>
-          </>
-        ))}
-      <button onClick={() => prompt(t("请为我开启浏览器操作并发送配对链接"))}>
-        {t("复制授权指令")}
-      </button>
-      {info?.authorized && (
-        <>
-          <button onClick={() => prompt(t("请为我的浏览器代理补充 Gas"))}>
-            {t("请求补充 Gas")}
-          </button>
-          <button onClick={() => prompt(t("请为我的浏览器代理续期"))}>
-            {t("请求续期")}
-          </button>
-          {enabled && (
-            <button disabled={busy} onClick={() => void unlock(true)}>
-              {t("撤销授权")}
-            </button>
-          )}
-          <button onClick={() => prompt(t("请撤销我的浏览器授权"))}>
-            {t("通过 Agent 撤销")}
-          </button>
-        </>
-      )}
-      {error && <div role="status">{error}</div>}
-    </Card>
+    <WalletPanel
+      player={scope.player}
+      delegate={delegate}
+      info={info}
+      enabled={!!enabled}
+      loading={loading}
+      failed={failed}
+      busy={busy}
+      feedback={error}
+      password={password}
+      onPassword={setPassword}
+      onUnlock={() => void unlock()}
+      onRevoke={() => void unlock(true)}
+      onAgent={() => void useAgentMode()}
+      onRequest={prompt}
+      onCopy={(address) =>
+        void copyText(address).then((ok) =>
+          setError(ok ? t("地址已复制") : t("复制失败")),
+        )
+      }
+      onRetry={() => setRetry((n) => n + 1)}
+    />
   );
 }

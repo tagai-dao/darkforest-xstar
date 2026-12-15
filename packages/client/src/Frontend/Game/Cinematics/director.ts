@@ -21,7 +21,13 @@ export type Notice = { planet: LocationId } & (
   | { kind: "prospect" }
   | Result
   | { kind: "attack" | "support"; energy: number }
-  | { kind: "score"; material: number; amount: bigint; points: bigint }
+  | {
+      kind: "score";
+      hash?: string;
+      material: number;
+      amount: bigint;
+      points: bigint;
+    }
 );
 export type Shot = Notice & {
   target?: WorldCoords;
@@ -56,6 +62,7 @@ export function duration(run: Playback) {
 // its later discovery cannot interrupt a different factory, even after release.
 export class Director {
   current?: Playback;
+  private scored = new Set<string>();
   private ignored = new Set<LocationId>();
   private remember(planet: LocationId) {
     this.ignored.add(planet);
@@ -65,6 +72,12 @@ export class Director {
   offer(shot: Shot, enabled: boolean, available = true) {
     const active = this.current;
     if (!shot.preview) {
+      if (shot.kind === "score" && shot.hash) {
+        if (this.scored.has(shot.hash)) return;
+        this.scored.add(shot.hash);
+        if (this.scored.size > 256)
+          this.scored.delete(this.scored.values().next().value!);
+      }
       if (shot.kind === "prospect") {
         this.ignored.delete(shot.planet);
         if (active || !available) this.remember(shot.planet);

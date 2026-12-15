@@ -187,10 +187,69 @@ describe("live MUD cinematic records", () => {
         kind: "score",
         planet,
         material: 1,
+        hash: tx,
         amount: 120000n,
         points: 12600000n,
       },
-      { kind: "score", planet, material: 1, amount: 1n, points: 105n },
+      {
+        kind: "score",
+        hash: tx2,
+        planet,
+        material: 1,
+        amount: 1n,
+        points: 105n,
+      },
     ]);
+  });
+
+  it("plays silver at the written rift once even when both receipt and logs arrive", () => {
+    const chain = new ChainEvents(player, 500n, new Map());
+    const { Planet, PlayerWithdrawSilver } = config.namespaces.df.tables;
+    const [event] = chain.read({
+      blockNumber: 8n,
+      logs: [
+        live(
+          recordToLog({
+            address,
+            table: PlayerScore,
+            record: { player, score: 1500n },
+          }),
+        ),
+        live(
+          recordToLog({
+            address,
+            table: Planet,
+            record: {
+              id,
+              lastUpdateTick: 1n,
+              population: 1n,
+              silver: 0n,
+              upgrades: 0,
+              useProps: false,
+            },
+          }),
+        ),
+        live(
+          recordToLog({
+            address,
+            table: PlayerWithdrawSilver,
+            record: { player, silver: 1200n },
+          }),
+        ),
+      ],
+    });
+    expect(event).toEqual({
+      kind: "score",
+      hash: tx,
+      planet,
+      material: 0,
+      amount: 1000n,
+      points: 1000n,
+    });
+    const director = new Director();
+    const run = director.offer(event, true)!;
+    expect(run).toBeDefined();
+    director.release(run);
+    expect(director.offer(event, true)).toBeUndefined();
   });
 });

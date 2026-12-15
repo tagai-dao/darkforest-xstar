@@ -132,11 +132,19 @@ function captions(run: Playback) {
         ];
   }
   if (shot.kind === "score") {
-    const detail = materialNames[shot.material] + "  ×  " + units(shot.amount);
+    const detail =
+      (shot.material === 0 ? t("银") : materialNames[shot.material]) +
+      "  ×  " +
+      units(shot.amount);
     const phase = [0.72, 1.76, 3.24].filter((at) => time >= at).length;
     return [
       "RIFT   /   EXTRACTION",
-      [t("聚焦时空裂隙"), t("材料打包"), t("裂隙转化"), t("分数到账")][phase],
+      [
+        t("聚焦时空裂隙"),
+        shot.material === 0 ? t("银打包") : t("材料打包"),
+        t("裂隙转化"),
+        t("分数到账"),
+      ][phase],
       detail,
     ];
   }

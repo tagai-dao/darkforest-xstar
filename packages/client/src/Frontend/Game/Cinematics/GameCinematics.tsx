@@ -1,3 +1,4 @@
+import { confirmedExchange } from "@backend/BrowserWallet/exchange";
 import { audioContext } from "@backend/GameLogic/effectSound";
 import { EMPTY_ADDRESS } from "@df/constants";
 import { PlanetType, Setting } from "@df/types";
@@ -129,6 +130,15 @@ export function GameCinematics({
         radius: ui.getRadiusOfPlanetLevel(planet.planetLevel),
       });
     };
+    const exchange = confirmedExchange.subscribe(
+      ({ player, world, ...details }) => {
+        if (
+          player.toLowerCase() === account &&
+          world.toLowerCase() === ui.getContractAddress().toLowerCase()
+        )
+          present({ kind: "score", ...details });
+      },
+    );
     const sub = network.storedBlockLogs$.subscribe({
       next: (block) => {
         try {
@@ -169,6 +179,7 @@ export function GameCinematics({
         }
       });
     return () => {
+      exchange.unsubscribe();
       sub.unsubscribe();
       landing.unsubscribe();
     };

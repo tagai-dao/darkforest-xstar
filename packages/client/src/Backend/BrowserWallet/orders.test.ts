@@ -64,3 +64,58 @@ it("routes eligible orders only from a matching, unlocked device through World.c
     }),
   );
 });
+
+it.each([
+  ["withdrawSilver", 0, 1000n],
+  ["withdrawMaterial", 1, 105000n],
+] as const)(
+  "emits a confirmed %s animation for the current player",
+  async (name, material, points) => {
+    const account = privateKeyToAccount(generatePrivateKey());
+    sessions.switchSession({ player, world, account, expires: 123 });
+    vi.spyOn(sessions, "grantState").mockResolvedValue({
+      control: world,
+      authorized: true,
+      balance: 1n,
+      expires: 123,
+    } as Awaited<ReturnType<typeof sessions.grantState>>);
+    vi.spyOn(sessions.chain, "simulateContract").mockResolvedValue({
+      request: {},
+    } as never);
+    vi.spyOn(sessions.wallet, "writeContract").mockResolvedValue(zeroHash);
+    vi.spyOn(sessions.chain, "waitForTransactionReceipt").mockResolvedValue({
+      status: "success",
+    } as never);
+    const { confirmedExchange } = await import("./exchange");
+    const received = vi.fn();
+    const sub = confirmedExchange.subscribe(received);
+    try {
+      expect(
+        submitBrowserOrder(
+          ui,
+          "ORDER\n" +
+            JSON.stringify({
+              call: "df__" + name,
+              planetHash: "42",
+              amount: "1000",
+              materialType: material,
+            }),
+        ),
+      ).toBe(true);
+      await vi.waitFor(() =>
+        expect(received).toHaveBeenCalledWith(
+          expect.objectContaining({
+            player,
+            world,
+            material,
+            points,
+            amount: 1000n,
+            hash: zeroHash,
+          }),
+        ),
+      );
+    } finally {
+      sub.unsubscribe();
+    }
+  },
+);

@@ -68,7 +68,9 @@ export function rift(
 ) {
   const { hole, gas, photon } = blackHole(scene);
   const color = new T.Color(
-    getMaterialColor(material as MaterialType).slice(0, 7),
+    material === 0
+      ? "#cdeaff"
+      : getMaterialColor(material as MaterialType).slice(0, 7),
   );
   const gem = metal(color.getHex());
   gem.emissive.copy(color).multiplyScalar(0.48);

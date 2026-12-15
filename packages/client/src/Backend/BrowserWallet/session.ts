@@ -85,6 +85,23 @@ async function derive(password: string, salt: Uint8Array) {
     ["encrypt", "decrypt"],
   );
 }
+const unlockKeys = new WeakMap<PrivateKeyAccount, CryptoKey>();
+async function decryptAccount(scope: Scope, stored: LocalKey, key: CryptoKey) {
+  const raw = await crypto.subtle.decrypt(
+    {
+      name: "AES-GCM",
+      iv: new Uint8Array(stored.iv),
+      additionalData: new TextEncoder().encode(keyId(scope)),
+    },
+    key,
+    stored.ciphertext,
+  );
+  const account = privateKeyToAccount(new TextDecoder().decode(raw) as Hex);
+  if (account.address !== stored.delegate) throw Error(t("代理地址不匹配"));
+  unlockKeys.set(account, key);
+  return account;
+}
+
 export async function localAccount(
   scope: Scope,
   password: string,
@@ -94,18 +111,8 @@ export async function localAccount(
   const salt = stored?.salt ?? crypto.getRandomValues(new Uint8Array(16));
   const key = await derive(password, salt);
   const additionalData = new TextEncoder().encode(keyId(scope));
-  if (stored) {
-    const raw = await crypto.subtle.decrypt(
-      { name: "AES-GCM", iv: new Uint8Array(stored.iv), additionalData },
-      key,
-      stored.ciphertext,
-    );
-    const account = privateKeyToAccount(new TextDecoder().decode(raw) as Hex);
-    if (account.address !== stored.delegate) throw Error(t("代理地址不匹配"));
-    return account;
-  }
-  if (!create || password.length < 10)
-    throw Error(t("请设置至少 10 位的本地密码"));
+  if (stored) return decryptAccount(scope, stored, key);
+  if (!create || !password) throw Error(t("请设置本地密码"));
   const secret = generatePrivateKey();
   const account = privateKeyToAccount(secret);
   const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -131,6 +138,7 @@ export async function localAccount(
   } finally {
     db.close();
   }
+  unlockKeys.set(account, key);
   return account;
 }
 
@@ -211,4 +219,59 @@ export function switchSession(next?: Session) {
 }
 export function matches(scope: Scope, other: Scope) {
   return keyId(scope) === keyId(other);
+}
+
+// Agent mode is represented by the absence of a remembered unlock key.
+// Never persist a password or a plaintext signing key.
+const modeId = (scope: Scope) => "mode:" + keyId(scope);
+type Remembered = { key: CryptoKey; expires: number; delegate: Address };
+export async function rememberBrowser(s: Session) {
+  const key = unlockKeys.get(s.account);
+  if (!key || key.extractable) throw Error(t("请重新解锁"));
+  const db = await database();
+  try {
+    await db.put(
+      "keys",
+      { key, expires: s.expires, delegate: s.account.address },
+      modeId(s),
+    );
+  } finally {
+    db.close();
+  }
+}
+export async function forgetBrowser(scope: Scope) {
+  const db = await database();
+  try {
+    await db.delete("keys", modeId(scope));
+  } finally {
+    db.close();
+  }
+}
+export async function restoreBrowser(
+  scope: Scope,
+): Promise<Session | undefined> {
+  const db = await database();
+  let saved: Remembered | undefined;
+  try {
+    saved = await db.get("keys", modeId(scope));
+  } finally {
+    db.close();
+  }
+  if (!saved) return;
+  const local = await loadKey(scope);
+  if (
+    !local ||
+    local.delegate !== saved.delegate ||
+    saved.expires <= Date.now() / 1000
+  ) {
+    await forgetBrowser(scope);
+    return;
+  }
+  const state = await grantState(scope, local.delegate);
+  if (!state.authorized || state.expires !== saved.expires) {
+    await forgetBrowser(scope);
+    return;
+  }
+  const account = await decryptAccount(scope, local, saved.key);
+  return { ...scope, account, expires: state.expires };
 }

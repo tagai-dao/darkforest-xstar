@@ -1,3 +1,7 @@
+import { confirmedExchange } from "./exchange";
+import { locationIdFromDecStr } from "@df/serde";
+import { getMaterialScoreMultiplier } from "@df/gamelogic";
+import type { MaterialType } from "@df/types";
 import {
   get_ABI_from_FunctionName,
   get_SystemId_from_FunctionName,
@@ -156,6 +160,25 @@ async function send(s: Session, o: Order, name: string) {
   announce(t("已提交，等待链上确认") + " · " + hash.slice(0, 10));
   const receipt = await chain.waitForTransactionReceipt({ hash });
   if (receipt.status !== "success") throw Error(t("交易未成功"));
+  if (name === "withdrawSilver" || name === "withdrawMaterial") {
+    const material = name === "withdrawSilver" ? 0 : o.materialType;
+    const amount = BigInt(o.amount);
+    confirmedExchange.next({
+      player: s.player,
+      world: s.world,
+      hash,
+      planet: locationIdFromDecStr(o.planetHash),
+      material,
+      amount,
+      points:
+        amount *
+        BigInt(
+          material === 0
+            ? 1
+            : getMaterialScoreMultiplier(material as MaterialType),
+        ),
+    });
+  }
   announce(t("链上已确认") + " · " + hash.slice(0, 10));
 }
 

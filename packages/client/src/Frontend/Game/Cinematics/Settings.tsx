@@ -66,6 +66,9 @@ const Dock = styled.div`
 const Panel = styled.section`
   ${mapPanel}
   width:min(318px,calc(100vw - 32px));
+  &[data-wallet="open"] {
+    width: min(384px, calc(100vw - 32px));
+  }
   max-height: calc(100dvh - 100px);
   box-sizing: border-box;
   overflow-y: auto;
@@ -243,7 +246,11 @@ export function Settings({
     >
       <WalletStatus />
       {open && (
-        <Panel aria-label={t("游戏设置")} id={id}>
+        <Panel
+          data-wallet={showWallet ? "open" : "closed"}
+          aria-label={t("游戏设置")}
+          id={id}
+        >
           <header>
             {t("游戏设置")}
             <button aria-label={t("关闭设置")} onClick={close}>
