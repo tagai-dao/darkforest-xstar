@@ -218,6 +218,13 @@ export function useSetting(
     getSetting(config, setting),
   );
 
+  // Switching saves can reuse the mounted settings panel.
+  React.useLayoutEffect(() => {
+    if (setting === Setting.ShowActionHistory) {
+      setSettingValue(getSetting({ contractAddress, account }, setting));
+    }
+  }, [account, contractAddress, setting]);
+
   useEmitterSubscribe(
     settingChanged$,
     (changedSetting: Setting) => {
@@ -225,7 +232,7 @@ export function useSetting(
         setSettingValue(getSetting(config, changedSetting));
       }
     },
-    [setting, setSettingValue, getSetting],
+    [setting, account, contractAddress],
   );
 
   return [

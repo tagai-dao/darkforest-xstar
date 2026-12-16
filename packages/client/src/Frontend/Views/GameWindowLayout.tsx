@@ -377,7 +377,7 @@ export function GameWindowLayout({
     <WindowWrapper>
       <GameCinematics
         key={account ?? "guest"}
-        historySetting={showPublicStatus ? historySetting : undefined}
+        historySetting={historySetting}
         ready={mapInputReady}
         blocked={guideStart !== undefined}
       />
@@ -389,9 +389,7 @@ export function GameWindowLayout({
       {showPublicStatus && (
         <PublicGameStatus homeReady={homeReady} onOpenGuide={openGuide} />
       )}
-      {showPublicStatus && (
-        <ActionHistory actions={actions} visible={historySetting[0]} />
-      )}
+      <ActionHistory actions={actions} visible={historySetting[0]} />
       {showPublicStatus && mapInputReady && guideStart !== undefined && (
         <NewPlayerGuide
           key={guideStart}

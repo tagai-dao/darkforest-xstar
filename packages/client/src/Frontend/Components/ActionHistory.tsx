@@ -161,11 +161,23 @@ const actionTone = {
   neutral: "#b3c7dd",
 };
 
-const ActionType = styled.span<{ $tone: keyof typeof actionTone }>`
-  padding: 2px 6px;
-  margin-right: 6px;
+const Source = styled.span<{ $browser: boolean }>`
+  display: inline-block;
+  min-width: 3.6em;
+  padding: 1px 5px;
+  margin-right: 7px;
   border-radius: 4px;
-  background: rgb(133 173 220 / 13%);
+  text-align: center;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 650;
+  color: ${({ $browser }) => ($browser ? "#81f4d9" : "#cbb5ff")};
+  background: ${({ $browser }) =>
+    $browser ? "rgb(71 217 178 / 14%)" : "rgb(170 135 255 / 16%)"};
+`;
+
+const ActionType = styled.span<{ $tone: keyof typeof actionTone }>`
+  margin-right: 6px;
   color: ${({ $tone }) => actionTone[$tone]};
   font-weight: 650;
 `;
@@ -453,6 +465,9 @@ export function ActionHistory({
                   $open={open}
                   title={open ? undefined : action.detail}
                 >
+                  <Source $browser={!!browser}>
+                    {browser ? t("浏览器") : "Agent"}
+                  </Source>
                   <ActionType $tone={tone} title={action.action}>
                     {label}
                   </ActionType>
@@ -464,7 +479,6 @@ export function ActionHistory({
                       rel="noopener noreferrer"
                       data-state={browser.status}
                     >
-                      {t("浏览器")} ·{" "}
                       {browser.status === "success"
                         ? t("已确认")
                         : browser.status === "pending"
