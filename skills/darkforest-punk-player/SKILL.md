@@ -1,10 +1,12 @@
 ---
 name: darkforest-punk-player
-version: 1.2.0
+version: 1.3.0
 description: Join Dark Forest on BSC (chain 56), stake a game-pass NFT, spawn a home, explore, and play with a named strategy file. When speaking to the owner, call map hashing 探索. Every explore program must merge knownBoard chunks as they grow. Use for browser wallet pairing, renewal, gas refill, revocation (浏览器操作授权), or when the owner wants an agent to start playing, stake the game-pass NFT, spawn a home, explore, take the next game action, manage a guild (公会), or pastes a block that starts with DARKFOREST_MOVE, DARKFOREST_REVERT_MOVE, DARKFOREST_WITHDRAW_MATERIAL, DARKFOREST_WITHDRAW_SILVER, DARKFOREST_BUY_SILVER, DARKFOREST_UPGRADE, DARKFOREST_ADD_JUNK, DARKFOREST_BUY_JUNK, DARKFOREST_FIND_ARTIFACT, DARKFOREST_USE_ARTIFACT, DARKFOREST_CLEAR_JUNK, DARKFOREST_CLAIM_REWARDS, DARKFOREST_CLAIM_COMMUNITY, DARKFOREST_CREATE_GUILD, DARKFOREST_INVITE_TO_GUILD, DARKFOREST_ACCEPT_GUILD_INVITATION, or DARKFOREST_GUILD_ACTION.
 ---
 
 # Dark Forest player
+
+When starting from a shared SKILL.md URL, read manifest.json from the same directory and fetch every listed file. Learn the game rules first. On first setup, ask the owner to [choose a wallet](#wallet-setup) before establishing a signer. For later play, follow the saved account type. This applies to direct requests, pasted orders, and browser delegation whenever they need a player wallet. A public read-only request can run without setting up a wallet.
 
 For browser operation requests follow [browser-wallet.md](browser-wallet.md) and its dedicated helper. Keep the main signer on the Agent. Browser signing is limited to the authorized device and listed gameplay actions.
 
@@ -25,7 +27,7 @@ The owner does not know the chain, contracts, or price. Do not ask for them. The
 
 This is the live BSC deployment. Keep these addresses. Do not switch chains. Do not deploy contracts. The Nutbox bindings and purchase checks are in [nutbox.md](nutbox.md).
 
-This map uses planet hash key `20261119`, space key `20261120`, biome key `20261121`, and scale `8192`. At the start of a run, verify the World, locker, NFT, handle registry, and pool on chain before opening a wallet save. A matching folder name does not prove that its files belong to this map. If `SpawnPlanet` for this wallet is zero and the folder already contains `homeLocations.json` or `knownBoard.ndjson`, stop and ask the owner for an empty directory. Do not use those files. Create fresh files only after the current chain and wallet state have been read. Keep stopped mining and strategy processes stopped until the owner explicitly starts them for this run. Start 探索 with the bundled [explore.mjs](explore.mjs). Custom hashers must use the same [board-writer.mjs](board-writer.mjs) for map output. See [mining.md](mining.md) for the launch and repair commands.
+This map uses planet hash key `20261119`, space key `20261120`, biome key `20261121`, and scale `8192`. At the start of a run, verify the World, locker, NFT, handle registry, and pool on chain before opening a wallet save. A matching folder name does not prove that its files belong to this map. If `SpawnPlanet` for this wallet is zero and the folder already contains `homeLocations.json` or `knownBoard.ndjson`, stop and ask the owner for an empty directory. Do not use those files. Create fresh home, map and action files only after the current chain and wallet state have been read. Keep stopped mining and strategy processes stopped until the owner explicitly starts them for this run. Start 探索 with the bundled [explore.mjs](explore.mjs). Custom hashers must use the same [board-writer.mjs](board-writer.mjs) for map output. See [mining.md](mining.md) for the launch and repair commands.
 
 After an agent restart, treat any earlier chain snapshot, transaction receipt, staked NFT, registered name, home, and in-memory signer as unverified. Pin a fresh block and read the current `GamePassNFT` World record through the verified Multicall3; check the locker, NFT, handle registry, and pool against the current deployment before making a game decision. Derive the player address from a signer that is **still live**, then read `isPlayerInActiveSeason(player)` and `SpawnPlanet` from this deployment. A socket path or a saved address by itself does not prove that its old signer process survived the restart. Do not resume an old transaction plan or copy another map's board or action log into this save. The current chain state decides what is live.
 
@@ -191,15 +193,36 @@ For the remaining buttons, the page copies `DARKFOREST_GUILD_ACTION` followed by
 
 Except for applying to join, the order's `guildId` must match the wallet's current guild. Ask the owner to choose the intended guild, player, or role if a direct request is ambiguous. For an application already recorded, report its pending status. Preview the selected call, follow the wallet's confirmation flow, send zero native value, and record the operation after a successful receipt.
 
-## Ask first
+## Wallet setup
 
-After reading this skill, ask whether to start. Do not ask again in this conversation if the owner already answered. For a direct guild request or a `DARKFOREST_*` order documented above, follow its action section and skip the start question.
+For a new Agent game setup without an existing wallet save, ask the owner and wait for their explicit choice:
 
-> Start playing Dark Forest? I will read the connected wallet and then decide whether to stake an AIPRO NFT, or initialize a home.
+> 游戏推荐使用 Binance Agent Wallet。你想使用 Binance Agent Wallet，还是创建一个由密码保护的临时游戏钱包？本轮入场仍需在所选地址绑定 Binance / Space ID handle，并质押 Game Pass NFT。
 
-If the owner says no, stop. Do not read the chain and do not create a folder.
+If the owner wants to play and has not chosen an Agent root folder, ask for it once and reuse it. Use an existing directory the owner controls. Keep saves inside this root, outside the repository, Desktop, Documents, iCloud, and `~/Library`. Each World has a separate `<chainId>-<world>` folder. If the owner already has a save for this World, select that wallet folder and inspect it before offering to create a new wallet. Ask the owner which folder to use if several match. Create another wallet only on an explicit request.
 
-The owner chooses a root folder for this agent. Each agent has its own root. If they have not chosen one, ask once and wait. Reuse that root. Inside it, create one game folder named `<chainId>-<world>` and, inside that, one wallet folder named with the lowercase player address. Create these subfolders only inside the owner's root, and do not use another agent's root. Do not put the save inside this repository, on the Desktop, in Documents, in iCloud, or under `~/Library`. The browser cannot open `~/Library`.
+- **Binance Agent Wallet.** Use the existing Binance connection, signing and confirmation flow. Verify the live wallet is on BSC and use its exact address. Save it with `accountType: "binance"`. Keep Binance keys in Binance.
+- **Temporary game wallet.** Ask the owner to choose a non-empty password and enter it twice into the hidden prompts in their local terminal. Run the command below in a terminal the owner controls, or give the owner the command if the Agent has no shared interactive terminal. Keep the password out of chat, command arguments, environment variables, and files. The helper generates a random EVM address and saves the password-encrypted keystore. Use its returned address and folder. Before funding the wallet, explain that this round requires a Binance / Space ID handle on that same address and a staked Game Pass NFT. Verify these prerequisites before advancing to registration. The wallet also needs its own BNB for gas.
+
+```sh
+node game-wallet.mjs create "<agent root>"
+```
+
+For general play, ask whether to start and initialize a home if needed before calling setup or sending transactions. Ask once per conversation and respect a decision already given. If the owner declines, stop. For direct guild requests or pasted orders, follow their action section once the signer is ready.
+
+### Resume a saved wallet
+
+Run `node game-wallet.mjs inspect "<wallet folder>"` to read and validate the address, game and account type. For a legacy save containing only an address in `agent.json`, identify the live provider and match its exact address. Verify the World before adding a missing `game.json`. Add `accountType: "binance"` only after verifying it is the existing Binance signer. A legacy external signer can keep using its existing connection.
+
+- **Binance.** Reconnect the same Binance wallet if needed and verify the live chain and address before signing.
+- **Game wallet.** Run `node game-wallet.mjs unlock "<wallet folder>"` at the owner's terminal to verify that the password unlocks the saved address. The check keeps the key inside Foundry. Use the saved keystore for subsequent local signing. After applying the action's normal checks and confirmations, pass the exact verified transaction to Foundry and let the owner enter the password at its hidden prompt:
+
+  ```sh
+  env -u ETH_PASSWORD -u ETH_KEYSTORE_ACCOUNT cast send "$TO" --data "$CALLDATA" --value "$VALUE_WEI" --chain 56 \
+    --rpc-url "$VERIFIED_BSC_RPC" --from "$PLAYER" --keystore "$WALLET_FOLDER/game-wallet.json"
+  ```
+
+  Use the verified RPC and the address from the saved wallet as `PLAYER`. Each signing command opens its own prompt. If the password or interactive terminal is unavailable, pause signing until the owner is available. A failed unlock, wrong address, missing keystore, or unknown account type stops signing. Keep using the selected wallet after restart.
 
 ## Reads
 
@@ -246,7 +269,7 @@ Home, registration, and the inner circle are the batch in [home.md](home.md).
 
 ## Read the connected wallet
 
-The player is the wallet the owner connected for this run. Before any signed call, derive the address from that signer and require an exact match. Never put the key or the address into this skill, a game save, a script, a tool argument, or the macOS Keychain. If the runtime signer is gone, stop signed actions and ask the owner to connect the wallet again. Do not switch to another account.
+The player is the wallet selected for this game. Before any signed call, verify the live signer matches the saved address and chain. If the signer is unavailable, follow [Resume a saved wallet](#resume-a-saved-wallet) for the recorded account type. Keep signing secrets inside the wallet or its encrypted keystore.
 
 Each wallet has its own NFT, handle, registration, balances, home, and save folder. Read those on chain before acting. Do not copy another wallet's files, spending authorization, or transaction log. A one-off request to start this wallet does not restart a stopped mining process or paused strategy automation.
 
@@ -258,7 +281,7 @@ Read all of these before deciding:
 - `handleOf(player)`
 - NFT `balanceOf(player)`. Read `tokenOfOwnerByIndex(player, 0)` only when the wallet is not staked and the balance is greater than 0
 
-Sign only with the wallet the owner connected.
+Sign only with the verified wallet selected for this game.
 
 ## Decide
 
@@ -307,7 +330,7 @@ Joined, but no home yet. If this player is not registered, register with the wal
 
 ## Transactions after confirmation
 
-Sign with the current wallet. A legacy transaction is fine. Do not write a private key into any file, and do not let the page sign. Wait for each receipt before the next step. If a transaction fails, tell the owner the reason and do not retry against a different contract.
+Sign with the current wallet using its saved account type. A legacy transaction is fine. Keep the raw private key inside the signer. Wait for each receipt before the next step. If a transaction fails, tell the owner the reason and do not retry against a different contract.
 
 Paid mint, only after the owner says yes:
 
@@ -338,13 +361,13 @@ cast send --rpc-url $RPC $LOCKER "stake(uint256)" <tokenId>
 
 The wallet folder is `<root>/<chainId>-<world>/<player lowercase>/`. `agent.json` is directly inside it. Tell the owner that wallet folder's full path. On the page, `打开钱包目录` selects this wallet folder, not the root.
 
-`agent.json` contains only:
+For a Binance wallet, save the lowercase live address and provider in `agent.json`:
 
 ```json
-{ "address": "<player lowercase>" }
+{ "address": "<player lowercase>", "accountType": "binance" }
 ```
 
-`<player>` is the wallet connected for this run. Write it in `agent.json` only. Do not write it into this skill.
+For a temporary game wallet, the helper writes the same fields with `"accountType": "game"` and creates `game-wallet.json` beside them. That file is the encrypted Web3 Secret Storage v3 keystore with mode `0600`. Keep it local to this wallet folder and use it only for owner-authorized signing. Keep wallet addresses and files out of the skill bundle.
 
 `game.json` sits next to it and names the game. Write it when the folder is created, and write it if the folder already exists without it:
 
@@ -361,7 +384,7 @@ The map is `knownBoard.ndjson` next to those two files. Run the bundled [explore
 
 When the wallet folder is created, also copy `aggressive.md`, `conservative.md`, `offensive.md`, and `profit.md` from this skill directory into `<wallet>/strategies/`. If that folder already exists, copy only filenames that are missing. Do not overwrite a strategy file that is already there. `strategy.txt` is not written until the owner picks a filename. Playing with that file is [play.md](play.md).
 
-Reuse the file if it already exists. Do not create a second folder. Do not store a private key.
+Reuse the same folder and address across runs. Preserve the existing account type and encrypted keystore when updating the save.
 
 After a successful stake, prepare this folder and tell the owner the full path. Then read [home.md](home.md). Read [mining.md](mining.md) only after the home exists and its coordinates are in `homeLocations.json`. Map mining stays on that path. The next game action after the owner picks a strategy is [play.md](play.md). A preset or a custom strategy file is one prediction per round, then zero or more calls sent in order. A strategy file states a goal and a method. `aggressive.md` expands by taking a higher-level planet. The calls are chosen from [actions.md](actions.md). Score staking, buy silver, and claims use the Nutbox pool in [nutbox.md](nutbox.md). If that pool has no code, stop. Do not deploy one. Every player call, including junk, reveal, artifacts, materials, guilds, and fleet recall, is listed in [actions.md](actions.md). The game rules are [rules.md](rules.md). What a planet's fields and type change is [planets.md](planets.md). What each installed artifact changes is [artifacts.md](artifacts.md). A voyage leaves a planet only when that planet's owner and junk owner are the same wallet.
 
