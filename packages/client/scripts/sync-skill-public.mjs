@@ -2,7 +2,13 @@
  * Copy repo skills/darkforest-punk-player into public/ so CF Pages serves each file.
  * Also writes manifest.json and a directory index so the folder URL is not SPA 404.
  */
-import { cpSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "vite";
@@ -40,9 +46,14 @@ const publishedFiles = readdirSync(src)
   .filter((name) => name.endsWith(".md") || name.endsWith(".mjs"))
   .sort();
 
+const version = readFileSync(join(src, "SKILL.md"), "utf8").match(
+  /^version: (\d+\.\d+\.\d+)$/m,
+)?.[1];
+if (!version) throw new Error("Missing skill version.");
+
 const manifest = {
   name: "darkforest-punk-player",
-  version: "1.2.0",
+  version,
   description:
     "BSC Dark Forest player skill. Entry is SKILL.md; fetch every path in files.",
   basePath: "/skills/darkforest-punk-player/",

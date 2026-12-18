@@ -1,6 +1,6 @@
 # Browser play
 
-Use only for an explicit browser authorization, renewal, refill or revocation. Keep the connected BSC player as signer. The browser creates its own encrypted device key. Never ask for a key or password. Never set this address as the player's burner, give it an unlimited delegation, or authorize token spending.
+Use only for an explicit browser authorization, renewal, refill or revocation. Keep the connected BSC player as signer. The browser creates its own encrypted device key. Pairing uses the eight-character code below. For main-wallet signing, follow the saved account type in [wallet setup](SKILL.md#wallet-setup). Never set this address as the player's burner, give it an unlimited delegation, or authorize token spending.
 
 Run browser-wallet.mjs with Node 22 and viem 2 in an isolated working directory. The helper reads the configured World and prepares calldata. It never signs. Check the current connected player and active Game Pass before enabling play.
 
@@ -9,4 +9,4 @@ Run browser-wallet.mjs with Node 22 and viem 2 in an isolated working directory.
 3. Simulate the exact returned transaction as PLAYER, sign with the connected wallet, then check its receipt. Once confirmed, send only the approved BNB amount to that verified device if requested. A zero request skips funding. Check its receipt. Never repeat a transfer on a retry. Run `node browser-wallet.mjs complete PLAYER AUTH_TX_HASH` even if funding failed. Report each result. Tell the owner to open their existing save directory if prompted.
 4. For maintenance, run `node browser-wallet.mjs inspect PLAYER`. Check the device matches the owner's request. For refill confirm the amount and active address before sending. For renewal or revocation prepare with `node browser-wallet.mjs renew PLAYER` or `node browser-wallet.mjs revoke PLAYER`. Confirm the address and action with the owner, simulate and sign the exact transaction, wait for the receipt. Renewal grants seven days. After browser-side self-revocation create a fresh pairing.
 
-If setup is unavailable or expires, keep playing through the existing Agent orders. Never put credentials in chat or in save files.
+If setup is unavailable or expires, keep playing through the existing Agent orders. Keep the pairing secret in process memory and out of chat and save files.
