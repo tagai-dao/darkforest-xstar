@@ -1,3 +1,4 @@
+import { localGame } from "@backend/BrowserWallet/tagai";
 import UIEmitter, { UIEmitterEvent } from "../../Utils/UIEmitter";
 import { WalletSettings } from "../../Components/BrowserWallet";
 import { changeLanguage, language, t } from "@frontend/i18n/locale";
@@ -11,6 +12,8 @@ import {
   type ArtifactIndex,
   type Kind,
   kinds,
+  isBombKind,
+  isCannonKind,
   labels,
   previewShot,
   type Shot,
@@ -109,6 +112,32 @@ const Panel = styled.section`
   }
   footer input {
     flex: none;
+  }
+  .map-settings {
+    display: grid;
+    gap: 9px;
+    margin: 4px 0 14px;
+  }
+  .map-settings label {
+    color: #d5e3ff;
+    font-size: 13px;
+    justify-content: space-between;
+  }
+  .map-settings select {
+    width: 48%;
+    max-width: none;
+    font-size: 13px;
+  }
+  .map-settings button {
+    background: #192540;
+    border: 1px solid #485776;
+    border-radius: 6px;
+    font-size: 13px;
+    flex: 1;
+  }
+  .map-actions {
+    display: flex;
+    gap: 8px;
   }
   .language {
     margin-left: auto;
@@ -209,7 +238,21 @@ const Panel = styled.section`
     border: 1px solid #485776;
     padding: 4px 3px;
     font-size: 12px;
+
+    min-width: 0;
+    width: 36%;
     max-width: 100px;
+  }
+  select.effects {
+    width: 46%;
+    max-width: 132px;
+    text-overflow: ellipsis;
+  }
+  .row label input {
+    flex-shrink: 0;
+  }
+  .row button {
+    flex-shrink: 0;
   }
   .all {
     border-bottom: 1px solid #42517366;
@@ -224,6 +267,17 @@ const Panel = styled.section`
   }
 `;
 
+const effects: Kind[] = kinds.filter(
+  (k) => k === "bloom" || k === "wormhole" || isCannonKind(k) || isBombKind(k),
+);
+const animationRows = kinds
+  .filter((k) => !effects.includes(k) || k === effects[0])
+  .map((k) =>
+    k === effects[0]
+      ? { key: "effects", label: t("神器效果"), members: effects }
+      : { key: k, label: labels[k], members: [k] },
+  );
+
 type AudioControl = {
   label: string;
   on: boolean;
@@ -231,6 +285,72 @@ type AudioControl = {
   volume: number;
   change: (value: number) => void;
 };
+function MapSettings({ close }: { close: () => void }) {
+  const [settings, update] = useState(() => ({
+    cores: 4,
+    pattern: "螺旋探索",
+    paused: false,
+    ...JSON.parse(localStorage.getItem("df.exploration") || "{}"),
+  }));
+  function change(next: Partial<typeof settings>) {
+    const value = { ...settings, ...next };
+    localStorage.setItem("df.exploration", JSON.stringify(value));
+    update(value);
+    window.dispatchEvent(new Event("df-explore"));
+  }
+  function start(event: UIEmitterEvent.ShareMap | UIEmitterEvent.ImportMap) {
+    close();
+    UIEmitter.getInstance().emit(event);
+  }
+  return (
+    <div className="map-settings">
+      {localGame && (
+        <>
+          <label>
+            {t("探索线程")}
+            <select
+              value={settings.cores}
+              onChange={(e) => change({ cores: Number(e.target.value) })}
+            >
+              {[1, 2, 4, 8].map((n) => (
+                <option value={n} key={n}>
+                  {t("{0} 核", String(n))}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            {t("探索方式")}
+            <select
+              value={settings.pattern}
+              onChange={(e) => change({ pattern: e.target.value })}
+            >
+              {["螺旋探索", "稀疏探索", "向中心探索", "宇宙中心"].map(
+                (name) => (
+                  <option value={name} key={name}>
+                    {t(name)}
+                  </option>
+                ),
+              )}
+            </select>
+          </label>
+          <button onClick={() => change({ paused: !settings.paused })}>
+            {settings.paused ? t("继续探索") : t("暂停探索")}
+          </button>
+        </>
+      )}
+      <div className="map-actions">
+        <button onClick={() => start(UIEmitterEvent.ShareMap)}>
+          {t("分享地图")}
+        </button>
+        <button onClick={() => start(UIEmitterEvent.ImportMap)}>
+          {t("导入地图")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function Settings({
   audio,
   historySetting,
@@ -248,9 +368,11 @@ export function Settings({
 }) {
   const [languageError, setLanguageError] = useState(false);
   const [open, setOpen] = useState(false);
+  const [showMap, setShowMap] = useState(true);
   const [showWallet, setShowWallet] = useState(false);
   const [sound, setSound] = useState(true);
   const [animations, setAnimations] = useState(false);
+  const [effect, setEffect] = useState<Kind>("bloom");
   const [sample, setSample] = useState<ArtifactIndex>(5);
   const root = useRef<HTMLDivElement>(null);
   const gear = useRef<HTMLButtonElement>(null);
@@ -263,6 +385,7 @@ export function Settings({
     const show = () => {
       setOpen(true);
       setShowWallet(true);
+      setShowMap(false);
       setSound(false);
       setAnimations(false);
       frame = requestAnimationFrame(() => {
@@ -341,6 +464,15 @@ export function Settings({
           {showWallet && <WalletSettings />}
           <button
             className="section"
+            aria-expanded={showMap}
+            onClick={() => setShowMap(!showMap)}
+          >
+            {localGame ? t("地图探索") : t("地图")}
+            {caret}
+          </button>
+          {showMap && <MapSettings close={close} />}
+          <button
+            className="section"
             aria-expanded={sound}
             onClick={() => setSound(!sound)}
           >
@@ -379,7 +511,12 @@ export function Settings({
           >
             {t("动画")}
             <small>
-              {kinds.length - disabled.length} / {kinds.length}
+              {
+                animationRows.filter((row) =>
+                  row.members.some((k) => !disabled.includes(k)),
+                ).length
+              }{" "}
+              / {animationRows.length}
             </small>
             {caret}
           </button>
@@ -401,52 +538,83 @@ export function Settings({
                 </label>
                 <button onClick={() => change(kinds)}>{t("全部关闭")}</button>
               </div>
-              {kinds.map((kind) => (
-                <div className="row" key={kind}>
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={!disabled.includes(kind)}
-                      onChange={(e) =>
-                        change(
-                          e.target.checked
-                            ? disabled.filter((k) => k !== kind)
-                            : [...disabled, kind],
-                        )
-                      }
-                    />
-                    {labels[kind]}
-                  </label>
-                  {kind === "forge" && (
-                    <select
-                      aria-label={t("预览神器")}
-                      value={sample}
-                      onChange={(e) =>
-                        setSample(Number(e.target.value) as ArtifactIndex)
-                      }
-                    >
-                      {[6, 5, 4, 1].map((i) => (
-                        <option key={i} value={i}>
-                          {ownedArtifactName(i, 0)}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                  <button
-                    type="button"
-                    aria-label={t("预览") + labels[kind]}
-                    title={t("预览动画")}
-                    onClick={() => preview(previewShot(kind, sample))}
-                  >
-                    <svg aria-hidden width="17" height="17" viewBox="0 0 16 16">
-                      <path
-                        fill="currentColor"
-                        d="M4 2.9Q4 1.5 5.3 2.2L14 7.4Q15 8 14 8.6L5.3 13.8Q4 14.5 4 13.1Z"
+              {animationRows.map(({ key, label, members }) => {
+                const kind = key === "effects" ? effect : members[0];
+                const muted = members.filter((k) =>
+                  disabled.includes(k),
+                ).length;
+                return (
+                  <div className="row" key={key}>
+                    <label>
+                      <input
+                        type="checkbox"
+                        ref={(el) => {
+                          if (el)
+                            el.indeterminate =
+                              muted > 0 && muted < members.length;
+                        }}
+                        checked={muted === 0}
+                        onChange={(e) => {
+                          const others = disabled.filter(
+                            (k) => !members.includes(k),
+                          );
+                          change(
+                            e.target.checked ? others : [...others, ...members],
+                          );
+                        }}
                       />
-                    </svg>
-                  </button>
-                </div>
-              ))}
+                      {label}
+                    </label>
+                    {key === "effects" && (
+                      <select
+                        className="effects"
+                        aria-label={t("预览神器效果")}
+                        value={effect}
+                        onChange={(e) => setEffect(e.target.value as Kind)}
+                      >
+                        {effects.map((k) => (
+                          <option key={k} value={k}>
+                            {labels[k]}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    {kind === "forge" && (
+                      <select
+                        aria-label={t("预览神器")}
+                        value={sample}
+                        onChange={(e) =>
+                          setSample(Number(e.target.value) as ArtifactIndex)
+                        }
+                      >
+                        {[6, 5, 4, 1].map((i) => (
+                          <option key={i} value={i}>
+                            {ownedArtifactName(i, 0)}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    <button
+                      type="button"
+                      aria-label={t("预览") + labels[kind]}
+                      title={t("预览动画")}
+                      onClick={() => preview(previewShot(kind, sample))}
+                    >
+                      <svg
+                        aria-hidden
+                        width="17"
+                        height="17"
+                        viewBox="0 0 16 16"
+                      >
+                        <path
+                          fill="currentColor"
+                          d="M4 2.9Q4 1.5 5.3 2.2L14 7.4Q15 8 14 8.6L5.3 13.8Q4 14.5 4 13.1Z"
+                        />
+                      </svg>
+                    </button>
+                  </div>
+                );
+              })}
             </>
           )}
           <footer>

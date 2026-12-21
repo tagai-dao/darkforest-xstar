@@ -134,7 +134,9 @@ export interface RendererGameContext extends DiagnosticUpdater {
   getWorldRadius(): number;
   getInnerRadius(): number;
   getMouseDownPlanet(): LocatablePlanet | undefined;
-  getAttackPreview(): { from: WorldCoords; to: WorldCoords } | undefined;
+  getAttackPreview():
+    | { from: WorldCoords; to: WorldCoords; cannon?: boolean }
+    | undefined;
   isPickingWormholeTarget(): boolean;
   getWormholeRangePreview():
     | (WormholeRangePreview & { planet: LocatablePlanet })
@@ -398,11 +400,7 @@ export class Renderer {
     this.frameRequestId = window.requestAnimationFrame(() => this.loop());
   }
 
-  /* one optimization we make is to queue batches of lots of vertices, then flush them all to the GPU in one go.
-       one result of this is that things don't draw in the order they're queued - they draw in the order they're flushed.
-       so *all lines* will draw before *all planets*. if you want to change the ordering on the layers, you need to add
-       an early flush() somewhere. */
-
+  // WebGL batches are layered by flush order, independently of queue order.
   private draw() {
     const isHighPerfMode = this.context.getBooleanSetting(
       Setting.HighPerformanceRendering,
@@ -503,15 +501,17 @@ export class Renderer {
 
     // flush all - ordering matters! (they get drawn bottom-up)
 
-    this.lineRenderer.flush();
     this.linkRenderManager.flush();
     this.planetRenderManager.flush();
+    // Keep flight paths and aiming vectors above planet bodies, below HUDs.
+    this.lineRenderer.flush();
     this.voyageRenderManager.flush();
     this.uiRenderManager.flush();
     this.circleRenderer.flush();
     this.rectRenderer.flush();
     this.textRenderer.flush();
     this.spriteRenderer.flush();
+    this.overlay2dRenderer.flushFlights();
 
     // render all of the plugins
     this.context.drawAllRunningPlugins(this.overlay2dRenderer.ctx);

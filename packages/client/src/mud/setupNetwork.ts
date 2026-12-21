@@ -34,6 +34,11 @@ export type SetupNetworkResult = Awaited<ReturnType<typeof setupNetwork>>;
 export async function setupNetwork() {
   const networkConfig = getNetworkConfig();
   const isBsc = networkConfig.chain.id === bsc.id;
+  // A local BSC fork can use the same snapshot-only SQLite indexer as BSC.
+  const snapshotOnly =
+    isBsc ||
+    (networkConfig.chain.id === 31337 &&
+      import.meta.env.VITE_BSC_FORK === "true");
 
   /*
    * Create a viem public (read only) client
@@ -61,10 +66,12 @@ export async function setupNetwork() {
         startBlock: BigInt(networkConfig.initialBlockNumber),
         maxBlockRange: isBsc ? 500n : undefined,
       },
-      isBsc,
+      snapshotOnly,
     );
 
-  const localVoyages = new LocalVoyages();
+  const localVoyages = new LocalVoyages(
+    `${networkConfig.chain.id}:${networkConfig.worldAddress.toLowerCase()}`,
+  );
   const voyageSubscription = storedBlockLogs$.subscribe({
     next: (block) => localVoyages.confirmBlock(block),
     error: (error) => console.error("Unable to reconcile local voyages", error),

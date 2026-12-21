@@ -1,6 +1,6 @@
 import { LanguageSelect } from "@frontend/i18n/LanguageSelect";
 import { t } from "@frontend/i18n/locale";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { DFPMark } from "../Components/DFPMark";
@@ -68,72 +68,6 @@ function Punk() {
   );
 }
 
-function Menu() {
-  const [open, setOpen] = useState(false);
-  const nav = useRef<HTMLElement>(null);
-  const toggle = useRef<HTMLButtonElement>(null);
-  const close = () => setOpen(false);
-
-  useEffect(() => {
-    if (!open) return;
-    function dismiss(event: Event) {
-      if (!nav.current?.contains(event.target as Node)) setOpen(false);
-    }
-    document.addEventListener("pointerdown", dismiss);
-    document.addEventListener("focusin", dismiss);
-    return () => {
-      document.removeEventListener("pointerdown", dismiss);
-      document.removeEventListener("focusin", dismiss);
-    };
-  }, [open]);
-
-  return (
-    <nav
-      ref={nav}
-      className={styles.menu}
-      aria-label={t("首页导航")}
-      onKeyDown={(event) => {
-        if (event.key === "Escape") {
-          setOpen(false);
-          toggle.current?.focus();
-        }
-      }}
-    >
-      <button
-        ref={toggle}
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-      >
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d={open ? "M5 5L19 19M19 5L5 19" : "M2 8H22M2 15H16"} />
-        </svg>
-        {t("菜单")}
-      </button>
-      {open && (
-        <div className={styles.links}>
-          <a href="#getting-started" onClick={close}>
-            {t("如何开始")}
-          </a>
-          <a href="#how-to-play" onClick={close}>
-            {t("怎么玩")}
-          </a>
-          <a href="#game-data" onClick={close}>
-            {t("游戏数据")}
-          </a>
-          <Link to="/docs/overview" onClick={close}>
-            {t("游戏文档 ↗")}
-          </Link>
-          <div className={styles.language}>
-            <span>{t("游戏设置")}</span>
-            <LanguageSelect />
-          </div>
-        </div>
-      )}
-    </nav>
-  );
-}
-
 function SoundControl() {
   const audio = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
@@ -186,16 +120,19 @@ export function LobbyScene({ children }: { children: ReactNode }) {
     >
       <LobbyStarMap />
       <header className={styles.bar}>
-        <Menu />
         <Brand />
         <div className={styles.actions}>
           <a href="#game-data">{t("游戏数据")}</a>
+          <Link to="/market" className={styles.market}>
+            {t("神器市场")}
+          </Link>
           <Link to="/docs/overview">
             {t("游戏文档")}
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M5 19 19 5M6 5H19V18" />
             </svg>
           </Link>
+          <LanguageSelect compact abbreviated />
         </div>
       </header>
 

@@ -1,3 +1,4 @@
+import { CannonFlights } from "./CannonFlights";
 import { locationIdFromHexStr } from "@df/serde";
 import type {
   LocationId,
@@ -121,6 +122,10 @@ function getProgress(preview: Preview, now: number): number {
 }
 
 export class LocalVoyages {
+  public readonly cannons: CannonFlights;
+  constructor(scope?: string) {
+    this.cannons = new CannonFlights(scope && "df-cannon:" + scope);
+  }
   private readonly confirmed = new Set<string>();
   private readonly previews = new Map<string, Preview>();
   private readonly handoffs = new Map<
@@ -184,7 +189,13 @@ export class LocalVoyages {
     });
   }
 
-  public confirmBlock({ logs }: StorageAdapterBlock, now = Date.now()) {
+  public confirmBlock(block: StorageAdapterBlock, now = Date.now()) {
+    const { logs } = block;
+    try {
+      this.cannons.read(block);
+    } catch (e) {
+      console.warn("Could not identify cannon flight", e);
+    }
     for (const log of logs) {
       const tx = log.transactionHash?.toLowerCase();
       if (!tx || log.removed) continue;
@@ -233,6 +244,7 @@ export class LocalVoyages {
       yield {
         from: preview.from.coords,
         to: preview.to.coords,
+        ...(this.cannons.isArmed(preview.from.hash) ? { cannon: true } : {}),
         energy: preview.energy,
         progress: getProgress(preview, now),
       };

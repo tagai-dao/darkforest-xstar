@@ -113,9 +113,7 @@ export class MoveUtils {
           player: address(move.captain),
           fromPlanet: locationIdFromHexStr(move.from),
           toPlanet: planetId,
-          energyArriving: Math.floor(
-            Number(move.population) / CONTRACT_PRECISION,
-          ),
+          energyArriving: Number(move.population) / CONTRACT_PRECISION,
           silverMoved: Math.floor(Number(move.silver) / CONTRACT_PRECISION),
           artifactId:
             move.artifact === 0n

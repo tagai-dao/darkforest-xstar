@@ -1,34 +1,21 @@
-import { OrderSpinner } from "@frontend/Components/OrderSpinner";
-import { useBrowserMode, useBrowserPending } from "../Utils/useBrowserMode";
-import { submitBrowserOrder } from "@backend/BrowserWallet/orders";
+import { BatchWithdrawal } from "../Components/BatchWithdrawal";
 import { formatNumber, getMaterialScoreMultiplier } from "@df/gamelogic";
-import type { LocationId, Materials, MaterialType } from "@df/types";
-import { ModalName } from "@df/types";
+import type { LocationId, MaterialType } from "@df/types";
+
 import { MaterialSprite } from "@frontend/Components/MaterialSprite";
-import { t } from "@frontend/i18n/locale";
+
 import { getMaterialTooltipName } from "@frontend/Panes/Tooltip";
-import { useState } from "react";
+
 import styled from "styled-components";
 
-import {
-  copyText,
-  formatWithdrawMaterialOrder,
-} from "../../Backend/GameLogic/moveOrder";
-import { Btn } from "../Components/Btn";
-import {
-  CenterBackgroundSubtext,
-  Section,
-  SectionHeader,
-} from "../Components/CoreUI";
-import { NumberInput } from "../Components/Input";
-// import { Sub, Text } from "../Components/Text";
+import { CenterBackgroundSubtext } from "../Components/CoreUI";
 import dfstyles from "../Styles/dfstyles";
 import { usePlanet, useUIManager } from "../Utils/AppHooks";
 import { useEmitterValue } from "../Utils/EmitterHooks";
 import { getMaterialColor } from "../Utils/materialColor";
-import UIEmitter, { UIEmitterEvent } from "../Utils/UIEmitter";
+
 import type { ModalHandle } from "../Views/ModalPane";
-import { ModalPane } from "../Views/ModalPane";
+
 import { TooltipTrigger } from "./Tooltip";
 
 const PlanetMaterialsWrapper = styled.div`
@@ -148,29 +135,6 @@ const MaterialStats = styled.div`
   color: ${dfstyles.colors.subtext};
 `;
 
-const SliderButton = styled.button`
-  width: 20px;
-  height: 20px;
-  border: 1px solid ${dfstyles.colors.borderDarker};
-  background: ${dfstyles.colors.backgroundlighter};
-  color: ${dfstyles.colors.text};
-  border-radius: 3px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 12px;
-
-  &:hover {
-    background: ${dfstyles.colors.borderDarker};
-  }
-
-  &:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-`;
-
 const MaterialBar = styled.div<{
   percentage: number;
   materialID: MaterialType;
@@ -205,94 +169,6 @@ const MaterialBarText = styled.div`
   pointer-events: none;
 `;
 
-const MaterialWithdrawContainer = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin-top: 8px;
-`;
-
-const WithdrawInput = styled.div`
-  width: 80px;
-`;
-
-const WithdrawButton = styled(Btn)`
-  padding: 4px 8px;
-  font-size: 12px;
-  min-width: 60px;
-`;
-
-const MaterialWithdrawBar = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-top: 8px;
-  padding: 8px;
-  background-color: ${dfstyles.colors.background};
-  border: 1px solid ${dfstyles.colors.borderDarker};
-  border-radius: 4px;
-`;
-
-const WithdrawHeader = styled.div`
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 4px;
-`;
-
-const WithdrawLabel = styled.div`
-  font-size: 12px;
-  font-weight: bold;
-  color: ${dfstyles.colors.text};
-`;
-
-const WithdrawAmount = styled.div`
-  font-size: 14px;
-  font-weight: bold;
-  color: ${dfstyles.colors.subtext};
-`;
-
-const WithdrawSlider = styled.input`
-  width: 100%;
-  height: 6px;
-  border-radius: 3px;
-  background: ${dfstyles.colors.borderDarker};
-  outline: none;
-  -webkit-appearance: none;
-  margin: 4px 0;
-
-  &::-webkit-slider-thumb {
-    -webkit-appearance: none;
-    appearance: none;
-    width: 16px;
-    height: 16px;
-    border-radius: 50%;
-    background: ${dfstyles.colors.subbertext};
-    cursor: pointer;
-    border: 2px solid white;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
-  }
-
-  &::-moz-range-thumb {
-    width: 16px;
-    height: 16px;
-    border-radius: 50%;
-    background: ${dfstyles.colors.subbertext};
-    cursor: pointer;
-    border: 2px solid white;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
-  }
-`;
-
-const WithdrawWarning = styled.div`
-  font-size: 15px;
-  color: ${dfstyles.colors.dfred};
-  padding: 4px 8px;
-  border-radius: 3px;
-  border: 1px solid ${dfstyles.colors.dfred};
-  margin-top: 4px;
-`;
-
 const MaterialScoreInfo = styled.div`
   font-size: 15px;
   color: ${dfstyles.colors.subtext};
@@ -300,11 +176,6 @@ const MaterialScoreInfo = styled.div`
   border-radius: 3px;
   border: 1px solid ${dfstyles.colors.borderDarker};
   margin-top: 4px;
-`;
-
-const ScoreMultiplier = styled.span<{ color: string }>`
-  color: ${(props) => props.color};
-  font-weight: bold;
 `;
 
 export function getMaterialName(materialId: MaterialType): string {
@@ -383,140 +254,11 @@ export function PlanetMaterialsPane({
   modal: ModalHandle;
 }) {
   const uiManager = useUIManager();
-  const direct = useBrowserMode();
-  const pending = useBrowserPending();
   const planetId = useEmitterValue(
     uiManager.selectedPlanetId$,
     initialPlanetId,
   );
   const planet = usePlanet(uiManager, planetId).value;
-  const [withdrawAmounts, setWithdrawAmounts] = useState<{
-    [key: number]: number;
-  }>({});
-
-  const [materialAllocations, setMaterialAllocations] = useState<{
-    [key: number]: number;
-  }>({});
-
-  // 页面不发送提取。复制换分单，agent 读到后直接调用 df__withdrawMaterial。
-  const handleWithdraw = (materialType: MaterialType, amount: number) => {
-    if (!(amount > 0 && planet)) {
-      return;
-    }
-    const text = formatWithdrawMaterialOrder({
-      planetId: planet.locationId,
-      materialType,
-      displayAmount: amount,
-      entryFeeWei: uiManager.getGameManager().getTransactionFee(),
-    });
-    if (
-      submitBrowserOrder(
-        uiManager,
-        text,
-        `material:${planet.locationId}:${materialType}`,
-      )
-    )
-      return;
-    void copyText(text).then((copied) => {
-      UIEmitter.getInstance().emit(UIEmitterEvent.MoveOrderCopied, {
-        text,
-        copied,
-        label: t("已复制换分单，直接粘贴给 agent"),
-      });
-    });
-    setWithdrawAmounts((prev) => ({ ...prev, [materialType]: 0 }));
-  };
-
-  const handleAmountChange = (materialType: MaterialType, value: string) => {
-    const numValue = parseFloat(value) || 0;
-    setWithdrawAmounts((prev) => ({ ...prev, [materialType]: numValue }));
-  };
-
-  const handleSliderChange = (materialType: MaterialType, value: number) => {
-    setMaterialAllocations((prev) => ({ ...prev, [materialType]: value }));
-
-    // Also update withdraw amounts based on slider percentage
-    if (planet) {
-      const material = planet.materials?.find(
-        (m) => m?.materialId === materialType,
-      );
-      if (material) {
-        const maxWithdraw = Number(material.materialAmount);
-        const withdrawAmount = Math.floor((value / 100) * maxWithdraw);
-        setWithdrawAmounts((prev) => ({
-          ...prev,
-          [materialType]: withdrawAmount,
-        }));
-      }
-    }
-  };
-
-  const handleSliderIncrement = (materialType: MaterialType) => {
-    const current = materialAllocations[materialType] || 0;
-    const newValue = Math.min(current + 5, 100);
-    setMaterialAllocations((prev) => ({ ...prev, [materialType]: newValue }));
-
-    // Also update withdraw amounts
-    if (planet) {
-      const material = planet.materials?.find(
-        (m) => m.materialId === materialType,
-      );
-      if (material) {
-        const maxWithdraw = Number(material.materialAmount);
-        const withdrawAmount = (newValue / 100) * maxWithdraw;
-        setWithdrawAmounts((prev) => ({
-          ...prev,
-          [materialType]: withdrawAmount,
-        }));
-      }
-    }
-  };
-
-  const handleSliderDecrement = (materialType: MaterialType) => {
-    const current = materialAllocations[materialType] || 0;
-    const newValue = Math.max(current - 5, 0);
-    setMaterialAllocations((prev) => ({ ...prev, [materialType]: newValue }));
-
-    // Also update withdraw amounts
-    if (planet) {
-      const material = planet.materials?.find(
-        (m) => m.materialId === materialType,
-      );
-      if (material) {
-        const maxWithdraw = Number(material.materialAmount);
-        const withdrawAmount = (newValue / 100) * maxWithdraw;
-        setWithdrawAmounts((prev) => ({
-          ...prev,
-          [materialType]: withdrawAmount,
-        }));
-      }
-    }
-  };
-
-  const getWithdrawAmount = (
-    materialType: MaterialType,
-    percentage: number,
-  ): string => {
-    if (!planet) return "";
-
-    const material = planet.materials?.find(
-      (m) => m.materialId === materialType,
-    );
-    if (!material) return "";
-
-    const maxAmount = Number(material.materialAmount);
-    const amount = (percentage / 100) * maxAmount;
-    return `${formatNumber(amount)}`;
-  };
-
-  // Check if material amount is less than 1/5 of cap
-  const isMaterialBelowThreshold = (material: Materials): boolean => {
-    const currentAmount = Math.floor(withdrawAmounts[material.materialId]);
-    const cap = Math.ceil(Number(material.cap));
-
-    return currentAmount * 5 < cap;
-  };
-
   if (!planet) {
     return (
       <CenterBackgroundSubtext width="100%" height="200px">
@@ -532,6 +274,9 @@ export function PlanetMaterialsPane({
 
   return (
     <PlanetMaterialsWrapper>
+      {planet.planetType === 4 && (
+        <BatchWithdrawal key={planet.locationId} planet={planet} />
+      )}
       {activeMaterials.length === 0 ? (
         <CenterBackgroundSubtext width="100%" height="100px">
           No materials found on this planet
@@ -544,8 +289,6 @@ export function PlanetMaterialsPane({
                 ? (Number(mat.materialAmount) / Number(mat.cap)) * 100
                 : 0;
             const materialColor = getMaterialColor(mat.materialId);
-            const allocation = materialAllocations[mat.materialId] || 0;
-            const isBelowThreshold = isMaterialBelowThreshold(mat);
             const scoreMultiplier = getMaterialScoreMultiplier(mat.materialId);
 
             return (
@@ -592,113 +335,6 @@ export function PlanetMaterialsPane({
                     {formatNumber(mat.materialAmount)} / {formatNumber(mat.cap)}
                   </MaterialBarText>
                 </MaterialBar>
-
-                {/* Material withdrawal control panel - only shown at trading posts */}
-                {planet.planetType === 4 && ( // SPACETIME_RIP (TRADING_POST)
-                  <MaterialWithdrawBar>
-                    <WithdrawHeader>
-                      <WithdrawLabel>Withdraw Amount</WithdrawLabel>
-                      <WithdrawAmount>
-                        {getWithdrawAmount(mat.materialId, allocation)}
-                      </WithdrawAmount>
-                      <div
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: "8px",
-                        }}
-                      >
-                        <span
-                          style={{ fontSize: "11px", color: materialColor }}
-                        >
-                          {allocation}%
-                        </span>
-                        <div style={{ display: "flex", gap: "4px" }}>
-                          <SliderButton
-                            onClick={() =>
-                              handleSliderDecrement(mat.materialId)
-                            }
-                            disabled={allocation <= 0}
-                          >
-                            -
-                          </SliderButton>
-                          <SliderButton
-                            onClick={() =>
-                              handleSliderIncrement(mat.materialId)
-                            }
-                            disabled={allocation >= 100}
-                          >
-                            +
-                          </SliderButton>
-                        </div>
-                      </div>
-                    </WithdrawHeader>
-
-                    <WithdrawSlider
-                      type="range"
-                      min="0"
-                      max="100"
-                      value={allocation}
-                      onChange={(e) =>
-                        handleSliderChange(
-                          mat.materialId,
-                          parseInt(e.target.value),
-                        )
-                      }
-                    />
-
-                    {/* Warning message for materials below threshold */}
-                    {isBelowThreshold && (
-                      <WithdrawWarning>
-                        ⚠️ Cannot withdraw: Material amount is less than 1/5 of
-                        capacity
-                      </WithdrawWarning>
-                    )}
-
-                    <MaterialWithdrawContainer>
-                      <WithdrawInput>
-                        <NumberInput
-                          value={withdrawAmounts[mat.materialId] || 0}
-                          onChange={(e) => {
-                            if (e.target) {
-                              handleAmountChange(
-                                mat.materialId,
-                                (e.target as HTMLInputElement).value,
-                              );
-                            }
-                          }}
-                        />
-                      </WithdrawInput>
-                      <WithdrawButton
-                        onClick={() =>
-                          handleWithdraw(
-                            mat.materialId,
-                            withdrawAmounts[mat.materialId] || 0,
-                          )
-                        }
-                        aria-busy={
-                          pending ===
-                          `material:${planet.locationId}:${mat.materialId}`
-                        }
-                        disabled={
-                          !!pending ||
-                          !withdrawAmounts[mat.materialId] ||
-                          withdrawAmounts[mat.materialId] <= 0 ||
-                          isBelowThreshold
-                        }
-                      >
-                        {pending ===
-                        `material:${planet.locationId}:${mat.materialId}` ? (
-                          <OrderSpinner />
-                        ) : direct ? (
-                          t("换分")
-                        ) : (
-                          t("复制换分")
-                        )}
-                      </WithdrawButton>
-                    </MaterialWithdrawContainer>
-                  </MaterialWithdrawBar>
-                )}
               </MaterialCard>
             );
           })}

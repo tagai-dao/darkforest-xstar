@@ -6,16 +6,23 @@ import { chain, type Scope } from "./session";
 
 const names: Record<string, string> = {
   move: "move",
+  moveBls: "move",
+  addJunkBls: "add-junk",
+  findArtifactBls: "find-artifact",
   revertMove: "revert-move",
   upgradePlanet: "upgrade",
   addJunk: "add-junk",
+  clearJunk: "clear-junk",
   withdrawSilver: "withdraw-silver",
   withdrawMaterial: "withdraw-material",
+  withdrawResources: "withdraw-resources",
   prospectPlanet: "prospect",
   findingArtifact: "find-artifact",
   chargeArtifact: "charge-artifact",
   activateArtifact: "activate-artifact",
   shutdownArtifact: "shutdown-artifact",
+  destroy: "land-bomb",
+  destroyBls: "land-bomb",
   revoke: "revoke",
 };
 
@@ -44,7 +51,11 @@ export function browserAction(
   if (!o) return record;
   record.from = o.fromHash ?? o.planetHash;
   record.to = o.toHash ?? o.toPlanetHash;
-  if (name === "move") record.amount = o.population;
+  if (name === "withdrawResources") record.amount = o.points;
+  if (record.action === "move") {
+    record.amount = o.population;
+    if (o.artifactId && o.artifactId !== "0") record.item = o.artifactId;
+  }
   if (name === "upgradePlanet")
     record.branch = o.rangeTimes ? "射程" : o.speedTimes ? "速度" : "防御";
   if (name === "withdrawMaterial" || name === "withdrawSilver") {
@@ -52,6 +63,10 @@ export function browserAction(
     record.material = name === "withdrawMaterial" ? o.materialType : 0;
   }
   if (name === "revertMove") record.item = o.moveId;
+  if (record.action === "land-bomb") {
+    record.item = o.artifactId;
+    record.to = o.targetHash;
+  }
   if (["chargeArtifact", "activateArtifact", "shutdownArtifact"].includes(name))
     record.item = o.artifactId;
   return record;
@@ -73,7 +88,7 @@ export function mergeActions(
 }
 
 export const historyKey = ({ world, player }: Scope) =>
-  ("56:" + world + ":" + player).toLowerCase();
+  (chain.chain.id + ":" + world + ":" + player).toLowerCase();
 type Listener = (entry: BrowserAction) => void;
 const listeners = new Map<string, Set<Listener>>();
 const database = () =>
@@ -143,10 +158,18 @@ export function watchActions(
   void database()
     .then(async (db) => {
       try {
-        const saved: BrowserAction[] = await db.getAll(
-          "actions",
-          IDBKeyRange.bound([key], [key, []]),
-        );
+        const load = (scope: string): Promise<BrowserAction[]> =>
+          db.getAll("actions", IDBKeyRange.bound([scope], [scope, []]));
+        const saved = await load(key);
+        // A local trial build wrote fork actions under the BSC prefix.
+        // Only recover those entries on the dedicated local trial origins.
+        if (
+          import.meta.env.VITE_BSC_FORK === "true" &&
+          key.startsWith("31337:") &&
+          ["http://127.0.0.1:18549", "http://127.0.0.1:18555"].includes(location.origin)
+        ) {
+          saved.push(...(await load(key.replace(/^31337:/, "56:"))));
+        }
         if (stopped) return;
         for (const row of saved) if (!rows.has(row.tx)) rows.set(row.tx, row);
         receive(Array.from(rows.values()));

@@ -1,9 +1,9 @@
 import { OrderSpinner } from "@frontend/Components/OrderSpinner";
 import { useBrowserMode, useBrowserPending } from "../Utils/useBrowserMode";
 import { submitBrowserOrder } from "@backend/BrowserWallet/orders";
-import { formatCompact, formatNumber } from "@df/gamelogic";
+import { formatNumber, isLocatable } from "@df/gamelogic";
 import { getPlanetName } from "@df/procedural";
-import type { QueuedArrival } from "@df/types";
+import type { QueuedArrival, MaterialType } from "@df/types";
 import { TooltipName } from "@df/types";
 import { t } from "@frontend/i18n/locale";
 import React, { useCallback, useRef, useState } from "react";
@@ -19,253 +19,189 @@ import { Icon, IconType } from "../Components/Icons";
 import {
   getMaterialColor,
   getMaterialIcon,
-  getMaterialName,
 } from "../Panes/PlanetMaterialsPane";
 import { getMaterialTooltipName, TooltipTrigger } from "../Panes/Tooltip";
 import { BiomeTextColors } from "../Styles/Colors";
-import dfstyles from "../Styles/dfstyles";
+import {
+  mapPanel,
+  PanelBody,
+  PlanetSection,
+  PlanetSectionTitle,
+} from "../Styles/mapPanel";
+import { materialNames } from "../Utils/materialColor";
+import { ownedArtifactName } from "./ownedArtifacts";
 import { useUIManager } from "../Utils/AppHooks";
 import UIEmitter, { UIEmitterEvent } from "../Utils/UIEmitter";
 
-const VoyageCardContainer = styled.div<{
-  isDragging?: boolean;
-  isHovered?: boolean;
-}>`
-  background: linear-gradient(155deg, rgb(19 32 51 / 97%), rgb(10 17 29 / 97%));
-  border-radius: 9px;
-  font-family: system-ui, "PingFang SC", sans-serif;
-  font-variant-numeric: tabular-nums;
-  padding: 16px;
-  min-width: 320px;
-  max-width: 400px;
-  position: relative;
-  cursor: ${(props) => (props.isDragging ? "grabbing" : "default")};
+const VoyageCardContainer = styled.section<{ $hover: boolean }>`
+  ${mapPanel}
+  width:min(352px,calc(100vw - 24px));
+  box-sizing: border-box;
+  max-height: inherit;
+  padding: 12px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
   user-select: none;
-  box-shadow: ${(props) =>
-    props.isHovered
-      ? "0 8px 25px rgba(11, 138, 165, 0.24)"
-      : "0 12px 32px rgba(2, 5, 12, 0.38)"};
-  border: 1px solid ${(props) => (props.isHovered ? "#7fdbde" : "#324961")};
+  font-size: 13px;
+  line-height: 1.45;
+  ${(p) => p.$hover && "border-color:#62cfcb99;pointer-events:none;"}
 `;
-
-const DragHandle = styled.div`
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 30px;
-  cursor: grab;
+const Header = styled.header`
   display: flex;
   align-items: center;
-  justify-content: center;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    ${dfstyles.colors.borderDarker} 50%,
-    transparent 100%
-  );
-  opacity: 0.3;
-  transition: opacity 0.2s ease;
-
-  &:hover {
-    opacity: 0.6;
+  gap: 10px;
+  padding-bottom: 9px;
+  border-bottom: 1px solid #374364;
+  strong {
+    font-size: 16px;
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
-
-  &::before {
-    content: "⋮⋮";
-    color: ${dfstyles.colors.subtext};
-    font-size: 12px;
-    letter-spacing: 2px;
+  small {
+    color: #9ab0cd;
+    font:
+      12px ui-monospace,
+      monospace;
+    max-width: 42%;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
-`;
-
-const CloseButton = styled.button`
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  background: none;
-  border: none;
-  color: ${dfstyles.colors.subtext};
-  cursor: pointer;
-  font-size: 14px;
-  padding: 4px;
-  line-height: 1;
-
-  &:hover {
-    color: ${dfstyles.colors.text};
+  button {
+    border: 1px solid #46567a;
+    border-radius: 7px;
+    background: #202c4e;
+    color: #c9ddfc;
+    width: 26px;
+    height: 26px;
+    line-height: 1;
+    cursor: pointer;
+    font-size: 19px;
+  }
+  button:hover {
+    color: #85ffe5;
+    border-color: #66dfcd;
   }
 `;
-
-const VoyageTitle = styled.div`
-  font-size: 16px;
-  font-weight: bold;
-  color: ${dfstyles.colors.text};
-  margin-top: 32px; /* Add space to avoid overlap with DragHandle (30px height) */
-  margin-bottom: 8px;
-  text-align: center;
-  padding-right: 20px; /* Make room for close button */
+const Content = styled(PanelBody)`
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding-right: 8px;
 `;
-
-const StatRow = styled.div`
+const Row = styled.div`
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin: 4px 0;
-  font-size: 14px;
-`;
-
-const StatLabel = styled.span`
-  color: ${dfstyles.colors.subtext};
-`;
-
-const StatValue = styled.span`
-  color: ${dfstyles.colors.text};
-  font-weight: 500;
-`;
-
-const PlanetName = styled.span<{ biomeColor?: string }>`
-  color: ${(props) => props.biomeColor || dfstyles.colors.text};
-  font-weight: 500;
-`;
-
-const VoyageInfo = styled.div`
-  margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px solid ${dfstyles.colors.borderDarker};
-`;
-
-const ArtifactContainer = styled.div`
-  display: flex;
-  align-items: center;
   gap: 8px;
-  cursor: pointer;
-  border-radius: 4px;
-  padding: 2px;
-  transition: background-color 0.2s ease;
-
-  &:hover {
-    background-color: ${dfstyles.colors.backgroundlighter};
+  min-width: 0;
+  color: #abc1d9;
+  font-size: 13px;
+  b {
+    color: #e1ecff;
+    font-weight: 600;
   }
 `;
-
-const ArtifactIdText = styled.span`
-  font-size: 12px;
-  color: ${dfstyles.colors.subtext};
-`;
-
-const CombinedResourceRow = styled.div`
-  display: flex;
-  justify-content: space-between;
+const Route = styled.div`
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 12px;
+  color: #acbdd9;
   align-items: center;
-  margin: 4px 0;
-  font-size: 14px;
-  padding: 4px 0;
-  border-top: 1px solid ${dfstyles.colors.borderDarker};
+  b {
+    font-weight: 650;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    text-align: right;
+  }
 `;
-
-const ResourcePair = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 8px;
+const Meter = styled.div`
+  position: relative;
+  height: 6px;
+  border-radius: 8px;
+  background: #294459;
+  margin: 2px 0 5px;
+  span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, #589bfd, #6dfbda);
+    transition: width 0.24s linear;
+  }
+  &::after {
+    content: "";
+    position: absolute;
+    top: -2px;
+    left: 50%;
+    height: 10px;
+    width: 2px;
+    background: #ffc58c;
+    border-radius: 2px;
+  }
 `;
-
-const ResourceIcon = styled.div`
-  display: flex;
-  align-items: center;
+const Resources = styled.div`
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
 `;
-
-const ResourceValue = styled.span`
-  color: ${dfstyles.colors.text};
-  font-weight: 500;
+const Resource = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 8px;
+  min-width: 0;
+  .material {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  background: var(--planet-cell);
+  border: 1px solid var(--planet-line);
+  border-radius: 6px;
+  color: #b3cbe1;
+  b {
+    margin-left: auto;
+    color: #eef4ff;
+    font-size: 13px;
+    white-space: nowrap;
+  }
 `;
-
-const MaterialsSection = styled.div`
-  margin-top: 8px;
-  padding-top: 8px;
-`;
-
-const MaterialsTitle = styled.div`
-  font-size: 12px;
-  color: ${dfstyles.colors.subtext};
-  margin-bottom: 6px;
-  text-align: center;
-`;
-
-const MaterialsGrid = styled.div`
+const Recall = styled.footer`
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
-  gap: 4px;
-  font-size: 12px;
-`;
-
-const MaterialItem = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 4px;
-  background-color: ${dfstyles.colors.backgroundlighter};
-  border-radius: 3px;
-  border: 1px solid ${dfstyles.colors.borderDarker};
-`;
-
-const MaterialIcon = styled.div<{ color: string }>`
-  width: 24px;
-  height: 24px;
-  background-color: transparent;
-  border-radius: 2px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  line-height: 1;
-  cursor: help;
-  &:hover {
-    transform: scale(1.2);
-    cursor: help;
+  gap: 6px;
+  small {
+    font-size: 12px;
+    line-height: 1.5;
+    color: #c1cde6;
+    text-align: center;
   }
 `;
-
-const MaterialName = styled.span<{ color: string }>`
-  color: ${(props) => props.color};
-  font-weight: bold;
-  font-size: 12px;
-`;
-
 const RevertButton = styled.button`
-  width: 100%;
-  padding: 8px 12px;
-  background-color: ${dfstyles.colors.dfred};
-  color: white;
-  border: 1px solid ${dfstyles.colors.dfred};
-  border-radius: 4px;
-  font-size: 12px;
-  font-weight: bold;
+  padding: 9px 12px;
   cursor: pointer;
-  transition: all 0.2s ease;
-  margin-top: 8px;
-
-  &:hover:not(:disabled) {
-    background-color: ${dfstyles.colors.dfred};
-    opacity: 0.8;
-    transform: translateY(-1px);
+  border-radius: 8px;
+  border: 1px solid #bf687d;
+  font: 650 14px/1.4 system-ui;
+  background: #432338;
+  color: #ffbacc;
+  &:hover:enabled {
+    background: #603047;
+    border-color: #ffa1b6;
+    color: white;
   }
-
   &:disabled {
-    opacity: 0.6;
+    background: #202a45;
+    border-color: #39486d;
+    color: #95a6c6;
     cursor: not-allowed;
   }
 `;
 
-const ConfirmMessage = styled.div`
-  color: ${dfstyles.colors.text};
-  font-size: 11px;
-  text-align: center;
-  margin-bottom: 12px;
-  line-height: 1.4;
-`;
-
 interface SelectedVoyagePaneProps {
-  voyage: QueuedArrival;
+  voyage: QueuedArrival & { isMultiple?: boolean; count?: number };
   onClose?: () => void;
   showCloseButton?: boolean;
   fixedPosition?: boolean;
@@ -285,6 +221,7 @@ export function SelectedVoyagePane({
 }: SelectedVoyagePaneProps) {
   const uiManager = useUIManager();
   const direct = useBrowserMode();
+  const cannon = uiManager.localVoyages?.cannons.rarity(voyage);
   const pending = useBrowserPending();
 
   // Drag and drop state
@@ -302,6 +239,11 @@ export function SelectedVoyagePane({
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
   const containerRef = useRef<HTMLDivElement>(null);
 
+  const [, refresh] = useState(0);
+  React.useEffect(() => {
+    const timer = window.setInterval(() => refresh((n) => n + 1), 500);
+    return () => window.clearInterval(timer);
+  }, []);
   // Calculate journey progress
   const currentTime = Date.now();
   const departureTime = uiManager.convertTickToMs(voyage.departureTick);
@@ -310,7 +252,10 @@ export function SelectedVoyagePane({
   const elapsedTime = currentTime - departureTime;
   const progress = Math.max(
     0,
-    Math.min(100, (elapsedTime / totalJourneyTime) * 100),
+    Math.min(
+      100,
+      totalJourneyTime > 0 ? (elapsedTime / totalJourneyTime) * 100 : 0,
+    ),
   );
 
   // Calculate time remaining
@@ -333,30 +278,31 @@ export function SelectedVoyagePane({
   const fromPlanet = uiManager.getPlanetWithId(voyage.fromPlanet);
   const toPlanet = uiManager.getPlanetWithId(voyage.toPlanet);
 
-  const fromPlanetName =
-    getPlanetName(fromPlanet) || `${voyage.fromPlanet.slice(0, 8)}...`;
-  const toPlanetName =
-    getPlanetName(toPlanet) || `${voyage.toPlanet.slice(0, 8)}...`;
+  const fromPlanetName = fromPlanet
+    ? getPlanetName(fromPlanet)
+    : `…${voyage.fromPlanet.slice(-8)}`;
+  const toPlanetName = toPlanet
+    ? getPlanetName(toPlanet)
+    : `…${voyage.toPlanet.slice(-8)}`;
 
   // Get biome colors for planet names
-  const fromPlanetBiomeColor = fromPlanet?.biome
+  const fromPlanetBiomeColor = isLocatable(fromPlanet)
     ? BiomeTextColors[fromPlanet.biome]
     : undefined;
-  const toPlanetBiomeColor = toPlanet?.biome
+  const toPlanetBiomeColor = isLocatable(toPlanet)
     ? BiomeTextColors[toPlanet.biome]
     : undefined;
 
   const account = uiManager.getAccount()?.toLowerCase();
   const isMyVoyage = voyage.player.toLowerCase() === account;
-  const sourcePlanet = uiManager.getPlanetWithId(voyage.fromPlanet);
-  const stillOwnsSource = sourcePlanet?.owner.toLowerCase() === account;
+  const stillOwnsSource = fromPlanet?.owner.toLowerCase() === account;
   const inFirstHalf = revertStillInFirstHalf(
     voyage.departureTick,
     voyage.arrivalTick,
     uiManager.getCurrentTick(),
   );
   const canRevert = isMyVoyage && stillOwnsSource && inFirstHalf;
-  let revertNote = t("取消后能量和银各剩一半，舰队折返。页面不签名。");
+  let revertNote = t("折返保留神器，能量、银和材料各保留一半。");
   if (!stillOwnsSource) {
     revertNote = t("出发星球已经不是你的，不能取消。");
   } else if (!inFirstHalf) {
@@ -380,6 +326,13 @@ export function SelectedVoyagePane({
     });
   };
 
+  const materials =
+    voyage.materialsMoved?.filter(
+      (m) => m.materialId !== 0 && m.materialAmount > 0,
+    ) ?? [];
+  const artifact = voyage.artifactId
+    ? uiManager.getArtifactWithId(voyage.artifactId)
+    : undefined;
   // Drag and drop handlers
   const handleMouseDown = useCallback(
     (e: React.MouseEvent) => {
@@ -441,191 +394,175 @@ export function SelectedVoyagePane({
         fixedPosition
           ? {
               position: "fixed",
-              left: `${position.x}px`,
-              top: `${position.y}px`,
+              left: `clamp(12px, ${position.x}px, 100vw - 364px)`,
+              top: `clamp(12px, ${position.y}px, 100dvh - 430px)`,
+              maxHeight: `calc(100dvh - 12px - clamp(12px, ${position.y}px, 100dvh - 430px))`,
+              pointerEvents: isHovered ? "none" : "auto",
               zIndex: 1000,
             }
           : {}
       }
     >
-      <VoyageCardContainer isDragging={isDragging} isHovered={isHovered}>
-        {fixedPosition && <DragHandle onMouseDown={handleMouseDown} />}
-        {showCloseButton && onClose && (
-          <CloseButton onClick={onClose}>✕</CloseButton>
-        )}
-        <VoyageTitle>
-          {(() => {
-            if (voyage.isMultiple) {
-              return `${voyage.count} Moves`;
-            }
-            return isMyVoyage ? "My Voyage" : "Voyage";
-          })()}
-        </VoyageTitle>
-
+      <VoyageCardContainer $hover={isHovered} aria-label={t("航行详情")}>
+        <Header
+          style={{
+            cursor: fixedPosition
+              ? isDragging
+                ? "grabbing"
+                : "grab"
+              : "default",
+          }}
+          onMouseDown={handleMouseDown}
+        >
+          <strong>
+            {voyage.isMultiple
+              ? t("{0} 支舰队", voyage.count ?? 0)
+              : isMyVoyage
+                ? t("我的舰队")
+                : t("航行详情")}
+          </strong>
+          {!voyage.isMultiple && (
+            <small title={voyage.eventId}>#{voyage.eventId}</small>
+          )}
+          {showCloseButton && onClose && (
+            <button
+              type="button"
+              aria-label={t("关闭")}
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={onClose}
+            >
+              ×
+            </button>
+          )}
+        </Header>
         {voyage.isMultiple ? (
-          <StatRow>
-            <StatLabel>Click to select a move</StatLabel>
-          </StatRow>
+          <Row>{t("点击选择舰队")}</Row>
         ) : (
           <>
-            <StatRow>
-              <StatLabel>From:</StatLabel>
-              <StatValue>
-                {voyage.fromPlanet.slice(0, 8)}...{" "}
-                <PlanetName biomeColor={fromPlanetBiomeColor}>
+            <Content>
+              {cannon && (
+                <Row>
+                  <b style={{ color: "#ffdb77" }}>⚡ {t("加农炮航行")}</b>
+                  <span>{t("射程 ×2 · 速度 ×{0}", cannon * 5)}</span>
+                </Row>
+              )}
+              <Route>
+                <span>{t("出发星球")}</span>
+                <b
+                  title={voyage.fromPlanet}
+                  style={{ color: fromPlanetBiomeColor ?? "#edf0ff" }}
+                >
                   {fromPlanetName}
-                </PlanetName>
-              </StatValue>
-            </StatRow>
-            <StatRow>
-              <StatLabel>To:</StatLabel>{" "}
-              <StatValue>
-                {voyage.toPlanet.slice(0, 8)}...{" "}
-                <PlanetName biomeColor={toPlanetBiomeColor}>
+                </b>
+                <span>{t("目标星球")}</span>
+                <b
+                  title={voyage.toPlanet}
+                  style={{ color: toPlanetBiomeColor ?? "#edf0ff" }}
+                >
                   {toPlanetName}
-                </PlanetName>
-              </StatValue>
-            </StatRow>
-          </>
-        )}
-
-        {!voyage.isMultiple && (
-          <>
-            <CombinedResourceRow>
-              <ResourcePair>
-                <TooltipTrigger name={TooltipName.Energy}>
-                  <ResourceIcon>
-                    <Icon type={IconType.Energy} />
-                  </ResourceIcon>
-                </TooltipTrigger>
-                <ResourceValue>
-                  {formatNumber(voyage.energyArriving)}
-                </ResourceValue>
-              </ResourcePair>
-              <ResourcePair>
-                <TooltipTrigger name={TooltipName.Silver}>
-                  <ResourceIcon>
-                    <Icon type={IconType.Silver} />
-                  </ResourceIcon>
-                </TooltipTrigger>
-                <ResourceValue>
-                  {formatNumber(voyage.silverMoved)}
-                </ResourceValue>
-              </ResourcePair>
-            </CombinedResourceRow>
-
-            {/* Materials Display */}
-            {voyage.materialsMoved && voyage.materialsMoved.length > 0 && (
-              <MaterialsSection>
-                <MaterialsTitle>Materials</MaterialsTitle>
-                <MaterialsGrid>
-                  {voyage.materialsMoved
-                    .filter(
-                      (mat) =>
-                        mat.materialId !== 0 && Number(mat.materialAmount) > 0,
-                    )
-                    .map((mat, index) => {
-                      const materialColor = getMaterialColor(mat.materialId);
-                      const amount = Number(mat.materialAmount);
-                      const formattedAmount =
-                        amount >= 1e18
-                          ? formatCompact(amount / 1e18)
-                          : formatCompact(amount);
-
-                      return (
-                        <MaterialItem key={index}>
-                          <TooltipTrigger
-                            name={getMaterialTooltipName(mat.materialId)}
-                          >
-                            <MaterialIcon color={materialColor}>
-                              {getMaterialIcon(mat.materialId)}
-                            </MaterialIcon>
-                          </TooltipTrigger>
-                          <MaterialName color={materialColor}>
-                            {getMaterialName(mat.materialId)}
-                          </MaterialName>
-                          <span
-                            style={{
-                              fontSize: "12px",
-                              color: materialColor,
-                              fontWeight: "bold",
-                              alignItems: "right",
-                            }}
-                          >
-                            {formattedAmount}
+                </b>
+              </Route>
+              <PlanetSection>
+                <Row>
+                  <PlanetSectionTitle>{t("航行进度")}</PlanetSectionTitle>
+                  <b>{progress.toFixed(1)}%</b>
+                </Row>
+                <Meter
+                  role="progressbar"
+                  aria-label={t("航行进度")}
+                  aria-valuenow={Math.round(progress)}
+                >
+                  <span style={{ width: progress + "%" }} />
+                </Meter>
+                <Row>
+                  <span>{t("剩余时间")}</span>
+                  <b style={{ color: "#80ffe1" }}>{formatTimeRemaining()}</b>
+                </Row>
+                <Row>
+                  <span>
+                    {t("出发")} {new Date(departureTime).toLocaleTimeString()}
+                  </span>
+                  <span>
+                    {t("抵达")} {new Date(arrivalTime).toLocaleTimeString()}
+                  </span>
+                </Row>
+              </PlanetSection>
+              <PlanetSection>
+                <PlanetSectionTitle>{t("舰队载荷")}</PlanetSectionTitle>
+                <Resources>
+                  <Resource>
+                    <TooltipTrigger name={TooltipName.Energy}>
+                      <Icon type={IconType.Energy} />
+                    </TooltipTrigger>
+                    {t("能量")}
+                    <b>{formatNumber(voyage.energyArriving)}</b>
+                  </Resource>
+                  <Resource>
+                    <TooltipTrigger name={TooltipName.Silver}>
+                      <Icon type={IconType.Silver} />
+                    </TooltipTrigger>
+                    {t("银")}
+                    <b>{formatNumber(voyage.silverMoved)}</b>
+                  </Resource>
+                  {materials.map((mat) => {
+                    const id = Number(mat.materialId) as MaterialType;
+                    const amount = Number(mat.materialAmount);
+                    return (
+                      <Resource key={id}>
+                        <TooltipTrigger name={getMaterialTooltipName(id)}>
+                          <span style={{ color: getMaterialColor(id) }}>
+                            {getMaterialIcon(id, 22)}
                           </span>
-                        </MaterialItem>
-                      );
-                    })}
-                </MaterialsGrid>
-              </MaterialsSection>
-            )}
-
-            <StatRow>
-              <StatLabel>Progress:</StatLabel>
-              <StatValue>{progress.toFixed(1)}%</StatValue>
-              <StatLabel>Remaining:</StatLabel>
-              <StatValue>{formatTimeRemaining()}</StatValue>
-            </StatRow>
-
-            {voyage.artifactId && (
-              <StatRow>
-                <StatValue>
-                  {(() => {
-                    const artifact = uiManager.getArtifactWithId(
-                      voyage.artifactId,
+                        </TooltipTrigger>
+                        <span className="material" title={materialNames[id]}>
+                          {materialNames[id]}
+                        </span>
+                        <b>
+                          {formatNumber(
+                            amount >= 1e18 ? amount / 1e18 : amount,
+                          )}
+                        </b>
+                      </Resource>
                     );
-                    return artifact ? (
-                      <ArtifactContainer
-                        onMouseEnter={() => {
-                          uiManager.setHoveringOverArtifact(artifact.id);
-                        }}
-                        onMouseLeave={() => {
-                          uiManager.setHoveringOverArtifact(undefined);
-                        }}
-                      >
+                  })}
+                </Resources>
+                {voyage.artifactId && (
+                  <Row
+                    onMouseEnter={() =>
+                      uiManager.setHoveringOverArtifact(artifact?.id)
+                    }
+                    onMouseLeave={() =>
+                      uiManager.setHoveringOverArtifact(undefined)
+                    }
+                  >
+                    <span>{t("神器")}</span>
+                    {artifact ? (
+                      <>
                         <ArtifactImage artifact={artifact} size={24} />
-                        {/* <ArtifactIdText>
-                      ID: {voyage.artifactId.slice(0, 8)}...
-                    </ArtifactIdText> */}
-                      </ArtifactContainer>
+                        <b>
+                          {ownedArtifactName(
+                            artifact.artifactIndex,
+                            artifact.artifactType,
+                          )}
+                        </b>
+                      </>
                     ) : (
-                      `ID: ${voyage.artifactId.slice(0, 8)}...`
-                    );
-                  })()}
-                </StatValue>
-              </StatRow>
-            )}
-
-            <VoyageInfo>
-              <StatRow>
-                <StatLabel>Voyage ID:</StatLabel>
-                <StatValue>{voyage.eventId.slice(0, 8)}...</StatValue>
-              </StatRow>
-
-              <StatRow>
-                <StatLabel>Player:</StatLabel>
-                <StatValue>{voyage.player.slice(0, 8)}...</StatValue>
-              </StatRow>
-
-              <StatRow>
-                <StatLabel>Departure:</StatLabel>
-                <StatValue>
-                  {new Date(departureTime).toLocaleTimeString()}
-                </StatValue>
-              </StatRow>
-
-              <StatRow>
-                <StatLabel>Arrival:</StatLabel>
-                <StatValue>
-                  {new Date(arrivalTime).toLocaleTimeString()}
-                </StatValue>
-              </StatRow>
-            </VoyageInfo>
-
+                      <b>#{voyage.artifactId.slice(-8)}</b>
+                    )}
+                  </Row>
+                )}
+              </PlanetSection>
+              <Row>
+                <span>{t("玩家")}</span>
+                <b title={voyage.player}>
+                  {voyage.player.slice(0, 8)}…{voyage.player.slice(-6)}
+                </b>
+              </Row>
+            </Content>
             {isMyVoyage && (
-              <>
+              <Recall>
                 <RevertButton
+                  type="button"
                   onClick={copyRevert}
                   disabled={!!pending || !canRevert}
                   aria-busy={pending === `revert:${voyage.eventId}`}
@@ -639,8 +576,8 @@ export function SelectedVoyagePane({
                     t("复制取消航行")
                   )}
                 </RevertButton>
-                <ConfirmMessage>{revertNote}</ConfirmMessage>
-              </>
+                <small>{revertNote}</small>
+              </Recall>
             )}
           </>
         )}

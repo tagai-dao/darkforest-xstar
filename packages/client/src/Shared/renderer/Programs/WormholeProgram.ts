@@ -62,7 +62,12 @@ export const WORMHOLE_PROGRAM = {
      float span = v_link.x;
      float phase = v_link.y;
      float focus = v_link.z;
-     bool pending = v_link.w < .5;
+     // Negative values indicate pending links. Confirmed links carry the
+     // fraction of the original curve already established, from source to exit.
+     bool pending = v_link.w < 0.;
+     float progress = pending ? 1. : v_link.w;
+     float behind = span * progress - v_local.x;
+     if (behind < 0.) discard;
      float t = clamp(v_local.x / span, 0., 1.);
      float arch = 4. * t * (1. - t);
      float width = min(15., span * .032);
@@ -75,7 +80,9 @@ export const WORMHOLE_PROGRAM = {
              max(nearLabel(v_labels.xy), nearLabel(v_labels.zw));
      float detail = smoothstep(42., 190., span);
      float beat = 6.2831853 * (phase + .96 * t) - .91 * u_time;
-     float spread = width * arch;
+     float head = (1. - smoothstep(0., 54., behind)) *
+                  (1. - smoothstep(.92, 1., progress));
+     float spread = width * arch * (1. - .94 * head);
      float period = clamp(span,160.,368.);
      float crest = trail(v_local.x / period - .235 * u_time + phase,period);
      float echo = trail(-v_local.x / period - .162 * u_time + phase + .36,period);
@@ -87,7 +94,7 @@ export const WORMHOLE_PROGRAM = {
        float wave = .74 * sin(beat + 1.29*k) + .20 * sin(1.62*beat - 1.8*k);
        float d = y - spread * wave;
        float flow = i == 0 ? crest : (i == -2 ? echo : 0.);
-       float thickness = .79 + .16 * focus + .57 * flow;
+       float thickness = .79 + .16 * focus + .57 * flow + head;
        float core = exp2(-1.8 * d*d / (thickness*thickness));
        float mist = exp2(-.085 * d*d);
        float strength = (core * (.62 + .14 * focus) + mist * .095) * weight;
@@ -105,7 +112,7 @@ export const WORMHOLE_PROGRAM = {
      }
      float alpha = (1. - exp2(-2.15*light)) * fade;
      alpha *= mix(.54,1.,smoothstep(9.,100.,span));
-     outColor = vec4(tint/max(light,.0001), alpha);
+     outColor = vec4(mix(tint/max(light,.0001), vec3(.8,.96,1.), head*.86), alpha);
    }
  `,
 };

@@ -1,11 +1,11 @@
-import { RECOMMENDED_MODAL_WIDTH } from "@df/constants";
 import type { MaterialType } from "@df/types";
 import { TooltipName } from "@df/types";
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { useLayoutEffect, useRef, useState } from "react";
 import ReactDOM from "react-dom";
 import styled from "styled-components";
 
-import dfstyles from "../Styles/dfstyles";
+import { mapPanel } from "../Styles/mapPanel";
+import { White } from "../Components/Text";
 import { useOverlayContainer } from "../Utils/AppHooks";
 import { DFZIndex } from "../Utils/constants";
 import { TooltipContent } from "./TooltipPanes";
@@ -48,33 +48,25 @@ export interface TooltipProps extends TooltipTriggerProps {
  */
 export function TooltipTrigger(props: TooltipTriggerProps) {
   const overlayContainer = useOverlayContainer();
-  const [hovering, setHovering] = useState(false);
-  const [mouseCoords, setMouseCoords] = useState({ x: 0, y: 0 });
-
-  useEffect(() => {
-    const doMouseMove = (e: MouseEvent) => {
-      setMouseCoords({ x: e.clientX, y: e.clientY });
-    };
-
-    window.addEventListener("mousemove", doMouseMove);
-
-    return () => {
-      window.removeEventListener("mousemove", doMouseMove);
-    };
-  });
+  const [mouseCoords, setMouseCoords] = useState<{ x: number; y: number }>();
+  const track = (event: React.MouseEvent) => {
+    if (props.name !== undefined)
+      setMouseCoords({ x: event.clientX, y: event.clientY });
+  };
 
   return (
     <>
       <StyledTooltipTrigger
         style={{ ...props.style }}
-        onMouseEnter={() => setHovering(true)}
-        onMouseLeave={() => setHovering(false)}
+        onMouseEnter={track}
+        onMouseMove={track}
+        onMouseLeave={() => setMouseCoords(undefined)}
       >
         {props.children}
       </StyledTooltipTrigger>
 
       {overlayContainer &&
-        hovering &&
+        mouseCoords &&
         ReactDOM.createPortal(
           <Tooltip {...props} top={mouseCoords.y} left={mouseCoords.x} />,
           overlayContainer,
@@ -90,46 +82,38 @@ export function TooltipTrigger(props: TooltipTriggerProps) {
  * of which tooltip has been hovered over, and rendering the corresponding content.
  */
 export function Tooltip(props: TooltipProps) {
-  const elRef = useRef<HTMLDivElement>(document.createElement("div"));
-
-  const [height, setHeight] = useState<number>(20);
-  const [width, setWidth] = useState<number>(20);
-
-  const [leftOffset, setLeftOffset] = useState<number>(10);
-  const [topOffset, setTopOffset] = useState<number>(10);
-
-  // sync size to content size
+  const elRef = useRef<HTMLDivElement>(null);
+  const cursor = useRef({ left: props.left, top: props.top });
+  cursor.current = { left: props.left, top: props.top };
+  // Use the available side of the cursor, then keep long descriptions inside the viewport.
+  const place = React.useCallback(() => {
+    const el = elRef.current;
+    if (!el) return;
+    const { left, top } = cursor.current;
+    const fit = (pos: number, size: number, limit: number) => {
+      const near = pos < limit / 2 ? pos + 14 : pos - size - 14;
+      return Math.max(8, Math.min(near, limit - size - 8));
+    };
+    el.style.left = fit(left, el.offsetWidth, window.innerWidth) + "px";
+    el.style.top = fit(top, el.offsetHeight, window.innerHeight) + "px";
+  }, []);
   useLayoutEffect(() => {
-    setHeight(elRef.current.offsetHeight);
-    setWidth(elRef.current.offsetWidth);
-  }, [elRef.current.offsetHeight, elRef]);
-
-  // point it in the right direction based on quadrant
+    place();
+  }, [props.left, props.top, place]);
   useLayoutEffect(() => {
-    if (props.left < window.innerWidth / 2) {
-      setLeftOffset(10);
-    } else {
-      setLeftOffset(-10 - width);
-    }
-
-    if (props.top < window.innerHeight / 2) {
-      setTopOffset(10);
-    } else {
-      setTopOffset(-10 - height);
-    }
-  }, [width, height, props.left, props.top]);
+    if (!elRef.current) return;
+    const observer = new ResizeObserver(place);
+    observer.observe(elRef.current);
+    window.addEventListener("resize", place);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", place);
+    };
+  }, [place, props.name]);
 
   if (props.name !== undefined) {
     return (
-      <StyledTooltip
-        ref={elRef}
-        onMouseEnter={(e) => e.preventDefault()}
-        onMouseLeave={(e) => e.preventDefault()}
-        style={{
-          top: `${props.top + topOffset}px`,
-          left: `${props.left + leftOffset}px`,
-        }}
-      >
+      <StyledTooltip ref={elRef} role="tooltip">
         <TooltipContent name={props.name} />
         {props.extraContent}
       </StyledTooltip>
@@ -145,14 +129,30 @@ const StyledTooltipTrigger = styled.span`
 `;
 
 const StyledTooltip = styled.div`
-  max-width: ${RECOMMENDED_MODAL_WIDTH};
-  position: absolute;
-  border: 1px solid ${dfstyles.colors.border};
-  background: ${dfstyles.colors.background};
-  padding: 0.5em 1em;
-  border-radius: 3px;
-  line-height: 1.5em;
-  // 用比 Tooltip 更高的层级，保证浮窗不会被右侧信息窗等同层元素挡住
+  ${mapPanel}
+  position:fixed;
+  pointer-events: none;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(356px, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 12px 14px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #c5d5ec;
+  background-color: #0c1028;
+  ${White} {
+    color: #83f9e1;
+    font-weight: 600;
+  }
+  @media (max-height: 460px) {
+    max-width: min(490px, calc(100vw - 16px));
+    font-size: 12px;
+    line-height: 1.4;
+    padding: 8px 10px;
+  }
   z-index: ${DFZIndex.TooltipPopup};
 `;
 

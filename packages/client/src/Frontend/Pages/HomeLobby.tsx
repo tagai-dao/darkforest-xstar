@@ -1,9 +1,12 @@
+import { TagEntry } from "./TagEntry";
+import { localGame } from "@backend/BrowserWallet/tagai";
+import type { GameFolder } from "@backend/Save/BrowserRound";
 import "./homeTypography.css";
 import "../Styles/reading.css";
 
-import { copyWithNotice } from "@frontend/Utils/copyNotice";
 import type { FolderCard } from "@backend/Save/FolderCard";
 import { language, t } from "@frontend/i18n/locale";
+import { copyWithNotice } from "@frontend/Utils/copyNotice";
 import { getNetworkConfig } from "@mud/getNetworkConfig";
 import { useMUD } from "@mud/MUDContext";
 import { Link } from "react-router-dom";
@@ -11,10 +14,11 @@ import styled, { css } from "styled-components";
 
 import { TokenPurchase } from "../Components/TokenPurchase";
 import { FlipReadout } from "./FlipReadout";
+import { HomeArtifactMarket } from "./HomeArtifactMarket";
 import { HomeLeaderboardPanel } from "./HomeLeaderboardPanel";
 import { nftPurchaseInstructions } from "./homePurchases";
 import { LobbyScene } from "./LobbyScene";
-import { skillPublicBasePath } from "./skillPack";
+import { skillEntryPath } from "./skillPack";
 import type { HomeAssets } from "./useHomeAssets";
 
 function WholeReadout({
@@ -26,6 +30,15 @@ function WholeReadout({
 }) {
   if (value === undefined || !Number.isFinite(value)) return fallback;
   return <FlipReadout value={Math.round(value).toLocaleString("zh-CN")} />;
+}
+
+function TokenReadout({ value, symbol }: { value: string; symbol: string }) {
+  const [whole] = value.split(".");
+  return (
+    <>
+      <FlipReadout value={whole} /> <small>{symbol}</small>
+    </>
+  );
 }
 
 function AddressLink({
@@ -80,14 +93,12 @@ function CopyCommand({
 }
 
 function openingInstructions() {
-  const url = new URL(skillPublicBasePath, window.location.origin).href;
+  const url = new URL(skillEntryPath, window.location.origin).href;
   return [
-    t(
-      "请读取这个目录中的游戏说明，用我已登录的 Binance Agentic Wallet 开始 Dark Forest Punk。",
-    ),
+    t("请学习 Dark Forest Punk 的游戏 Skill，并按其中的说明加载所需文件。"),
     url,
     t(
-      "请先核对 BNB Smart Chain 钱包地址和 Binance Handle，和我确认开局。完成出生后告诉我这局的钱包存档目录。",
+      "请使用我授权的 BSC 钱包签名器，核对钱包地址和本局 World。和我确认后注册并出生，再告诉我存档目录。",
     ),
   ].join("\n");
 }
@@ -120,7 +131,7 @@ const gameplay = [
   {
     title: t("换分与领奖"),
     description: t(
-      "把银或材料运到自己已登记的时空裂隙，提取后增加分数和矿池质押。有待领奖励时，在「游戏信息」复制领取命令，交给 agent。",
+      "把银或材料运到自己已登记的时空裂隙，提取后增加分数，已质押 NFT 时会同步补齐矿池质押。有待领奖励时，在「游戏信息」复制领取命令，交给 agent。",
     ),
   },
 ];
@@ -133,6 +144,7 @@ export function HomeLobby({
   syncing = false,
   onImport,
   onChangeFolder,
+  enter,
 }: {
   card?: FolderCard;
   assets: HomeAssets;
@@ -141,10 +153,11 @@ export function HomeLobby({
   syncing?: boolean;
   onImport: () => void;
   onChangeFolder: () => void;
+  enter: (game: GameFolder) => void;
 }) {
   const { match } = assets;
   const missing =
-    assets.rewardsUnavailable && !match ? t("暂无数据") : t("读取中");
+    match || assets.rewardsUnavailable ? t("暂时无法读取") : t("读取中");
   const {
     network: { publicClient },
   } = useMUD();
@@ -157,83 +170,108 @@ export function HomeLobby({
   return (
     <Page>
       <LobbyScene>
-        <HeroActions>
-          <ImportButton
-            title={importLabel}
-            type="button"
-            disabled={!canImport}
-            onClick={onImport}
-          >
-            {importLabel}
-            {canImport && <span aria-hidden="true">→</span>}
-          </ImportButton>
-          <StartLink href="#getting-started">
-            {t("初次游玩")} <span aria-hidden="true">↘</span>
-          </StartLink>
-        </HeroActions>
-        {card && (
-          <Folder>
-            <FolderInfo>
-              <span>{t("当前存档")}</span>
-              <strong title={card.folderName}>{card.folderName}</strong>
-            </FolderInfo>
-            <ChangeFolder
-              type="button"
-              disabled={!canImport}
-              onClick={onChangeFolder}
-            >
-              {t("更换文件夹")}
-            </ChangeFolder>
-          </Folder>
+        {localGame ? (
+          <HeroActions>
+            <TagEntry ready={canImport} enter={enter} />
+          </HeroActions>
+        ) : (
+          <>
+            <HeroActions>
+              <ImportButton
+                title={importLabel}
+                type="button"
+                disabled={!canImport}
+                onClick={onImport}
+              >
+                {importLabel}
+                {canImport && <span aria-hidden="true">→</span>}
+              </ImportButton>
+              <StartLink href="#getting-started">
+                {t("初次游玩")} <span aria-hidden="true">↘</span>
+              </StartLink>
+            </HeroActions>
+            {card && (
+              <Folder>
+                <FolderInfo>
+                  <span>{t("当前存档")}</span>
+                  <strong title={card.folderName}>{card.folderName}</strong>
+                </FolderInfo>
+                <ChangeFolder
+                  type="button"
+                  disabled={!canImport}
+                  onClick={onChangeFolder}
+                >
+                  {t("更换文件夹")}
+                </ChangeFolder>
+              </Folder>
+            )}
+          </>
         )}
         {notice && <Notice role="status">{notice}</Notice>}
       </LobbyScene>
       <Sheet className="df-reading" lang={language}>
         <Section id="getting-started" aria-labelledby="start-title">
           <SectionTitle id="start-title">{t("如何开始")}</SectionTitle>
-          <StartSteps>
-            <StartStep>
-              <h3>{t("登录 Binance Agentic Wallet")}</h3>
-              <p>{t("让 Agent 发起登录，用 Binance App 核对配对码并确认。")}</p>
-              <CopyArea>
-                <TextDocsLink to="/docs/overview#wallet-login">
-                  {t("查看钱包登录步骤 ↗")}
-                </TextDocsLink>
-              </CopyArea>
-            </StartStep>
-            <StartStep>
-              <h3>{t("发送开局指令")}</h3>
-              <p>
-                {t(
-                  "把指令粘贴给 Agent，按提示质押 Game Pass NFT，完成注册和出生。",
-                )}
-              </p>
-              <CopyCommand
-                label={t("复制开局指令")}
-                copiedLabel={t("已复制开局指令")}
-                instruction={openingInstructions}
-              />
-            </StartStep>
-            <StartStep>
-              <h3>{t("导入这局的钱包目录")}</h3>
-              <p>
-                {t(
-                  "选择 Agent 给出的钱包文件夹。进入星图后，可以跟着新手指引熟悉操作。",
-                )}
-              </p>
-              <CopyArea>
-                <StepImportButton
-                  title={importLabel}
-                  type="button"
-                  disabled={!canImport}
-                  onClick={onImport}
-                >
-                  {importLabel}
-                  {canImport && <span aria-hidden="true">→</span>}
-                </StepImportButton>
-              </CopyArea>
-            </StartStep>
-          </StartSteps>
+          {localGame ? (
+            <StartSteps>
+              {[
+                ["登录 TagAI", "使用账号绑定的钱包地址进入本局。"],
+                ["选择父目录", "浏览器按当前 World 和账号分别保存进度。"],
+                ["选择出生区域", "点击星云环，找到出生星球后确认。"],
+              ].map(([title, body]) => (
+                <StartStep key={title}>
+                  <h3>{title}</h3>
+                  <p>{body}</p>
+                </StartStep>
+              ))}
+            </StartSteps>
+          ) : (
+            <StartSteps>
+              <StartStep>
+                <h3>{t("让 Agent 学习游戏 Skill")}</h3>
+                <p>
+                  {t("将开局指令发给 Agent，里面包含本局游戏的 Skill 链接。")}
+                </p>
+                <CopyCommand
+                  label={t("复制开局指令")}
+                  copiedLabel={t("已复制开局指令")}
+                  instruction={openingInstructions}
+                />
+              </StartStep>
+              <StartStep>
+                <h3>{t("授权自己的钱包签名器")}</h3>
+                <p>
+                  {t(
+                    "任何支持 BSC 的钱包都可以。授权 Agent 使用签名器，核对地址后确认注册和出生。",
+                  )}
+                </p>
+                <CopyArea>
+                  <TextDocsLink to="/docs/overview#wallet-login">
+                    {t("查看签名器授权说明 ↗")}
+                  </TextDocsLink>
+                </CopyArea>
+              </StartStep>
+              <StartStep>
+                <h3>{t("导入这局的钱包目录")}</h3>
+                <p>
+                  {t(
+                    "选择 Agent 给出的钱包文件夹。进入星图后，可以跟着新手指引熟悉操作。",
+                  )}
+                </p>
+                <CopyArea>
+                  <StepImportButton
+                    title={importLabel}
+                    type="button"
+                    disabled={!canImport}
+                    onClick={onImport}
+                  >
+                    {importLabel}
+                    {canImport && <span aria-hidden="true">→</span>}
+                  </StepImportButton>
+                </CopyArea>
+              </StartStep>
+            </StartSteps>
+          )}
         </Section>
 
         <Section id="how-to-play" aria-labelledby="play-title">
@@ -287,10 +325,10 @@ export function HomeLobby({
               <dt>{t("累计奖励")}</dt>
               <dd>
                 {assets.totalRewards !== undefined ? (
-                  <>
-                    <FlipReadout value={assets.totalRewards} />{" "}
-                    <small>{assets.tokenSymbol}</small>
-                  </>
+                  <TokenReadout
+                    value={assets.totalRewards}
+                    symbol={assets.tokenSymbol}
+                  />
                 ) : (
                   <small>
                     {assets.rewardsUnavailable
@@ -300,7 +338,21 @@ export function HomeLobby({
                 )}
               </dd>
             </div>
+            <div>
+              <dt>{t("累计销毁")}</dt>
+              <dd>
+                {assets.burnedAmount === undefined ? (
+                  missing
+                ) : (
+                  <TokenReadout
+                    value={assets.burnedAmount}
+                    symbol={assets.tokenSymbol}
+                  />
+                )}
+              </dd>
+            </div>
           </Metrics>
+          <HomeArtifactMarket />
           <DataPanels>
             <LeaderboardCard>
               <h3>{t("排行榜")}</h3>
@@ -325,7 +377,7 @@ export function HomeLobby({
                     <Details>
                       <dt>{t("质押数量")}</dt>
                       <dd>{pool.totalStaked}</dd>
-                      <dt>{t("每小时奖励")}</dt>
+                      <dt>{t("社区每小时释放")}</dt>
                       <dd>{pool.hourlyReward ?? t("暂无数据")}</dd>
                     </Details>
                   </DataGroup>
@@ -347,8 +399,6 @@ export function HomeLobby({
                       t("待配置")
                     )}
                   </dd>
-                  <dt>{t("已销毁")}</dt>
-                  <dd>{assets.burnedAmount ?? missing}</dd>
                   <dt>{t("价格")}</dt>
                   <dd>{assets.tokenPrice ?? missing}</dd>
                   <dt>FDV</dt>
@@ -371,7 +421,7 @@ export function HomeLobby({
                 )}
               </DataPanel>
               <DataPanel>
-                <h3>Game Pass NFT</h3>
+                <h3>{t("矿池资格 NFT")}</h3>
                 {assets.nfts.length === 0 && (
                   <Muted>{t("暂无 NFT 发行数据。")}</Muted>
                 )}
@@ -391,19 +441,14 @@ export function HomeLobby({
                     </Details>
                     {chainId === 56 && (
                       <CopyCommand
-                        label={
-                          nft.soldOut ? t("已售罄") : t("复制 NFT 购买指令")
-                        }
-                        instruction={
-                          nft.soldOut
-                            ? undefined
-                            : () =>
-                                nftPurchaseInstructions(
-                                  window.location.origin,
-                                  getNetworkConfig().worldAddress,
-                                  nft.address,
-                                  assets.tokenAddress,
-                                )
+                        label={t("复制 NFT 购买指令")}
+                        instruction={() =>
+                          nftPurchaseInstructions(
+                            window.location.origin,
+                            getNetworkConfig().worldAddress,
+                            nft.address,
+                            assets.tokenAddress,
+                          )
                         }
                       />
                     )}
@@ -785,7 +830,7 @@ const GameplayEntry = styled.div`
 
 const Metrics = styled.dl`
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.45fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr)) repeat(2, minmax(0, 1.5fr));
   margin: 0 0 16px;
   border: 1px solid var(--lobby-line);
   border-radius: 8px;
@@ -800,7 +845,7 @@ const Metrics = styled.dl`
     border-left: 1px solid var(--lobby-line);
   }
 
-  div:last-child {
+  > div:nth-last-child(-n + 2) {
     background: rgb(124 237 224 / 5%);
   }
 
@@ -823,7 +868,7 @@ const Metrics = styled.dl`
     font-weight: 600;
   }
 
-  @media (max-width: 690px) {
+  @media (max-width: 840px) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
 
     > div:nth-child(odd) {

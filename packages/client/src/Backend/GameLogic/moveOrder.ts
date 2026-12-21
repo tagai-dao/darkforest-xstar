@@ -27,6 +27,7 @@ export type MoveOrderInput = {
   abandoning: boolean;
   materials: MoveOrderMaterial[];
   planetHashKey: number;
+  bls?: boolean;
   spaceTypeKey: number;
   scale: number;
   mirrorX: boolean;
@@ -36,7 +37,8 @@ export type MoveOrderInput = {
 
 export type MoveOrder = {
   kind: "darkforest-move";
-  call: "df__move";
+  call: "df__move" | "df__moveBls";
+  proofSystem?: "groth16-bls12-381";
   fromHash: string;
   toHash: string;
   fromHashHex: string;
@@ -72,7 +74,8 @@ export function buildMoveOrder(input: MoveOrderInput): MoveOrder {
 
   return {
     kind: "darkforest-move",
-    call: "df__move",
+    call: input.bls ? "df__moveBls" : "df__move",
+    ...(input.bls && { proofSystem: "groth16-bls12-381" as const }),
     fromHash: locationIdToDecStr(input.fromId),
     toHash: locationIdToDecStr(input.toId),
     fromHashHex: locationIdToHexStr(input.fromId).slice(2),
@@ -88,10 +91,10 @@ export function buildMoveOrder(input: MoveOrderInput): MoveOrder {
       ),
     })),
     circuit: {
-      x1: modPBigInt(input.fromX).toString(),
-      y1: modPBigInt(input.fromY).toString(),
-      x2: modPBigInt(input.toX).toString(),
-      y2: modPBigInt(input.toY).toString(),
+      x1: modPBigInt(input.fromX, input.bls).toString(),
+      y1: modPBigInt(input.fromY, input.bls).toString(),
+      x2: modPBigInt(input.toX, input.bls).toString(),
+      y2: modPBigInt(input.toY, input.bls).toString(),
       r: String(input.worldRadius),
       distMax: String(distMax),
       PLANETHASH_KEY: String(input.planetHashKey),
@@ -155,6 +158,7 @@ export function formatWithdrawSilverOrder(
 }
 
 export type BuySilverOrderInput = {
+  deadline: number;
   chainId: number;
   worldAddress: string;
   planetId: LocationId;
@@ -180,6 +184,8 @@ export function formatBuySilverOrder(input: BuySilverOrderInput): string {
     tier: input.tier,
     priceWhole: String(input.priceWhole),
     priceWei: input.priceWei.toString(),
+    maxPriceWei: input.priceWei.toString(),
+    deadline: input.deadline,
     silverDisplay: String(input.silverDisplay),
     paymentToken: input.paymentToken,
     buySilverSystem: input.buySilverSystem,
@@ -213,6 +219,7 @@ export function formatUpgradeOrder(input: UpgradeOrderInput): string {
 }
 
 export type AddJunkOrderInput = {
+  bls?: boolean;
   planetId: LocationId;
   x: number;
   y: number;
@@ -230,14 +237,15 @@ export type AddJunkOrderInput = {
 export function formatAddJunkOrder(input: AddJunkOrderInput): string {
   const order = {
     kind: "darkforest-add-junk",
-    call: "df__addJunk",
+    call: input.bls ? "df__addJunkBls" : "df__addJunk",
+    ...(input.bls && { proofSystem: "groth16-bls12-381" }),
     planetHash: locationIdToDecStr(input.planetId),
     planetHashHex: locationIdToHexStr(input.planetId).slice(2),
     biomebase: String(input.biomebase),
     entryFeeWei: input.entryFeeWei.toString(),
     circuit: {
-      x: modPBigInt(input.x).toString(),
-      y: modPBigInt(input.y).toString(),
+      x: modPBigInt(input.x, input.bls).toString(),
+      y: modPBigInt(input.y, input.bls).toString(),
       PLANETHASH_KEY: String(input.planetHashKey),
       BIOMEBASE_KEY: String(input.biomebaseKey),
       SCALE: String(input.scale),
@@ -256,6 +264,7 @@ export type ClearJunkOrderInput = {
 };
 
 export type FindArtifactOrderInput = {
+  bls?: boolean;
   planetId: LocationId;
   x: number;
   y: number;
@@ -274,7 +283,8 @@ export type FindArtifactOrderInput = {
 export function formatFindArtifactOrder(input: FindArtifactOrderInput): string {
   const order = {
     kind: "darkforest-find-artifact",
-    call: "df__findingArtifact",
+    call: input.bls ? "df__findArtifactBls" : "df__findingArtifact",
+    ...(input.bls && { proofSystem: "groth16-bls12-381" }),
     prospectCall: "df__prospectPlanet",
     phase: input.phase,
     planetHash: locationIdToDecStr(input.planetId),
@@ -282,8 +292,8 @@ export function formatFindArtifactOrder(input: FindArtifactOrderInput): string {
     biomebase: String(input.biomebase),
     entryFeeWei: input.entryFeeWei.toString(),
     circuit: {
-      x: modPBigInt(input.x).toString(),
-      y: modPBigInt(input.y).toString(),
+      x: modPBigInt(input.x, input.bls).toString(),
+      y: modPBigInt(input.y, input.bls).toString(),
       PLANETHASH_KEY: String(input.planetHashKey),
       BIOMEBASE_KEY: String(input.biomebaseKey),
       SCALE: String(input.scale),
@@ -298,6 +308,7 @@ export type UseArtifactAction = "charge" | "activate" | "shutdown" | "land";
 export type UseArtifactDataKind = "empty" | "wormhole" | "reveal";
 
 export type UseArtifactOrderInput = {
+  bls?: boolean;
   action: UseArtifactAction;
   planetId: LocationId;
   artifactId: ArtifactId;
@@ -319,12 +330,15 @@ const USE_CALL = {
   land: "destroy",
 } as const;
 
-// 使用神器。充能、激活、关闭走 df__，摧毁走粉红炸弹代理。页面只复制，不签名。
+// 使用神器。充能、激活、关闭走 df__，摧毁走粉红炸弹代理。浏览器和 Agent 共用订单格式。
 export function formatUseArtifactOrder(input: UseArtifactOrderInput): string {
   const order: Record<string, unknown> = {
     kind: "darkforest-use-artifact",
     action: input.action,
-    call: USE_CALL[input.action],
+    call:
+      input.action === "land" && input.bls
+        ? "destroyBls"
+        : USE_CALL[input.action],
     planetHash: locationIdToDecStr(input.planetId),
     planetHashHex: locationIdToHexStr(input.planetId).slice(2),
     artifactId: artifactIdToDecStr(input.artifactId),
@@ -344,10 +358,11 @@ export function formatUseArtifactOrder(input: UseArtifactOrderInput): string {
     order.targetHashHex = locationIdToHexStr(input.target.id).slice(2);
   }
   if (input.dataKind === "reveal" && input.target) {
+    if (input.bls) order.proofSystem = "groth16-bls12-381";
     order.revealPlanetHash = locationIdToDecStr(input.target.id);
     order.circuit = {
-      x: modPBigInt(input.target.x).toString(),
-      y: modPBigInt(input.target.y).toString(),
+      x: modPBigInt(input.target.x, input.bls).toString(),
+      y: modPBigInt(input.target.y, input.bls).toString(),
       PLANETHASH_KEY: String(input.planetHashKey),
       SPACETYPE_KEY: String(input.spaceTypeKey),
       SCALE: String(input.scale),

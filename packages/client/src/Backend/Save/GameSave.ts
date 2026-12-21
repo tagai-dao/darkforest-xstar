@@ -102,15 +102,21 @@ export const endedGameNotice = {
   detail: t("这份存档不属于链上当前这一局。请让 agent 在当前游戏里重新加入。"),
 } as const;
 
-// 家写进目录时，这只钱包已经在当时的链上出过生。新一局里出生星会回到 0。
+// A player may have spawned in both rounds. Match the actual home, even if someone copied game.json.
 export function playedSaveBelongsToChain(
-  hasHome: boolean,
+  homes: Pick<SaveHomeLocation, "hash">[],
   spawnPlanet: bigint,
 ): boolean {
-  if (!hasHome) {
-    return true;
-  }
-  return spawnPlanet !== 0n;
+  if (!homes.length) return true;
+  const hash = spawnPlanet.toString(16).padStart(64, "0");
+  return (
+    spawnPlanet !== 0n &&
+    homes.some(
+      (home) =>
+        typeof home.hash === "string" &&
+        home.hash.toLowerCase().replace(/^0x/, "") === hash,
+    )
+  );
 }
 
 export function serializeGameFile(game: GameId): string {

@@ -239,6 +239,8 @@ export type Planet = {
 
   lastUpdated: number;
   upgradeState: UpgradeState;
+  /** Present only for upgraded planets. Includes natural bonuses and artifact effects. */
+  postCaptureStats?: Pick<Planet, "energyCap" | "energyGrowth" | "range" | "speed" | "defense">;
   hasTriedFindingArtifact: boolean;
   prospectedBlockNumber?: number;
   heldArtifactIds: ArtifactId[];

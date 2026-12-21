@@ -121,9 +121,11 @@ describe("which game is current", () => {
   });
 
   it("treats a saved home without a spawn planet as a previous game", () => {
-    expect(playedSaveBelongsToChain(false, 0n)).toBe(true);
-    expect(playedSaveBelongsToChain(true, 0n)).toBe(false);
-    expect(playedSaveBelongsToChain(true, 42n)).toBe(true);
+    expect(playedSaveBelongsToChain([], 0n)).toBe(true);
+    const homes = [{ hash: "2a".padStart(64, "0") }];
+    expect(playedSaveBelongsToChain(homes, 43n)).toBe(false);
+    expect(playedSaveBelongsToChain(homes, 0n)).toBe(false);
+    expect(playedSaveBelongsToChain(homes, 42n)).toBe(true);
     expect(endedGameNotice.title).toBe("游戏已经结束");
     expect(endedGameNotice.detail).toBe(
       "这份存档不属于链上当前这一局。请让 agent 在当前游戏里重新加入。",

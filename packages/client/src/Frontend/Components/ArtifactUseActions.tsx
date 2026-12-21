@@ -3,7 +3,12 @@ import { useBrowserMode, useBrowserPending } from "../Utils/useBrowserMode";
 import { isLocatable } from "@df/gamelogic";
 import { getPlanetName } from "@df/procedural";
 import type { Artifact, LocatablePlanet } from "@df/types";
-import { TooltipName } from "@df/types";
+import { ArtifactStatus, PlanetType, TooltipName } from "@df/types";
+import { useMUD } from "@mud/MUDContext";
+import { useComponentValue } from "@latticexyz/react";
+import { singletonEntity } from "@latticexyz/store-sync/recs";
+import { copyWithNotice } from "../Utils/copyNotice";
+import { artifactOrder } from "./artifactOrders";
 import { t } from "@frontend/i18n/locale";
 import React, { useEffect, useState } from "react";
 import styled from "styled-components";
@@ -16,6 +21,8 @@ import {
   launchedBombStillUsable,
 } from "../Utils/bombPlan";
 import { useEmitterValue } from "../Utils/EmitterHooks";
+import { PlanetSection, PlanetSectionTitle } from "../Styles/mapPanel";
+import { RarityColors } from "../Styles/Colors";
 import { ArtifactHelp } from "./ArtifactHelp";
 import { ArtifactProgressMeter, readClock } from "./ArtifactProgressMeter";
 import { BombUseActions } from "./BombUseActions";
@@ -23,6 +30,7 @@ import { copyArtifactOrder, copyDisabledReason } from "./copyArtifactOrder";
 import { ListButton } from "./GameListPanel";
 import {
   artifactLevelFits,
+  bombLevelWarning,
   artifactProgress,
   type ArtifactUseChoice,
   artifactUseChoices,
@@ -40,16 +48,25 @@ const STATUS_LABEL = [
   t("已损坏"),
 ];
 
-const USE_HINT: Record<number, string> = {
-  1: t(
-    "先选目标再充能。激活证明的是这颗星球。摧毁单可以先复制，等到达窗口再粘贴。",
-  ),
-  4: t("激活后能量补满，这件神器损坏。"),
-  5: t("选另一颗自己的星球。"),
-  6: t("先充能。满 14400 tick 后再激活。"),
-};
+function artifactHint(artifact: Artifact, action: ArtifactUseChoice["action"]) {
+  if (action === "shutdown") return t("关闭当前神器效果。");
+  if (artifact.artifactIndex === 6)
+    return action === "charge"
+      ? t(
+          "加农炮充能需 {0} tick，期间星球防御降低。充满后可激活。",
+          artifact.charge ?? 14400,
+        )
+      : t("激活加农炮后，下一次出航的射程翻倍，速度按稀有度提升。");
+  if (artifact.artifactIndex === 1) {
+    if (action === "land") return t("摧毁所选星球并公开其坐标。");
+    return action === "charge"
+      ? t("粉红炸弹充能会公开目标坐标。")
+      : t("激活粉红炸弹会公开发射星球的坐标。");
+  }
+  if (artifact.artifactIndex === 4) return t("激活后能量补满，这件神器损坏。");
+  if (artifact.artifactIndex === 5) return t("选另一颗自己的星球。");
+}
 
-// 图标统一用 16px 线条风格，颜色跟随按钮的 currentColor
 const ICON_PROPS = {
   width: 16,
   height: 16,
@@ -306,7 +323,9 @@ export function ArtifactUseActions({
   );
   const choices = artifactUseChoices(artifact).filter(
     (choice) =>
-      !(artifact.status === 5 && choice.action === "land" && !destroyOpen),
+      choice.action !== "land" ||
+      destroyOpen ||
+      (!direct && artifact.status !== 5),
   );
 
   const needsTarget = choices.some((choice) => choice.needsTarget);
@@ -457,27 +476,30 @@ export function ArtifactUseActions({
         const disabled = !junkOk || !levelOk || missingTarget || pickingTarget;
         const reason = pickingTarget
           ? t("请先完成地图选点")
-          : copyDisabledReason(junkOk, levelOk, missingTarget);
+          : isBomb && junkOk && !levelOk
+            ? bombLevelWarning(artifact, planet.planetLevel)
+            : copyDisabledReason(junkOk, levelOk, missingTarget);
         const Icon = COPY_ICON[choice.action];
         return (
           <IconAction
             key={`${choice.action}-${choice.dataKind}`}
             name={COPY_TOOLTIP[choice.action]}
             label={
-              direct && choice.action !== "land"
+              direct
                 ? {
                     charge: t("充能"),
                     activate: t("激活"),
                     shutdown: t("关闭"),
+                    land: t("摧毁"),
                   }[choice.action]
                 : choice.label
             }
-            pending={!!pending && choice.action !== "land"}
+            pending={!!pending}
             loading={pending === `artifact:${artifact.id}:${choice.action}`}
             icon={<Icon />}
             disabled={disabled}
             reason={reason}
-            hint={USE_HINT[artifact.artifactIndex ?? 0]}
+            hint={artifactHint(artifact, choice.action)}
             onClick={() => copy(choice)}
           />
         );
@@ -529,6 +551,79 @@ function launchedBombsFrom(
     );
 }
 
+const WithdrawRow = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--planet-line);
+  font-size: 12px;
+  color: #adc6d5;
+  button {
+    flex: none;
+    padding: 4px 12px;
+    border-radius: 6px;
+    border-color: #417e80;
+    background: #163a46;
+    color: #85f7e3;
+    font-weight: 600;
+  }
+`;
+
+function WithdrawArtifact({
+  planet,
+  artifact,
+  account,
+}: {
+  planet: LocatablePlanet;
+  artifact: Artifact;
+  account: string;
+}) {
+  const {
+    network: { worldAddress, publicClient },
+    components: { GameEnded, ArtifactWithdrawal, Ticker },
+  } = useMUD();
+  const ended = useComponentValue(GameEnded, singletonEntity)?.ended;
+  const disabled = useComponentValue(
+    ArtifactWithdrawal,
+    singletonEntity,
+  )?.disabled;
+  const paused = useComponentValue(Ticker, singletonEntity)?.paused;
+  const chain = publicClient.chain?.id;
+  if (ended) return null;
+  let reason = "";
+  if (!chain || !artifact.rarity || artifact.status === undefined)
+    reason = t("神器待同步");
+  else if (disabled || paused) reason = t("当前暂停神器存取");
+  else if (!sameAddress(planet.junkOwner, account))
+    reason = t("请先登记时空裂隙");
+  else if (planet.planetLevel <= artifact.rarity)
+    reason = t("需要 {0} 级或更高的时空裂隙", artifact.rarity + 1);
+  else if (artifact.status !== ArtifactStatus.Default)
+    reason = t("神器待用时才可取出");
+  return (
+    <WithdrawRow>
+      <ListButton
+        type="button"
+        disabled={!!reason}
+        onClick={() => {
+          if (reason || !chain) return;
+          void copyWithNotice(
+            artifactOrder("withdraw", chain, worldAddress, account, {
+              id: artifact.id,
+              planetId: planet.locationId,
+            }),
+            t("取出指令已复制，请发给 Agent 用主钱包执行"),
+          );
+        }}
+      >
+        {t("取出")}
+      </ListButton>
+      <span>{reason || t("复制指令给 Agent，取回主钱包")}</span>
+    </WithdrawRow>
+  );
+}
+
 /** 点中的星球上如果放着神器，就在详情里给出和列表相同的使用按钮。 */
 export function PlanetArtifactUse({ planet }: { planet: LocatablePlanet }) {
   const uiManager = useUIManager();
@@ -542,23 +637,36 @@ export function PlanetArtifactUse({ planet }: { planet: LocatablePlanet }) {
   if (artifacts.length === 0) return null;
 
   return (
-    <Box>
-      <Title>{t("使用神器")}</Title>
+    <PlanetSection>
+      <PlanetSectionTitle>{t("神器")}</PlanetSectionTitle>
       {artifacts.map((artifact) => (
         <Item key={artifact.id}>
           <Name>
-            {ownedArtifactName(artifact.artifactIndex, artifact.artifactType)}{" "}
-            {ownedArtifactRarity(artifact.rarity)}
+            <strong>
+              {ownedArtifactName(artifact.artifactIndex, artifact.artifactType)}
+            </strong>
             <ArtifactHelp artifactIndex={artifact.artifactIndex} />
+            <Rarity $color={RarityColors[artifact.rarity]}>
+              {ownedArtifactRarity(artifact.rarity)}
+            </Rarity>
           </Name>
           {artifact.artifactIndex === 1 ? (
             <BombArtifactUse planet={planet} artifact={artifact} />
           ) : (
             <ArtifactUseActions planet={planet} artifact={artifact} />
           )}
+          {planet.planetType === PlanetType.TRADING_POST &&
+            account &&
+            held.includes(artifact) && (
+              <WithdrawArtifact
+                planet={planet}
+                artifact={artifact}
+                account={account}
+              />
+            )}
         </Item>
       ))}
-    </Box>
+    </PlanetSection>
   );
 }
 
@@ -609,15 +717,28 @@ function targetPlanets(
   }
   const seen = new Set<string>(owned.map((item) => item.locationId));
   seen.add(source.locationId);
-  const others: LocatablePlanet[] = [];
-  for (const item of uiManager.getGameManager().getAllPlanets()) {
-    if (!isLocatable(item) || seen.has(item.locationId)) continue;
-    others.push(item);
+  const game = uiManager.getGameManager();
+  const near = (a: LocatablePlanet, b: LocatablePlanet) =>
+    distance2(source, a) - distance2(source, b);
+  // Once the circle contains 40 candidates no point outside it can be closer.
+  for (let radius = 512; radius <= 4096; radius *= 2) {
+    const nearby = game
+      .getGameObjects()
+      .getPlanetsInWorldCircle(source.location.coords, radius, false)
+      .filter((p) => isLocatable(p) && !seen.has(p.locationId));
+    if (nearby.length >= 40)
+      return [...owned, ...nearby.sort(near).slice(0, 40)];
   }
-  others.sort(
-    (left, right) => distance2(source, left) - distance2(source, right),
-  );
-  return [...owned, ...others.slice(0, 40)];
+  // A sparse isolated patch can have fewer than 40 local targets.
+  const others: LocatablePlanet[] = [];
+  for (const item of game.getAllPlanets()) {
+    if (!isLocatable(item) || seen.has(item.locationId)) continue;
+    if (others.length === 40 && near(item, others[39]) >= 0) continue;
+    others.push(item);
+    others.sort(near);
+    if (others.length > 40) others.pop();
+  }
+  return [...owned, ...others];
 }
 
 // 操作区的一整行：自动换行，间距固定
@@ -644,8 +765,9 @@ const IconButton = styled.button<{ $disabled: boolean }>`
   height: 28px;
   padding: 0;
   color: ${({ $disabled }) => ($disabled ? "#6d7b8c" : "#e8eef7")};
-  background: transparent;
-  border: 1px solid #3d4d63;
+  border-radius: 5px;
+  background: #1c3952;
+  border: 1px solid #47827f;
   cursor: ${({ $disabled }) => ($disabled ? "default" : "pointer")};
 
   &:hover {
@@ -653,7 +775,7 @@ const IconButton = styled.button<{ $disabled: boolean }>`
   }
 `;
 
-// “出发时携带”：勾选后文字变亮蓝，不能勾选时整体置灰
+// “出发时携带”：勾选后高亮，不能勾选时整体置灰
 const CarryLabel = styled.label<{ $blocked: boolean; $checked: boolean }>`
   display: inline-flex;
   align-items: center;
@@ -663,13 +785,15 @@ const CarryLabel = styled.label<{ $blocked: boolean; $checked: boolean }>`
   white-space: nowrap;
   color: ${({ $blocked, $checked }) => {
     if ($blocked) return "#6d7b8c";
-    return $checked ? "#7eb6ff" : "#e8eef7";
+    return $checked ? "#77f4dc" : "#dceafa";
   }};
   cursor: ${({ $blocked }) => ($blocked ? "default" : "pointer")};
 
   input {
     margin: 0;
-    accent-color: #7eb6ff;
+    width: 15px;
+    height: 15px;
+    accent-color: #59edd8;
     cursor: inherit;
   }
 `;
@@ -687,8 +811,9 @@ const Target = styled.select`
   max-width: 240px;
   height: 28px;
   color: #e8eef7;
-  background: #101820;
-  border: 1px solid #3d4d63;
+  background: #09142a;
+  border: 1px solid #466583;
+  border-radius: 5px;
 `;
 
 const Note = styled.div`
@@ -707,20 +832,32 @@ const PickHint = styled(Note)`
   color: #b7e7fc;
 `;
 
-const Box = styled.div`
-  margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px solid #3d4d63;
-`;
-
-const Title = styled.div`
-  margin-bottom: 6px;
-`;
-
 const Item = styled.div`
-  margin-bottom: 8px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--planet-line);
 `;
 
 const Name = styled.div`
-  margin-bottom: 4px;
+  display: flex;
+  align-items: center;
+  font-size: 13px;
+  strong {
+    overflow-wrap: anywhere;
+  }
+`;
+
+const Rarity = styled.span<{ $color: string }>`
+  flex: none;
+  margin-left: auto;
+  padding: 1px 7px;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 5px;
+  color: #dceafa;
+  color: color-mix(in srgb, ${({ $color }) => $color} 55%, white);
+  background: color-mix(in srgb, ${({ $color }) => $color} 16%, #09142a);
+  border: 1px solid color-mix(in srgb, ${({ $color }) => $color} 55%, #31545b);
 `;

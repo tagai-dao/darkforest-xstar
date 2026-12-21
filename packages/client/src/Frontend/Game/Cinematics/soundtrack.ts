@@ -7,7 +7,8 @@ import {
 import type { Playback } from "./director";
 
 export function sceneAudio(run: Playback) {
-  if (run.closing) return;
+  // Planet destruction uses its own longer sound, including when animation is off.
+  if (run.closing || run.shot.kind === "bombDestroy") return;
   if (run.result && run.forgeAt !== undefined && run.time >= run.forgeAt)
     return {
       name: "forge-" + run.result.index,

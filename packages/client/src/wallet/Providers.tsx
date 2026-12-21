@@ -31,7 +31,9 @@ export function Providers({ children }: Props) {
   const wagmiConfig = useMemo(
     () =>
       getDefaultConfig({
-        appName: "DF-MUD",
+        appName: "Dark Forest Punk",
+        // Share only the site identity. Pairing and RPC parameters belong to the local page.
+        appUrl: window.location.origin,
         projectId: "4cb4d26de6508ef627675e916a2db64f",
         chains: [networkConfig.chain],
         transports: {

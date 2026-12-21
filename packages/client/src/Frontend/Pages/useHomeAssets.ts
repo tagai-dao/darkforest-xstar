@@ -20,8 +20,6 @@ import {
 import { fetchHomeBoards, type HomeBoards } from "./homeLeaderboard";
 import { fetchPoolRewards } from "./homePoolRewards";
 
-const DEAD: Address = "0x000000000000000000000000000000000000dEaD";
-
 const worldAbi = parseAbi([
   "function getRecord(bytes32 tableId, bytes32[] keyTuple) view returns (bytes, bytes32, bytes)",
 ]);
@@ -31,6 +29,8 @@ const WORLD_TABLES = {
   circle: "InnerCircle",
   frontier: "SilverFrontier",
   stats: "GlobalStats",
+  burn: "SilverBurnStats",
+  artifact: "ArtifactNFT",
 } as const;
 
 const communityAbi = parseAbi([
@@ -49,7 +49,7 @@ const poolAbi = parseAbi([
 
 const erc20Abi = parseAbi([
   "function symbol() view returns (string)",
-  "function balanceOf(address account) view returns (uint256)",
+
   "function decimals() view returns (uint8)",
 ]);
 
@@ -91,7 +91,7 @@ export type HomeAssets = {
   poolNote: string;
   tokenSymbol: string;
   tokenAddress?: Address;
-  /** 买银累计销毁（dead 地址余额），展示用。 */
+  /** 本局买银和神器交易累计销毁，展示用。 */
   burnedAmount?: string;
   /** TagAI / 行情价文案。 */
   tokenPrice?: string;
@@ -254,7 +254,7 @@ export async function loadHomeAssets(
     (records.get(slot) as [Hex, Hex, Hex] | undefined)?.[0];
   const config = staticRecord("config");
   const pass = staticRecord("pass");
-  if (config === undefined || pass === undefined)
+  if (!config || config.length < 162 || !pass || pass.length < 42)
     throw new Error("World asset configuration could not be read");
 
   const scorePool = packedAddress(config, 0);
@@ -293,6 +293,19 @@ export async function loadHomeAssets(
       : Promise.resolve({});
 
   const round1: AssetRead[] = [];
+  const artifactRecord = staticRecord("artifact");
+  const collection = artifactRecord && packedAddress(artifactRecord, 0);
+  const marketAbi = parseAbi([
+    "function market() view returns(address)",
+    "function totalBurned() view returns(uint256)",
+  ]);
+  if (collection)
+    round1.push({
+      slot: "market",
+      address: collection,
+      abi: marketAbi,
+      functionName: "market",
+    });
   if (scorePool) {
     round1.push({
       slot: "stake",
@@ -308,13 +321,6 @@ export async function loadHomeAssets(
         address: paymentToken,
         abi: erc20Abi,
         functionName: "symbol",
-      },
-      {
-        slot: "burn",
-        address: paymentToken,
-        abi: erc20Abi,
-        functionName: "balanceOf",
-        args: [DEAD],
       },
       {
         slot: "decimals",
@@ -360,7 +366,10 @@ export async function loadHomeAssets(
   const first = await readAssetStage(publicClient, blockNumber, round1);
   const stake = first.get("stake") as bigint | undefined;
   const symbol = first.get("symbol") as string | undefined;
-  const burn = first.get("burn") as bigint | undefined;
+  const rawBurn = staticRecord("burn");
+  let burn: bigint | undefined;
+  if (rawBurn === "0x") burn = 0n;
+  else if (rawBurn?.length === 66) burn = BigInt(rawBurn);
   const decimals = first.get("decimals") as number | undefined;
   const rewardToken = configured(
     first.get("rewardToken") as Address | undefined,
@@ -381,11 +390,15 @@ export async function loadHomeAssets(
     ];
   }
   if (symbol) next.tokenSymbol = symbol;
-  if (burn !== undefined && decimals !== undefined) {
-    next.burnedAmount = formatWholeToken(burn, decimals);
-  }
-
   const round2: AssetRead[] = [];
+  const market = configured(first.get("market") as Address | undefined);
+  if (market)
+    round2.push({
+      slot: "marketBurn",
+      address: market,
+      abi: marketAbi,
+      functionName: "totalBurned",
+    });
   if (calculator && community && sameToken) {
     round2.push({
       slot: "rate",
@@ -422,6 +435,18 @@ export async function loadHomeAssets(
   }
 
   const second = await readAssetStage(publicClient, blockNumber, round2);
+  const marketBurn = second.get("marketBurn") as bigint | undefined;
+  if (
+    burn !== undefined &&
+    decimals !== undefined &&
+    symbol &&
+    (artifactRecord === "0x" || marketBurn !== undefined)
+  ) {
+    next.burnedAmount = formatUnits(
+      burn + (marketBurn ?? 0n),
+      decimals,
+    ).replace(/^\d+/, grouped);
+  }
   const rate = second.get("rate") as bigint | undefined;
   if (rate !== undefined && decimals !== undefined && next.pools[0]) {
     next.pools[0].hourlyReward = t(
@@ -462,6 +487,8 @@ export async function loadHomeAssets(
   onMetadata?.({ ...next });
 
   const indexed = await poolRewards;
+  // Empty-pool purchases enter the community release schedule. Only the
+  // current DFX pool's InjectedRewards events contribute to indexed.amount.
   if (indexed && released !== undefined && decimals !== undefined) {
     next.totalRewards = formatUnits(
       released + indexed.amount,
@@ -519,6 +546,7 @@ export function useHomeAssets(enabled: boolean): HomeAssets {
 
   useEffect(() => {
     if (!enabled) return;
+    setAssets(EMPTY);
     let stopped = false;
     let inFlight = false;
     const boardPromise = fetchHomeBoards();
@@ -533,8 +561,9 @@ export function useHomeAssets(enabled: boolean): HomeAssets {
         (metadata) => {
           if (stopped) return;
           setAssets((previous) => ({
-            ...previous,
             ...metadata,
+            boards: previous.boards,
+            handles: previous.handles,
             totalRewards:
               metadata.totalRewards ??
               (!metadata.rewardsUnavailable &&

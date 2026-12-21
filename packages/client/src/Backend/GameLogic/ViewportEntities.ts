@@ -26,6 +26,7 @@ export class ViewportEntities {
   private readonly gameManager: GameManager;
   private readonly uiManager: GameUIManager;
 
+  private chunkView?: string;
   private cachedExploredChunks: Set<Chunk> = new Set();
   private cachedPlanets: Map<LocationId, PlanetRenderInfo> = new Map();
 
@@ -70,17 +71,34 @@ export class ViewportEntities {
   }
 
   private recalculateViewportChunks(viewport: Viewport) {
-    if (this.uiManager.getIsHighPerfMode()) {
+    const highPerf = this.uiManager.getIsHighPerfMode();
+    const revision = this.gameManager.persistentChunkStore.chunkRevision;
+    const left = viewport.getLeftBound(),
+      bottom = viewport.getBottomBound();
+    const right = viewport.getRightBound(),
+      top = viewport.getTopBound();
+    const key = [
+      revision,
+      left,
+      bottom,
+      right,
+      top,
+      viewport.viewportWidth,
+      viewport.viewportHeight,
+      highPerf,
+    ].join(":");
+    if (revision !== undefined && key === this.chunkView) return;
+    const chunks = new Set<Chunk>();
+    if (highPerf) {
+      this.cachedExploredChunks = chunks;
+      this.chunkView = key;
       return;
     }
-
-    const chunks = new Set<Chunk>();
-
     for (const exploredChunk of this.gameManager.chunksNear(
-      viewport.getLeftBound(),
-      viewport.getBottomBound(),
-      viewport.getRightBound(),
-      viewport.getTopBound(),
+      left,
+      bottom,
+      right,
+      top,
     )) {
       if (
         viewport.intersectsViewport(exploredChunk) &&
@@ -91,6 +109,7 @@ export class ViewportEntities {
     }
 
     this.cachedExploredChunks = chunks;
+    this.chunkView = key;
   }
 
   private async loadPlanetMessages() {

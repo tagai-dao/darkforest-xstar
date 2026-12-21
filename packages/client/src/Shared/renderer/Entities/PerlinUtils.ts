@@ -83,12 +83,12 @@ function gradientKey(
   config: PerlinConfig,
   pow: PerlinOctave,
 ): string {
-  return `${config.key}-${config.scale}-${pow}-${coords.x}-${coords.y}-${quadrant}`;
+  return `${!!config.bls}-${config.key}-${config.scale}-${pow}-${coords.x}-${coords.y}-${quadrant}`;
 }
 
 const gradientCache: Map<string, Vector> = new Map();
 
-const randFns: { [k: number]: PerlinRand } = {};
+const randFns = new Map<string, PerlinRand>();
 
 export type Quadrant = Abstract<string, "Quadrant">;
 
@@ -121,10 +121,11 @@ export function getCachedGradient(
   const { scale, key } = config;
   const gradKey = gradientKey(quadrant, coords, config, pow);
 
-  let myRand = randFns[key];
+  const randKey = `${!!config.bls}-${key}`;
+  let myRand = randFns.get(randKey);
   if (!myRand) {
-    myRand = rand(key);
-    randFns[key] = myRand;
+    myRand = rand(key, config.bls);
+    randFns.set(randKey, myRand);
   }
 
   const cached = gradientCache.get(gradKey);

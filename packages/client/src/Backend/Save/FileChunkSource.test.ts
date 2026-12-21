@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   chunksToStoreRecords,
   loadWalletSave,
+  memoryChunkStoreFromSave,
   pathsToReread,
   readWatchedHome,
 } from "./FileChunkSource";
@@ -62,4 +63,25 @@ describe("file chunk source", () => {
       )?.coords,
     ).toEqual({ x: 80012, y: 3 });
   });
+});
+
+it("invalidates cached viewports after same-size map changes and filters wide queries", () => {
+  const store = memoryChunkStoreFromSave({
+    agent: { address: "0x0000000000000000000000000000000000000001" },
+    chunks: [
+      { x: 0, y: 0, s: 128, l: [], p: 12 },
+      { x: 81920, y: 0, s: 128, l: [], p: 12 },
+    ],
+    homeLocations: [],
+    pendingTxs: [],
+  });
+  const first = store.chunkRevision!;
+  const visible = [...store.chunksNear!(-40000, -40000, 40000, 40000)];
+  expect(visible).toHaveLength(1);
+  store.deleteChunk(visible[0]);
+  expect(store.chunkRevision).toBeGreaterThan(first);
+  const deleted = store.chunkRevision!;
+  store.addChunk(visible[0]);
+  expect(store.chunkRevision).toBeGreaterThan(deleted);
+  expect([...store.chunksNear!(-40000, -40000, 40000, 40000)]).toHaveLength(1);
 });

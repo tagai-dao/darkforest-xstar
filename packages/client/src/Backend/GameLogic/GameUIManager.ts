@@ -70,7 +70,6 @@ import {
   planetsInBlast,
   resolveBombTarget,
 } from "../../Frontend/Utils/bombPlan";
-import { MIN_CHUNK_SIZE } from "../../Frontend/Utils/constants";
 import { getObjectWithIdFromMap } from "../../Frontend/Utils/EmitterUtils";
 import {
   listenForKeyboardEvents,
@@ -85,13 +84,17 @@ import {
 } from "../../Frontend/Utils/SettingsHooks";
 import UIEmitter, { UIEmitterEvent } from "../../Frontend/Utils/UIEmitter";
 import type { TerminalHandle } from "../../Frontend/Views/Terminal";
-import { getChunkOfSideLengthContainingPoint } from "../Miner/ChunkUtils";
 import type { MiningPattern } from "../Miner/MiningPatterns";
 import { coordsEqual } from "../Utils/Coordinates";
 import { noteMyArrivals } from "./arrivalSound";
 import { BombPlanState } from "./BombPlanState";
 import { BombVictimState } from "./BombVictimState";
-import { playEffect, playExplosion, preloadEffect } from "./effectSound";
+import {
+  playEffect,
+  playExplosion,
+  preloadEffect,
+  PLANET_EXPLOSION,
+} from "./effectSound";
 import type { GameManager } from "./GameManager";
 import { GameManagerEvent } from "./GameManager";
 import type { GameObjects } from "./GameObjects";
@@ -145,6 +148,7 @@ export class GameUIManager extends EventEmitter {
         to: WorldCoords;
         fromId: LocationId;
         toId: LocationId;
+        cannon?: boolean;
         // 拖线时这条航线上已经在飞的舰队，它们落地不能把这条新线清掉。
         voyageIds: Set<string>;
       }
@@ -194,6 +198,7 @@ export class GameUIManager extends EventEmitter {
 
   // 上一次播放爆炸声的时间（毫秒），用来做间隔限制
   private lastExplosionAt = 0;
+  private lastExplosionPlanet?: LocationId;
 
   /** 粉红炸弹的“使用神器”选择：点地图选目标、记住目标，换星球就放弃 */
   public readonly bombPlan = new BombPlanState();
@@ -349,7 +354,7 @@ export class GameUIManager extends EventEmitter {
     // 星球被炸毁时放爆炸声
     gameManager
       .getGameObjects()
-      .planetDestroyed$.subscribe(() => uiManager.onPlanetDestroyed());
+      .planetDestroyed$.subscribe((id) => uiManager.onPlanetDestroyed(id));
     gameManager.on(
       GameManagerEvent.DiscoveredNewChunk,
       uiManager.onDiscoveredChunk,
@@ -1008,6 +1013,11 @@ export class GameUIManager extends EventEmitter {
       return;
     }
 
+    // 航线经过空白区域时仍可点选舰队，同时复制该点的地图坐标。
+    const emptyPoint =
+      !this.mouseDownOverPlanet && !this.getVisiblePlanetAtCoords(coords);
+    if (emptyPoint) this.copyMapPoint(coords);
+
     // Check for multiple voyages at the same coordinates
     const voyagesAtCoords = this.getVoyagesAtCoords(coords);
 
@@ -1050,7 +1060,7 @@ export class GameUIManager extends EventEmitter {
     }
 
     // If clicking on empty space, deselect voyage and hide multi-move selector
-    if (!this.mouseDownOverPlanet && !this.mouseHoveringOverPlanet) {
+    if (emptyPoint) {
       // Clear any existing timeout
       if (this.multiMoveHoverTimeout) {
         clearTimeout(this.multiMoveHoverTimeout);
@@ -1062,19 +1072,10 @@ export class GameUIManager extends EventEmitter {
       this.setSelectedVoyage(undefined);
       this.setMultipleMoves(undefined);
       this.setShowMultiMoveSelector(false);
-      // 挖过的空白只取消选中。没挖过的地方把点击位置的整数坐标放进剪贴板。
-      this.copyUnexploredPoint(coords);
     }
   }
 
-  private copyUnexploredPoint(coords: WorldCoords): void {
-    const footprint = getChunkOfSideLengthContainingPoint(
-      coords,
-      MIN_CHUNK_SIZE,
-    );
-    if (this.hasMinedChunk(footprint)) {
-      return;
-    }
+  private copyMapPoint(coords: WorldCoords): void {
     const text = `${Math.round(coords.x)}, ${Math.round(coords.y)}`;
     void copyText(text).then((copied) => {
       UIEmitter.getInstance().emit(UIEmitterEvent.MoveOrderCopied, {
@@ -1126,6 +1127,7 @@ export class GameUIManager extends EventEmitter {
             to: { x: to.location.coords.x, y: to.location.coords.y },
             fromId: from.locationId,
             toId: to.locationId,
+            cannon: this.localVoyages?.cannons.isArmed(from.locationId),
             voyageIds: new Set(
               this.getAllVoyages()
                 .filter(
@@ -1181,6 +1183,7 @@ export class GameUIManager extends EventEmitter {
           const hashConfig = this.getHashConfig();
           // 页面不再发交易。这里的文本就是 agent 的整张出兵单。
           const orderText = formatMoveOrder({
+            bls: hashConfig.bls,
             fromId: from.locationId,
             toId: to.locationId,
             fromX: from.location.coords.x,
@@ -1498,9 +1501,12 @@ export class GameUIManager extends EventEmitter {
   }
 
   public getAttackPreview():
-    | { from: WorldCoords; to: WorldCoords }
+    | { from: WorldCoords; to: WorldCoords; cannon?: boolean }
     | undefined {
-    return this.attackPreview;
+    const preview = this.attackPreview;
+    if (preview?.cannon && !this.localVoyages?.cannons.isArmed(preview.fromId))
+      return;
+    return preview;
   }
 
   // 只清这次拖出来的线。同一航线上更早出发的舰队落地时，线还留着。
@@ -2375,7 +2381,7 @@ export class GameUIManager extends EventEmitter {
           coords: targetCoords,
           blastRadius: bombBlastRadius(artifact.rarity),
           distance,
-          inReach: distance <= reach,
+          inReach: Math.floor(distance) < reach,
         };
       }
       return preview;
@@ -2658,6 +2664,7 @@ export class GameUIManager extends EventEmitter {
       mirrorX: hashConfig.perlinMirrorX,
       mirrorY: hashConfig.perlinMirrorY,
       floor: false,
+      bls: hashConfig.bls,
     };
   }
 
@@ -2859,15 +2866,21 @@ export class GameUIManager extends EventEmitter {
   }
 
   /** 星球被炸毁：间隔够长才响，避免一次连炸几颗时声音叠成一片。 */
-  public onPlanetDestroyed(): void {
+  public onPlanetDestroyed(id: LocationId): void {
     const now = Date.now();
-    if (now - this.lastExplosionAt < EXPLOSION_COOLDOWN_MS) return;
+    if (
+      this.lastExplosionPlanet === id ||
+      now - this.lastExplosionAt < EXPLOSION_COOLDOWN_MS
+    )
+      return;
+    this.lastExplosionPlanet = id;
     this.lastExplosionAt = now;
     if (!this.uiSoundOn()) return;
     playExplosion(this.effectVolume());
   }
 
   private startArrivalWatch() {
+    preloadEffect(PLANET_EXPLOSION);
     preloadEffect(STOPWATCH);
     for (const sound of GEAR_TEETH) preloadEffect(sound);
     preloadEffect("/sounds/click.ogg");

@@ -99,6 +99,9 @@ export const StatusStack = styled.div`
   z-index: 6;
   width: min(288px, calc(100vw - 32px));
   max-height: calc(100dvh - 70px);
+  body:has([data-guide-panel="planet-details"]) & {
+    max-height: min(45dvh, max(164px, 100dvh - 450px));
+  }
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -337,7 +340,7 @@ export function PairBrowser({
               <>
                 <div>
                   {t(
-                    "允许舰队调度、升级、登记垃圾、兑换分数与神器操作。新设备会替换旧设备。",
+                    "允许调度舰队（含携带神器）、升级、登记和取消垃圾配额、换分及使用神器（含粉红炸弹摧毁星球）。取消自己星球的登记会放弃所有权。新设备会替换旧设备。",
                   )}
                 </div>
                 {!pair.delegate && (

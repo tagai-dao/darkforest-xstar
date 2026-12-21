@@ -44,14 +44,23 @@ export function quoteSilverPurchase(
   level: number,
   tier: number,
   frontier: number,
+  silverPriceBps = 10_000,
 ): SilverQuote | undefined {
   if (level < 1 || level > 9 || tier < 0 || tier > 3) return undefined;
 
+  if (
+    !Number.isInteger(silverPriceBps) ||
+    silverPriceBps < 1000 ||
+    silverPriceBps > 100000
+  )
+    return undefined;
   const base = BASE_PRICES[level - 1][tier];
   const silverDisplay = BASE_SILVER[level - 1][tier];
   const percent =
     frontier > level ? Math.max(0, 100 - (frontier - level) * 10) : 100;
-  const priceWhole = Math.floor((base * percent + 50) / 100);
+  const priceWhole = Math.floor(
+    (base * percent * silverPriceBps + 500_000) / 1_000_000,
+  );
 
   return {
     priceWhole,

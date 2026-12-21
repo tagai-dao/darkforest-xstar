@@ -21,6 +21,10 @@ const HEAD = 1795662000n;
 const WORLD = "0xfaD1cDDAD97113e4c0335FF5A815955c21b2ddca";
 const CONFIG_TABLE =
   "0x7462646600000000000000000000000044465853746172436f6e666967000000";
+const ART_TABLE =
+  "0x7462646600000000000000000000000041727469666163744e46540000000000";
+const BURN_TABLE =
+  "0x7462646600000000000000000000000053696c7665724275726e537461747300";
 const PASS_TABLE =
   "0x7462646600000000000000000000000047616d65506173734e46540000000000";
 const UNUSED_ADDRESS = "0x0000000000000000000000000000000000000000";
@@ -41,11 +45,19 @@ type Query = {
   args?: readonly unknown[];
 };
 
-function assetClient(released?: bigint, rewardToken = TOKEN) {
+function assetClient(
+  released?: bigint,
+  rewardToken = TOKEN,
+  burned = parseEther("5000"),
+  overrides: Record<string, unknown> = {},
+) {
   const response: Record<string, unknown> = {
     getTotalStakedAmount: 1000n,
     [`${TOKEN}.symbol`]: "Starship",
-    balanceOf: parseEther("5000"),
+    [ART_TABLE]: [PLAYER_WITHOUT_HANDLE, zeroHash, "0x"],
+    market: PLAYER,
+    totalBurned: 0n,
+    [BURN_TABLE]: [numberToHex(burned, { size: 32 }), zeroHash, "0x"],
     decimals: 18,
     nft: NFT,
     rewardCalculator: CALCULATOR,
@@ -80,6 +92,7 @@ function assetClient(released?: bigint, rewardToken = TOKEN) {
       zeroHash,
       "0x",
     ],
+    ...overrides,
   };
   return {
     chain: bsc,
@@ -112,24 +125,32 @@ describe("home assets", () => {
   it("pins all stages to one Multicall3 snapshot and reads community releases without logs", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (url: string) =>
-        url.includes("/api/rewards/")
-          ? {
-              ok: true,
-              json: async () => ({
-                chainId: 56,
-                world: WORLD.toLowerCase(),
-                pool: POOL.toLowerCase(),
-                token: TOKEN.toLowerCase(),
-                amount: String(parseEther("250.65")),
-                startBlock: String(BLOCK - 1n),
-                throughBlock: String(BLOCK),
-              }),
-            }
-          : { ok: false },
+      vi.fn((url: string) =>
+        Promise.resolve(
+          url.includes("/api/rewards/")
+            ? {
+                ok: true,
+                json: () =>
+                  Promise.resolve({
+                    chainId: 56,
+                    world: WORLD.toLowerCase(),
+                    pool: POOL.toLowerCase(),
+                    token: TOKEN.toLowerCase(),
+                    amount: String(parseEther("250.65")),
+                    startBlock: String(BLOCK - 1n),
+                    throughBlock: String(BLOCK),
+                  }),
+              }
+            : { ok: false },
+        ),
       ),
     );
-    const mock = assetClient(parseEther("60000.45"));
+    const mock = assetClient(
+      parseEther("60000.45"),
+      TOKEN,
+      parseEther("4990"),
+      { totalBurned: parseEther("10") },
+    );
     const client = mock as unknown as PublicClient;
     const rows = [
       { address: PLAYER, score: "12000", kills: "4000", rank: 1 },
@@ -144,6 +165,7 @@ describe("home assets", () => {
     expect(assets.match?.shrinkPct).toBeCloseTo(10);
     expect(assets.handles).toEqual(new Map([[PLAYER, "explorer"]]));
 
+    expect(assets.burnedAmount).toBe("5,000");
     expect(assets.totalRewards).toBe("60,251.1");
     expect(assets.rewardsUnavailable).toBe(false);
     expect(assets.nfts[0]).toMatchObject({
@@ -167,11 +189,14 @@ describe("home assets", () => {
         [WORLD, "getRecord", [CIRCLE_TABLE, []]],
         [WORLD, "getRecord", [FRONTIER_TABLE, []]],
         [WORLD, "getRecord", [STATS_TABLE, []]],
+        [WORLD, "getRecord", [BURN_TABLE, []]],
+        [WORLD, "getRecord", [ART_TABLE, []]],
       ],
       [
+        [PLAYER_WITHOUT_HANDLE, "market", []],
         [POOL, "getTotalStakedAmount", []],
         [TOKEN, "symbol", []],
-        [TOKEN, "balanceOf", ["0x000000000000000000000000000000000000dEaD"]],
+
         [TOKEN, "decimals", []],
         [LOCKER, "nft", []],
         [LOCKER, "handleRegistry", []],
@@ -179,6 +204,7 @@ describe("home assets", () => {
         [COMMUNITY, "getCommunityToken", []],
       ],
       [
+        [PLAYER, "totalBurned", []],
         [CALCULATOR, "getCurrentRewardRate", [COMMUNITY]],
         [CALCULATOR, "calculateReward", [COMMUNITY, 0n, HEAD]],
         ...[
@@ -202,6 +228,64 @@ describe("home assets", () => {
       });
     }
     expect(mock.getLogs).not.toHaveBeenCalled();
+  });
+
+  it("displays the exact World burn amount independently from the rewards API", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false }));
+    const client = assetClient(0n, TOKEN, parseEther("1234.5678"));
+    const assets = await loadHomeAssets(
+      client as unknown as PublicClient,
+      WORLD,
+    );
+    expect(assets.burnedAmount).toBe("1,234.5678");
+    expect(assets.totalRewards).toBeUndefined();
+  });
+
+  it("distinguishes a new World from a failed or incomplete burn read", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false }));
+    const assets = (record: unknown) =>
+      loadHomeAssets(
+        assetClient(0n, TOKEN, 0n, {
+          [BURN_TABLE]: record,
+        }) as unknown as PublicClient,
+        WORLD,
+      );
+    expect((await assets(["0x", zeroHash, "0x"])).burnedAmount).toBe("0");
+    expect((await assets(undefined)).burnedAmount).toBeUndefined();
+    expect(
+      (await assets(["0x01", zeroHash, "0x"])).burnedAmount,
+    ).toBeUndefined();
+  });
+
+  it("refuses to use an empty World snapshot", async () => {
+    const client = assetClient(0n, TOKEN, 0n, {
+      [CONFIG_TABLE]: ["0x", zeroHash, "0x"],
+    });
+    await expect(
+      loadHomeAssets(client as unknown as PublicClient, WORLD),
+    ).rejects.toThrow("configuration");
+    expect(client.multicall).toHaveBeenCalledTimes(1);
+  });
+
+  it("counts only released community tokens when no DFX injection has occurred", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: () =>
+          Promise.resolve({
+            chainId: 56,
+            world: WORLD.toLowerCase(),
+            pool: POOL.toLowerCase(),
+            token: TOKEN.toLowerCase(),
+            amount: "0",
+            startBlock: String(BLOCK - 1n),
+            throughBlock: String(BLOCK),
+          }),
+      }),
+    );
+    const client = assetClient(parseEther("12.25")) as unknown as PublicClient;
+    expect((await loadHomeAssets(client, WORLD)).totalRewards).toBe("12.25");
   });
 
   it("does not display a community reward amount in a different payment token", async () => {

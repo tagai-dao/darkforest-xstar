@@ -17,14 +17,15 @@ import {
   privateKeyToAccount,
   type PrivateKeyAccount,
 } from "viem/accounts";
-import { bsc } from "viem/chains";
+import { bsc, foundry } from "viem/chains";
 import { t } from "@frontend/i18n/locale";
 
+const gameChain = import.meta.env.VITE_TAGAI_LOCAL === "true" ? foundry : bsc;
 const transport = http(
   import.meta.env.VITE_DEFAULT_RPC || "https://bsc.publicnode.com",
 );
-export const chain = createPublicClient({ chain: bsc, transport });
-export const wallet = createWalletClient({ chain: bsc, transport });
+export const chain = createPublicClient({ chain: gameChain, transport });
+export const wallet = createWalletClient({ chain: gameChain, transport });
 export const controlId = resourceToHex({
   type: "system",
   namespace: "df",
@@ -49,7 +50,8 @@ export type LocalKey = Scope & {
   ciphertext: ArrayBuffer;
 };
 export type Session = Scope & { account: PrivateKeyAccount; expires: number };
-const keyId = (s: Scope) => [56, s.world, s.player].join(":").toLowerCase();
+const keyId = (s: Scope) =>
+  [gameChain.id, s.world, s.player].join(":").toLowerCase();
 const database = () =>
   openDB("df-browser-wallet", 1, {
     upgrade(db) {
@@ -143,7 +145,8 @@ export async function localAccount(
 }
 
 export async function grantState(scope: Scope, delegate: Address) {
-  if ((await chain.getChainId()) !== bsc.id) throw Error(t("游戏世界不匹配"));
+  if ((await chain.getChainId()) !== gameChain.id)
+    throw Error(t("游戏世界不匹配"));
   const { number: blockNumber, timestamp } = await chain.getBlock({
     blockTag: "latest",
   });

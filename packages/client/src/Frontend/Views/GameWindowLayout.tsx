@@ -389,7 +389,10 @@ export function GameWindowLayout({
       {showPublicStatus && (
         <PublicGameStatus homeReady={homeReady} onOpenGuide={openGuide} />
       )}
-      <ActionHistory actions={actions} visible={historySetting[0]} />
+      <MapFooter>
+        <ActionHistory actions={actions} visible={historySetting[0]} />
+        <CoordsPane />
+      </MapFooter>
       {showPublicStatus && mapInputReady && guideStart !== undefined && (
         <NewPlayerGuide
           key={guideStart}
@@ -529,7 +532,6 @@ export function GameWindowLayout({
             </ControllableCanvas>
           </CanvasWrapper>
           <NotificationsPane />
-          {paneVisible && <CoordsPane />}
           {paneVisible && <ExplorePane />}
           {!spectate &&
             bottomHotkeyVisible &&
@@ -555,6 +557,36 @@ export function GameWindowLayout({
     </WindowWrapper>
   );
 }
+
+const MapFooter = styled.div`
+  position: fixed;
+  bottom: 12px;
+  inset-inline: 16px;
+  z-index: 6;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 232px minmax(0, 1fr);
+  align-items: end;
+  gap: 8px 12px;
+  pointer-events: none;
+
+  > section {
+    grid-column: 1;
+    max-width: 100%;
+  }
+
+  > :last-child {
+    grid-column: 2;
+    justify-self: center;
+  }
+
+  @media (max-width: 899px) {
+    grid-template-columns: minmax(0, 1fr);
+
+    > :last-child {
+      grid-column: 1;
+    }
+  }
+`;
 
 const MapViewControls = styled.div`
   display: flex;

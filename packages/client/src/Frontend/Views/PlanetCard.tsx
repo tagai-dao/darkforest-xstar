@@ -1,3 +1,10 @@
+import { EMPTY_ADDRESS } from "@df/constants";
+import {
+  PlanetName,
+  PlanetCoords,
+  PlanetSection,
+  PlanetSectionTitle,
+} from "../Styles/mapPanel";
 import { isLocatable } from "@df/gamelogic";
 import {
   getPlanetName,
@@ -53,14 +60,17 @@ import {
   PlanetActiveArtifact,
   RowTip,
   TimesTwo,
-  TitleBar,
 } from "./PlanetCardComponents";
 
-const InfoHead = styled.div`
-  text-align: center;
-  font-size: 120%;
-  font-weight: bold;
-  color: yellow;
+const Ownership = styled.div`
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--planet-line);
+  color: #a4bfcb;
+  overflow-wrap: anywhere;
+  strong {
+    color: #dceafa;
+  }
 `;
 
 export function PlanetCardTitle({
@@ -115,8 +125,8 @@ export function PlanetCardTitle({
 
 const ElevatedContainer = styled.div`
   ${snips.roundedBordersWithEdge}
-  border-color: ${dfstyles.colors.borderDarker};
-  background-color: ${dfstyles.colors.backgroundlight};
+  border-color: var(--planet-line, ${dfstyles.colors.borderDarker});
+  background-color: var(--planet-cell, ${dfstyles.colors.backgroundlight});
   margin-top: 8px;
   margin-bottom: 8px;
   font-size: 85%;
@@ -126,6 +136,16 @@ const DescContainer = styled.div`
   &:hover {
     text-decoration: underline;
   }
+`;
+
+export const DestroyedLabel = styled.span`
+  display: inline-block;
+  margin-left: 10px;
+  white-space: nowrap;
+  color: #ff6c7e;
+  font-size: 13px;
+  font-weight: 700;
+  vertical-align: middle;
 `;
 
 const PlanetMetadata = styled.div`
@@ -183,7 +203,7 @@ export function PlanetCard({
     return <></>;
   }
 
-  let showDesc = <div></div>;
+  let showDesc = null;
 
   if (planet.hatLevel > 0 && isMeme(planet.hatType)) {
     // Empty block
@@ -213,15 +233,27 @@ export function PlanetCard({
     }
   }
 
+  const CardBody = standalone ? PlanetSection : "div";
   return (
     <>
       {standalone && showIdentity && (
-        <TitleBar>
-          <PlanetCardTitle planet={p} />
-        </TitleBar>
+        <>
+          <PlanetName>
+            <PlanetCardTitle planet={p} />
+            {planet.destroyed && (
+              <DestroyedLabel>{t("已被摧毁")}</DestroyedLabel>
+            )}
+          </PlanetName>
+          <PlanetCardMetadata planet={planet} />
+          <PlanetCoords>
+            {t("坐标")} {planet.location.coords.x.toLocaleString("zh-CN")},{" "}
+            {planet.location.coords.y.toLocaleString("zh-CN")}
+          </PlanetCoords>
+        </>
       )}
-      <div style={{ padding: standalone ? "8px" : undefined }}>
-        {showIdentity && (
+      <CardBody>
+        {standalone && <PlanetSectionTitle>{t("星球数据")}</PlanetSectionTitle>}
+        {showIdentity && !standalone && (
           <>
             <PlanetCardMetadata planet={planet} />
             <StatRow>
@@ -246,14 +278,24 @@ export function PlanetCard({
           </>
         )}
 
-        <StatRow>{showDesc}</StatRow>
+        {showDesc && <StatRow>{showDesc}</StatRow>}
 
-        <ElevatedContainer>
+        <ElevatedContainer
+          style={
+            showIdentity && !standalone
+              ? undefined
+              : {
+                  marginTop: 0,
+                  marginBottom: standalone ? 0 : 8,
+                  fontSize: "12px",
+                }
+          }
+        >
           <StatRow>
             <SpreadApart>
               <div
                 style={{
-                  border: `1px solid ${dfstyles.colors.borderDarker}`,
+                  border: `1px solid var(--planet-line, ${dfstyles.colors.borderDarker})`,
                   borderTop: "none",
                   borderLeft: "none",
                   width: "50%",
@@ -277,7 +319,7 @@ export function PlanetCard({
               </div>
               <div
                 style={{
-                  border: `1px solid ${dfstyles.colors.borderDarker}`,
+                  border: `1px solid var(--planet-line, ${dfstyles.colors.borderDarker})`,
                   borderTop: "none",
                   borderRight: "none",
                   borderLeft: "none",
@@ -303,7 +345,7 @@ export function PlanetCard({
             <SpreadApart>
               <div
                 style={{
-                  border: `1px solid ${dfstyles.colors.borderDarker}`,
+                  border: `1px solid var(--planet-line, ${dfstyles.colors.borderDarker})`,
                   borderTop: "none",
                   borderLeft: "none",
                   borderBottom: "none",
@@ -354,7 +396,7 @@ export function PlanetCard({
             <SpreadApart>
               <div
                 style={{
-                  border: `1px solid ${dfstyles.colors.borderDarker}`,
+                  border: `1px solid var(--planet-line, ${dfstyles.colors.borderDarker})`,
                   borderBottom: "none",
                   borderLeft: "none",
                   width: spaceJunkEnabled ? "25%" : "34%",
@@ -379,7 +421,7 @@ export function PlanetCard({
 
               <div
                 style={{
-                  border: `1px solid ${dfstyles.colors.borderDarker}`,
+                  border: `1px solid var(--planet-line, ${dfstyles.colors.borderDarker})`,
                   borderLeft: "none",
                   borderBottom: "none",
                   width: spaceJunkEnabled ? "25%" : "33%",
@@ -409,7 +451,7 @@ export function PlanetCard({
 
               <div
                 style={{
-                  border: `1px solid ${dfstyles.colors.borderDarker}`,
+                  border: `1px solid var(--planet-line, ${dfstyles.colors.borderDarker})`,
                   borderLeft: "none",
                   borderRight: "none",
                   borderBottom: "none",
@@ -442,7 +484,7 @@ export function PlanetCard({
               {spaceJunkEnabled && (
                 <div
                   style={{
-                    border: `1px solid ${dfstyles.colors.borderDarker}`,
+                    border: `1px solid var(--planet-line, ${dfstyles.colors.borderDarker})`,
                     borderRight: "none",
                     borderBottom: "none",
                     width: "25%",
@@ -475,34 +517,34 @@ export function PlanetCard({
           !!planet.materialRegistrationPreview?.length) && (
           <>
             <MaterialsDisplay planet={planet} />
-            <EmSpacer height={0.5} />
+            {showIdentity && !standalone && <EmSpacer height={0.5} />}
           </>
         )}
 
         {standalone && (
-          <>
-            <SpreadApart>
-              <Sub>owner</Sub>
-              <Sub>
+          <Ownership>
+            {planet.owner === EMPTY_ADDRESS ? (
+              t("未占领")
+            ) : (
+              <SpreadApart>
+                <strong>{player?.name || t("玩家")}</strong>
                 <AccountLabel
                   ethAddress={planet.owner}
                   includeAddressIfHasTwitter={true}
                 />
-              </Sub>
-            </SpreadApart>
-
-            {player && <InfoHead>{player.name}</InfoHead>}
-            {guild && (
-              <InfoHead>
-                {guild.name && guild.name.length !== 0
-                  ? guild.name.toUpperCase() + " GUILD (ID:" + guild.id + ")"
-                  : "ANONYMOUS GUILD (ID:" + guild.id + ")"}
-              </InfoHead>
+              </SpreadApart>
             )}
-            <SelectArtifactRow artifacts={artifacts} />
-          </>
+            {guild && (
+              <div>
+                {t("公会")} {guild.name} #{guild.id}
+              </div>
+            )}
+            {artifacts.length > 0 && (
+              <SelectArtifactRow artifacts={artifacts} />
+            )}
+          </Ownership>
         )}
-      </div>
+      </CardBody>
     </>
   );
 }

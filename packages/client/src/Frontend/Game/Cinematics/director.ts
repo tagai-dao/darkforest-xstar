@@ -6,10 +6,37 @@ export const labels = {
   forge: t("神器铸造与发现"),
   attack: t("舰队攻击"),
   support: t("舰队增援"),
+  bloom: t("布隆过滤器充能"),
+  wormhole: t("虫洞 · 连接"),
+  cannonCharge: t("加农炮 · 充能"),
+  cannonArm: t("加农炮 · 就绪"),
+  cannonFire: t("加农炮 · 出航"),
+  bombCharge: t("粉红炸弹 · 充能"),
+  bombLaunch: t("粉红炸弹 · 发射"),
+  bombArrival: t("粉红炸弹 · 抵达"),
+  bombDestroy: t("粉红炸弹 · 摧毁"),
   score: t("时空裂隙换分"),
 };
 export type Kind = keyof typeof labels;
 export const kinds = Object.keys(labels) as Kind[];
+export type CannonKind = Extract<Kind, `cannon${string}`>;
+export function isCannonKind(kind: Kind): kind is CannonKind {
+  return kind.startsWith("cannon");
+}
+export type BombKind = Extract<Kind, `bomb${string}`>;
+export function isBombKind(kind: Kind): kind is BombKind {
+  return kind.startsWith("bomb");
+}
+export function onMap(kind: Kind) {
+  return (
+    kind === "attack" ||
+    kind === "support" ||
+    kind === "wormhole" ||
+    kind === "bloom" ||
+    isCannonKind(kind) ||
+    isBombKind(kind)
+  );
+}
 export type ArtifactIndex = 1 | 4 | 5 | 6;
 export type Result = {
   kind: "forge";
@@ -20,7 +47,18 @@ export type Result = {
 export type Notice = { planet: LocationId } & (
   | { kind: "prospect" }
   | Result
-  | { kind: "attack" | "support"; energy: number }
+  | { kind: "attack"; energy: number; kills?: number }
+  | { kind: "support"; energy: number }
+  | { kind: "bloom" }
+  | { kind: "wormhole" }
+  | { kind: CannonKind; heading?: number; destination?: WorldCoords }
+  | {
+      kind: "bombCharge" | "bombLaunch";
+      id: number;
+      heading?: number;
+      destination?: WorldCoords;
+    }
+  | { kind: "bombArrival" | "bombDestroy" }
   | {
       kind: "score";
       hash?: string;
@@ -50,6 +88,23 @@ export function duration(run: Playback) {
     case "prospect":
       return run.shot.preview ? 4 : 12;
     case "attack":
+      return run.shot.kills ? 4.9 : 3.45;
+    case "cannonCharge":
+      return 2.7;
+    case "cannonArm":
+      return 1.7;
+    case "cannonFire":
+      return 2.35;
+    case "bombCharge":
+      return 3.4;
+    case "bombLaunch":
+      return 1.85;
+    case "bombArrival":
+      return 1.65;
+    case "bombDestroy":
+      return 3.6;
+    case "bloom":
+      return 3.8;
     case "support":
       return 3.45;
     default:
@@ -99,7 +154,15 @@ export class Director {
         }
       }
     }
-    if (active || !available || !enabled) return;
+    // A fast launch can arrive before its muzzle flash fades. Never hide
+    // a confirmed destruction behind its own preceding map effect.
+    const replace =
+      !shot.preview &&
+      (isBombKind(shot.kind) || isCannonKind(shot.kind)) &&
+      active &&
+      onMap(active.shot.kind) &&
+      (shot.kind === "bombDestroy" || active.shot.kind !== "bombDestroy");
+    if ((active && !replace) || !available || !enabled) return;
     const run: Playback = { shot, time: 0, closing: false };
     if (shot.kind === "forge") {
       run.result = shot;
@@ -124,6 +187,15 @@ export function previewShot(kind: Kind, index: ArtifactIndex): Shot {
   if (kind === "score")
     return { ...base, kind, material: 1, amount: 120000n, points: 12600000n };
   if (kind === "forge") return { ...base, kind, index, id: 0, rarity: 4 };
+  if (kind === "bombCharge" || kind === "bombLaunch")
+    return { ...base, kind, id: 0, heading: -0.45 };
+  if (kind === "bombArrival" || kind === "bombDestroy")
+    return { ...base, kind };
+  if (isCannonKind(kind)) return { ...base, kind, heading: -0.35 };
+  if (kind === "wormhole") return { ...base, kind };
+  if (kind === "bloom") return { ...base, kind };
   if (kind === "prospect") return { ...base, kind };
+  if (kind === "attack")
+    return { ...base, kind, energy: 300000, kills: 235235 };
   return { ...base, kind, energy: 2400 };
 }

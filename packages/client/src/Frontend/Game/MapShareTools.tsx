@@ -1,3 +1,6 @@
+import UIEmitter, { UIEmitterEvent } from "../Utils/UIEmitter";
+import { RoundControls } from "./RoundControls";
+import { localGame } from "@backend/BrowserWallet/tagai";
 import type { CanvasCoords, Chunk } from "@df/types";
 import { t } from "@frontend/i18n/locale";
 import {
@@ -264,6 +267,21 @@ export function MapShareTools({
   };
 
   const box = dragBox ?? selection;
+  useEffect(() => {
+    if (!mapReady || selecting || importing) return;
+    const emitter = UIEmitter.getInstance();
+    const share = () => {
+      setNotice("");
+      setSelecting(true);
+    };
+    const pickFile = () => input.current?.click();
+    emitter.on(UIEmitterEvent.ShareMap, share);
+    emitter.on(UIEmitterEvent.ImportMap, pickFile);
+    return () => {
+      emitter.off(UIEmitterEvent.ShareMap, share);
+      emitter.off(UIEmitterEvent.ImportMap, pickFile);
+    };
+  }, [mapReady, selecting, importing]);
   return (
     <>
       {selecting && (
@@ -318,27 +336,7 @@ export function MapShareTools({
               </GameToolbarButton>
             </>
           )}
-          {!selecting && mapReady && (
-            <>
-              <GameToolbarButton
-                type="button"
-                disabled={importing}
-                onClick={() => {
-                  setNotice("");
-                  setSelecting(true);
-                }}
-              >
-                {t("分享地图")}
-              </GameToolbarButton>
-              <GameToolbarButton
-                type="button"
-                disabled={importing}
-                onClick={() => input.current?.click()}
-              >
-                {t("导入地图")}
-              </GameToolbarButton>
-            </>
-          )}
+          {localGame && <RoundControls />}
         </Buttons>
         <input
           ref={input}

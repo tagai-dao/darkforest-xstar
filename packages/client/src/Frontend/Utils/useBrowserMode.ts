@@ -1,4 +1,10 @@
 import {
+  identity,
+  localGame,
+  copyMode,
+  subscribeMode,
+} from "@backend/BrowserWallet/tagai";
+import {
   pendingAction,
   subscribePending,
 } from "@backend/BrowserWallet/pending";
@@ -9,6 +15,8 @@ import { useUIManager } from "./AppHooks";
 export function useBrowserMode() {
   const ui = useUIManager();
   const active = useSyncExternalStore(subscribe, session);
+  const copying = useSyncExternalStore(subscribeMode, () => copyMode);
+  if (localGame) return !copying && !!identity();
   return Boolean(
     active &&
       active.player.toLowerCase() === ui.getAccount()?.toLowerCase() &&

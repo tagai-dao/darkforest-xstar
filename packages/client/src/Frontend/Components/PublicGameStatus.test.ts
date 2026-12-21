@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   artifactLevelFits,
+  bombLauncherLevels,
+  bombLevelWarning,
   artifactProgress,
   artifactUseChoices,
   collectOwnedArtifacts,
@@ -30,7 +32,7 @@ describe("owned artifacts", () => {
     expect(ownedArtifactName(1, 0)).toBe("粉红炸弹");
     expect(ownedArtifactName(4, 0)).toBe("布隆过滤器");
     expect(ownedArtifactName(5, 0)).toBe("虫洞");
-    expect(ownedArtifactName(6, 0)).toBe("火炮");
+    expect(ownedArtifactName(6, 0)).toBe("加农炮");
     expect(ownedArtifactRarity(2)).toBe("稀有");
   });
 
@@ -74,6 +76,22 @@ describe("owned artifacts", () => {
     );
     expect(lines.map((line) => line.place)).toEqual(["在钱包"]);
     expect(lines.map((line) => line.id)).toEqual(["3"]);
+  });
+
+  it("reads inclusive launch levels for all bomb rarities and prefers the installed rules", () => {
+    [4, 5, 6, 8, 9].forEach((max, i) => {
+      const bomb = { artifactIndex: 1, rarity: i + 1 };
+      expect(bombLauncherLevels(bomb)).toEqual({ min: 4, max });
+      for (let level = 0; level <= 9; level++)
+        expect(artifactLevelFits(bomb, level)).toBe(level >= 4 && level <= max);
+    });
+    expect(bombLauncherLevels({ rarity: 3, reqLevel: 0x0805 })).toEqual({
+      min: 5,
+      max: 7,
+    });
+    expect(bombLevelWarning({ rarity: 3, reqLevel: 0x0704 }, 3)).toContain(
+      "4–6",
+    );
   });
 
   it("keeps each artifact inside its level window", () => {

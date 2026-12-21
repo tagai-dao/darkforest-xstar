@@ -15,11 +15,11 @@ const COPIED: Record<ArtifactUseChoice["action"], string> = {
   charge: t("已复制充能单，直接粘贴给 agent"),
   activate: t("已复制激活单，直接粘贴给 agent"),
   shutdown: t("已复制关闭单，直接粘贴给 agent"),
-  land: t("已复制摧毁单，等到达窗口再粘贴给 agent"),
+  land: t("已复制摧毁单，请交给 Agent 在到达后的 300 tick 内执行。"),
 };
 
 /**
- * 生成使用神器的单子并复制到剪贴板。页面不发交易，单子交给 agent 执行。
+ * 浏览器代理直接提交，Agent 模式复制命令。
  * @param subject 单子里要证明的星球：充能是目标，激活是炸弹所在星球，摧毁是被摧毁的星球
  */
 export function copyArtifactOrder(input: {
@@ -30,8 +30,10 @@ export function copyArtifactOrder(input: {
   subject?: LocatablePlanet;
 }): void {
   const { uiManager, planet, artifact, choice, subject } = input;
+  if (choice.action === "land" && !subject) return;
   const hashConfig = uiManager.getHashConfig();
   const text = formatUseArtifactOrder({
+    bls: hashConfig.bls,
     action: choice.action,
     planetId: planet.locationId,
     artifactId: artifact.id,

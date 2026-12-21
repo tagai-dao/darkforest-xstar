@@ -35,6 +35,7 @@ const READ_ABI = parseAbi([
   "function symbol() view returns (string)",
   "function stakedTokenOf(address account) view returns (uint256)",
   "function stakerOf(uint256 id) view returns (address)",
+  "function getUserStakedAmount(address account) view returns (uint256)",
   "function getPendingExternalRewards(address account) view returns (uint256)",
   "function getPendingCommunityRewards(address account) view returns (uint256)",
 ]);
@@ -86,6 +87,7 @@ function walletClient({
           balanceOf: 765_432_100n,
           decimals: 6n,
           stakedTokenOf: tokenId,
+          getUserStakedAmount: 123000n,
           getPendingExternalRewards: 12n,
           getPendingCommunityRewards: 34n,
         };
@@ -128,6 +130,7 @@ it("uses the verified Multicall3 target for all wallet and reward reads at one b
     aipro: { amount: 765_432_100n, decimals: 6, symbol: "Starship" },
     stakedNftId: 17n,
     reward: {
+      stakedScore: 123000n,
       game: 12n,
       communityPending: 34n,
       pool: POOL,
@@ -145,6 +148,7 @@ it("uses the verified Multicall3 target for all wallet and reward reads at one b
     [TOKEN, "symbol", []],
     [LOCKER, "stakedTokenOf", [ACCOUNT]],
     [LOCKER, "stakerOf", [0n]],
+    [POOL, "getUserStakedAmount", [ACCOUNT]],
     [POOL, "getPendingExternalRewards", [ACCOUNT]],
     [POOL, "getPendingCommunityRewards", [ACCOUNT]],
   ]);

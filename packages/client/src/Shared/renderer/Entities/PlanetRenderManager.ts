@@ -1,3 +1,7 @@
+import { drawChargingCannon } from "../CannonCharge";
+import { artifactChargeProgress } from "../artifactChargeProgress";
+import { drawChargingBomb } from "@frontend/Game/Cinematics/pinkBombEffect";
+import { Setting } from "@df/types";
 import { EMPTY_ADDRESS } from "@df/constants";
 import {
   formatNumber,
@@ -43,6 +47,12 @@ import {
 } from "@df/types";
 import { getMaterialColor } from "@frontend/Utils/materialColor";
 
+import {
+  drawFocusedValues,
+  obscuresFocus,
+  type FocusArea,
+  type FocusLabel,
+} from "../planetFocus";
 import { avatars } from "../Avatars";
 import { engineConsts } from "../EngineConsts";
 import { logos } from "../Logos";
@@ -182,6 +192,35 @@ export class PlanetRenderManager implements PlanetRenderManagerType {
       .filter((a) => !!a) as Artifact[];
     const color = energyMarkColor(planet, uiManager.isOwnedByMe(planet));
 
+    for (const artifact of artifacts) {
+      const bomb = artifact.artifactIndex === 1;
+      const progress = artifactChargeProgress(
+        artifact,
+        this.renderer.currentTick,
+      );
+      if (
+        progress === undefined ||
+        planet.destroyed ||
+        uiManager
+          .getStringSetting(Setting.DisabledAnimations)
+          ?.split(",")
+          .includes(bomb ? "bombCharge" : "cannonCharge")
+      )
+        continue;
+      const center = this.renderer
+        .getViewport()
+        .worldToCanvasCoords(planet.location.coords);
+      const draw = bomb ? drawChargingBomb : drawChargingCannon;
+      draw(
+        this.renderer.overlay2dRenderer.ctx,
+        center,
+        renderInfo.radii.radiusPixels,
+        now / 1000,
+        progress,
+        highPerfMode,
+      );
+    }
+
     // draw planet body
     this.queuePlanetBody(
       planet,
@@ -296,7 +335,7 @@ export class PlanetRenderManager implements PlanetRenderManagerType {
     }
 
     /* draw text */
-    if (!renderAtReducedQuality) {
+    if (!renderAtReducedQuality || isSelected || isHovering) {
       this.queuePlanetEnergyText(
         planet,
         planet.location.coords,
@@ -475,16 +514,59 @@ export class PlanetRenderManager implements PlanetRenderManagerType {
     }
   }
 
+  private focusAreas = new Map<LocationId, FocusArea>();
+  private focusLabels: FocusLabel[] = [];
+
+  private queueValue(
+    planet: Planet,
+    text: string,
+    coords: WorldCoords,
+    color: RGBAVec,
+    offset = 0,
+    align = TextAlign.Center,
+    anchor = TextAnchor.Top,
+  ) {
+    if (!text) return;
+    const { textRenderer, context } = this.renderer;
+    if (this.focusAreas.size) {
+      const area = this.focusAreas.get(planet.locationId);
+      const above = anchor === TextAnchor.Bottom;
+      if (area) {
+        this.focusLabels.push({
+          text,
+          color: [...color] as RGBAVec,
+          x: Math.round(area.x),
+          y: Math.round(
+            area.y + (above ? -1 : 1) * (area.radius + 16) + offset * 22,
+          ),
+          hover:
+            context.getHoveringOverPlanet()?.locationId === planet.locationId,
+        });
+        return;
+      }
+      const pt = this.renderer.getViewport().worldToCanvasCoords(coords);
+      const { glyphW, glyphH, scale } = engineConsts.glyphs;
+      const height = glyphH / scale;
+      const y =
+        pt.y + offset * (height + 2) + (above ? -height / 2 : height / 2);
+      for (const focus of this.focusAreas.values()) {
+        if (obscuresFocus(focus, pt.x, y, (text.length * glyphW) / scale))
+          return;
+      }
+    }
+    textRenderer.queueTextWorld(text, coords, color, offset, align, anchor);
+  }
+
   private queuePlanetSilverText(
     planet: Planet,
     center: WorldCoords,
     radius: number,
     alpha: number,
   ) {
-    const { textRenderer: tR } = this.renderer;
     const silver = planet ? Math.ceil(planet.silver) : 0;
     if (planet.silverGrowth > 0 || planet.silver > 0) {
-      tR.queueTextWorld(
+      this.queueValue(
+        planet,
         formatNumber(silver),
         { x: center.x, y: center.y + 1.1 * radius + 0.75 },
         [...gold, alpha],
@@ -501,8 +583,6 @@ export class PlanetRenderManager implements PlanetRenderManagerType {
     radius: number,
     alpha: number,
   ) {
-    const { textRenderer: tR } = this.renderer;
-
     if (!planet.materials || planet.materials.length === 0) {
       return;
     }
@@ -521,7 +601,8 @@ export class PlanetRenderManager implements PlanetRenderManagerType {
       const g = parseInt(materialColor.slice(3, 5), 16);
       const b = parseInt(materialColor.slice(5, 7), 16);
 
-      tR.queueTextWorld(
+      this.queueValue(
+        planet,
         formatNumber(material.materialAmount, 0),
         {
           x: center.x,
@@ -532,7 +613,8 @@ export class PlanetRenderManager implements PlanetRenderManagerType {
             materialOffset * 0.5,
         },
         [r, g, b, alpha],
-        (planet.silver > 0 ? -1 : 0) - materialOffset,
+        (planet.silverGrowth > 0 || planet.silver > 0 ? -1 : 0) -
+          materialOffset,
         TextAlign.Center,
         TextAnchor.Bottom,
       );
@@ -843,7 +925,7 @@ export class PlanetRenderManager implements PlanetRenderManagerType {
     radius: number,
     alpha: number,
   ) {
-    const { context: uiManager, textRenderer: tR } = this.renderer;
+    const { context: uiManager } = this.renderer;
     const energy = planet ? Math.ceil(planet.energy) : 0;
     const lockedEnergy = this.getLockedEnergy(planet);
 
@@ -861,7 +943,7 @@ export class PlanetRenderManager implements PlanetRenderManagerType {
       y: center.y - 1.1 * radius - 0.75,
     };
 
-    tR.queueTextWorld(energyString, textLoc, color);
+    this.queueValue(planet, energyString, textLoc, color);
 
     // now display atk string
     const fromPlanet = uiManager.getMouseDownPlanet();
@@ -887,7 +969,7 @@ export class PlanetRenderManager implements PlanetRenderManagerType {
         atkString += ` (-${formatNumber((myAtk * 100) / toPlanet.defense)})`;
       }
 
-      tR.queueTextWorld(atkString, textLoc, color, 1);
+      this.queueValue(planet, atkString, textLoc, color, 1);
       // if (planet.spaceJunk !== 0) {
       //   const spaceJunkString = `(+${planet.spaceJunk} junk)`;
       //   tR.queueTextWorld(
@@ -995,6 +1077,28 @@ export class PlanetRenderManager implements PlanetRenderManagerType {
     disableEmojis: boolean,
     disableHats: boolean,
   ): void {
+    this.focusAreas.clear();
+    this.focusLabels.length = 0;
+    const { context } = this.renderer;
+    for (const planet of [
+      context.getSelectedPlanet(),
+      context.getHoveringOverPlanet(),
+    ]) {
+      if (!planet || this.focusAreas.has(planet.locationId)) continue;
+      const info = cachedPlanets.get(planet.locationId);
+      if (!info) continue;
+      const center = this.renderer
+        .getViewport()
+        .worldToCanvasCoords(info.planet.location.coords);
+      const rows =
+        (planet.materials?.filter((m) => m && m.materialAmount > 0).length ??
+          0) + Number(planet.silverGrowth > 0 || planet.silver > 0);
+      this.focusAreas.set(planet.locationId, {
+        ...center,
+        radius: Math.max(10, info.radii.radiusPixels * 1.1),
+        rows,
+      });
+    }
     for (const entry of cachedPlanets.entries()) {
       this.queueLocation(
         entry[1],
@@ -1004,6 +1108,7 @@ export class PlanetRenderManager implements PlanetRenderManagerType {
         disableHats,
       );
     }
+    drawFocusedValues(this.renderer.overlay2dRenderer.ctx, this.focusLabels);
   }
 
   flush() {

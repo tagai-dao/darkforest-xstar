@@ -107,7 +107,10 @@ export function getNetworkConfig() {
    * provide it as worldAddress in the query string.
    */
   const world = getWorldFromChainId(chain.id);
-  const worldAddress = params.get("worldAddress") || world?.address;
+  const worldAddress =
+    import.meta.env.VITE_LOCAL_WORLD ||
+    params.get("worldAddress") ||
+    world?.address;
   if (!worldAddress) {
     throw new Error(
       `No world address found for chain ${chainId}. Did you run \`mud deploy\`?`,
@@ -142,7 +145,9 @@ export function getNetworkConfig() {
       chainId,
       // VITE_DEFAULT_RPC wins in prod so we can avoid getLogs-hostile public seeds.
       jsonRpcUrl:
-        params.get("rpc") ??
+        (import.meta.env.VITE_LOCAL_WORLD
+          ? import.meta.env.VITE_DEFAULT_RPC
+          : params.get("rpc")) ??
         (import.meta.env.VITE_DEFAULT_RPC as string | undefined) ??
         chain.rpcUrls.default.http[0],
       wsRpcUrl: params.get("wsRpc") ?? chain.rpcUrls.default.webSocket?.[0],
@@ -156,9 +161,10 @@ export function getNetworkConfig() {
     // Keep browser caches enabled in production; full RPC resync every visit is too slow on BSC.
     disableCache: false,
     chain,
-    indexerUrl:
-      params.get("indexerUrl") ??
-      import.meta.env.VITE_INDEXER_URL ??
-      chain.indexerUrl,
+    indexerUrl: import.meta.env.VITE_LOCAL_WORLD
+      ? undefined
+      : (params.get("indexerUrl") ??
+        import.meta.env.VITE_INDEXER_URL ??
+        chain.indexerUrl),
   };
 }

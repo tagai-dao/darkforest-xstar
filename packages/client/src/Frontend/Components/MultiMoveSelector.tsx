@@ -1,36 +1,34 @@
-import React, { useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 import styled from "styled-components";
 import type { QueuedArrival } from "@df/types";
-import { formatCompact, formatNumber } from "@df/gamelogic";
+import { isLocatable, formatNumber } from "@df/gamelogic";
 import { useUIManager } from "../Utils/AppHooks";
-import dfstyles from "../Styles/dfstyles";
+import { mapPanel } from "../Styles/mapPanel";
+import { t } from "@frontend/i18n/locale";
 import { Icon, IconType } from "../Components/Icons";
 import { getPlanetName } from "@df/procedural";
-import { TooltipTrigger } from "../Panes/Tooltip";
-import { TooltipName } from "@df/types";
 import { BiomeTextColors } from "../Styles/Colors";
-import { Biome } from "@df/types";
 
 const Container = styled.div`
   position: absolute;
-  background: ${dfstyles.colors.background};
-  border: 1px solid #444;
-  border-radius: 8px;
-  padding: 4px;
+  ${mapPanel}
   z-index: 1000;
-  min-width: 250px;
-  max-width: 250px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+  padding: 12px;
+  width: min(286px, calc(100vw - 24px));
+  box-sizing: border-box;
+  max-height: min(420px, calc(100dvh - 24px));
+  overflow: auto;
+  scrollbar-color: #366075 transparent;
+  scrollbar-width: thin;
 `;
 
 const Header = styled.div`
-  color: #fff;
-  font-size: 14px;
-  font-weight: bold;
-  margin-bottom: 8px;
-  text-align: center;
-  border-bottom: 1px solid #444;
-  padding-bottom: 0px;
+  color: #edf0ff;
+  font-size: 15px;
+  font-weight: 700;
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #374364;
 `;
 
 const MoveList = styled.div`
@@ -40,20 +38,15 @@ const MoveList = styled.div`
   margin-bottom: 4px;
 `;
 
-const MoveItem = styled.div<{ isSelected?: boolean }>`
-  display: flex;
-  flex-direction: column;
-  padding: 0px;
-  background: ${(props) => (props.isSelected ? "#333" : "transparent")};
-  border: 1px solid ${(props) => (props.isSelected ? "#666" : "#444")};
-  border-radius: 4px;
+const MoveItem = styled.button<{ $selected: boolean }>`
+  background: ${(p) => (p.$selected ? "#194451" : "#102e3b")};
+  color: #dceafa;
+  border: 1px solid ${(p) => (p.$selected ? "#78f8df" : "#29505d")};
+  padding: 5px 2px;
+  border-radius: 6px;
   cursor: pointer;
-  transition: all 0.2s ease;
-  min-height: 40px;
-
   &:hover {
-    background: #333;
-    border-color: #666;
+    border-color: #78f8df;
   }
 `;
 
@@ -65,16 +58,8 @@ const MoveInfo = styled.div`
   justify-content: center;
 `;
 
-const MoveId = styled.div`
-  color: #fff;
-  font-size: 12px;
-  font-weight: bold;
-  align-items: center;
-  justify-content: center;
-`;
-
 const MoveDetails = styled.div`
-  color: #aaa;
+  color: #d0e2f7;
   font-size: 11px;
   display: flex;
   flex-direction: column;
@@ -89,37 +74,20 @@ const MoveDetailRow = styled.div`
   font-size: 10px;
 `;
 
-const MoveStatus = styled.div<{ status: "active" | "reverted" | "completed" }>`
-  font-size: 10px;
-  padding: 2px 6px;
-  border-radius: 3px;
-  font-weight: bold;
-  text-transform: uppercase;
-
-  ${(props) => {
-    switch (props.status) {
-      case "active":
-        return "background: #2d5a2d; color: #4ade4a;";
-      case "reverted":
-        return "background: #5a2d2d; color: #de4a4a;";
-      case "completed":
-        return "background: #2d2d5a; color: #4a4ade;";
-      default:
-        return "background: #444; color: #aaa;";
-    }
-  }}
-`;
-
 const DirectionGroup = styled.div`
   margin-bottom: 8px;
+  padding: 8px;
+  background: #0c232f;
+  border: 1px solid #317675;
+  border-radius: 8px;
 `;
 
 const DirectionHeader = styled.div`
-  color: #888;
+  color: #78f8df;
   font-size: 11px;
   font-weight: bold;
   margin-bottom: 4px;
-  text-transform: uppercase;
+  overflow-wrap: anywhere;
   letter-spacing: 0.5px;
   display: flex;
   gap: 8px;
@@ -138,7 +106,7 @@ const PlanetName = styled.span<{ biomeColor?: string }>`
 `;
 
 const Arrow = styled.span`
-  color: #888;
+  color: #78f8df;
   user-select: none;
 `;
 
@@ -201,25 +169,13 @@ export function MultiMoveSelector({
     // The selector will stay open until they click outside or select another move
   };
 
-  const getMoveStatus = (
-    move: QueuedArrival,
-  ): "active" | "reverted" | "completed" => {
-    // This would need to be implemented based on your game logic
-    // For now, we'll assume all moves are active
-    return "active";
-  };
-
-  const formatMoveId = (moveId: string) => {
-    return `#${moveId.slice(-6)}`;
-  };
-
   const formatMoveTime = (move: QueuedArrival) => {
     // Use the same logic as SelectedVoyagePane
     const currentTime = Date.now();
     const arrivalTime = uiManager.convertTickToMs(move.arrivalTick);
     const timeLeft = arrivalTime - currentTime;
 
-    if (timeLeft <= 0) return "Arrived";
+    if (timeLeft <= 0) return t("已抵达");
 
     const minutes = Math.floor(timeLeft / 60000);
     const seconds = Math.floor((timeLeft % 60000) / 1000);
@@ -245,13 +201,15 @@ export function MultiMoveSelector({
     <Container
       ref={containerRef}
       style={{
-        left: position.x,
-        top: position.y,
+        left: `clamp(12px, ${position.x}px, 100vw - 298px)`,
+        top: `clamp(12px, ${position.y}px, 100dvh - 432px)`,
       }}
       onClick={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
     >
-      <Header>Moves Detected ({moves.length})</Header>
+      <Header>
+        {t("选择舰队")} · {moves.length}
+      </Header>
 
       {Object.entries(groupedMoves).map(([direction, directionMoves]) => {
         const fromPlanet = uiManager.getPlanetWithId(
@@ -267,67 +225,71 @@ export function MultiMoveSelector({
           `${directionMoves[0].toPlanet.slice(0, 8)}...`;
 
         // Get biome colors for planet names
-        const fromPlanetBiomeColor = fromPlanet?.biome
+        const fromPlanetBiomeColor = isLocatable(fromPlanet)
           ? BiomeTextColors[fromPlanet.biome]
           : undefined;
-        const toPlanetBiomeColor = toPlanet?.biome
+        const toPlanetBiomeColor = isLocatable(toPlanet)
           ? BiomeTextColors[toPlanet.biome]
           : undefined;
 
         return (
           <DirectionGroup key={direction}>
             <DirectionHeader>
-              <TooltipTrigger name={TooltipName.Planet}>
-                <PlanetName
-                  biomeColor={fromPlanetBiomeColor}
-                  onClick={(e) => {
-                    e.stopPropagation();
+              <PlanetName
+                biomeColor={fromPlanetBiomeColor}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (isLocatable(fromPlanet))
                     uiManager.setSelectedPlanet(fromPlanet);
-                  }}
-                  onMouseEnter={() => {
-                    uiManager.setHoveringOverPlanet(fromPlanet);
-                  }}
-                  onMouseLeave={() => {
-                    uiManager.setHoveringOverPlanet(undefined);
-                  }}
-                  title={`Click to select ${fromPlanetName}`}
-                >
-                  {fromPlanetName}
-                </PlanetName>
-              </TooltipTrigger>
+                }}
+                onMouseEnter={() => {
+                  if (isLocatable(fromPlanet))
+                    uiManager.setHoveringOverPlanet(fromPlanet, false);
+                }}
+                onMouseLeave={() => {
+                  uiManager.setHoveringOverPlanet(undefined, false);
+                }}
+                title={fromPlanetName}
+              >
+                {fromPlanetName}
+              </PlanetName>
               <Arrow>→</Arrow>
-              <TooltipTrigger name={TooltipName.Planet}>
-                <PlanetName
-                  biomeColor={toPlanetBiomeColor}
-                  onClick={(e) => {
-                    e.stopPropagation();
+              <PlanetName
+                biomeColor={toPlanetBiomeColor}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (isLocatable(toPlanet))
                     uiManager.setSelectedPlanet(toPlanet);
-                  }}
-                  onMouseEnter={() => {
-                    uiManager.setHoveringOverPlanet(toPlanet);
-                  }}
-                  onMouseLeave={() => {
-                    uiManager.setHoveringOverPlanet(undefined);
-                  }}
-                  title={`Click to select ${toPlanetName}`}
-                >
-                  {toPlanetName}
-                </PlanetName>
-              </TooltipTrigger>
+                }}
+                onMouseEnter={() => {
+                  if (isLocatable(toPlanet))
+                    uiManager.setHoveringOverPlanet(toPlanet, false);
+                }}
+                onMouseLeave={() => {
+                  uiManager.setHoveringOverPlanet(undefined, false);
+                }}
+                title={toPlanetName}
+              >
+                {toPlanetName}
+              </PlanetName>
             </DirectionHeader>
             <MoveList>
               {directionMoves.map((move) => (
                 <MoveItem
                   key={move.eventId}
-                  isSelected={selectedMoveId === move.eventId}
+                  $selected={selectedMoveId === move.eventId}
+                  type="button"
+                  aria-pressed={selectedMoveId === move.eventId}
                   onClick={(e) => {
                     e.stopPropagation();
                     handleMoveClick(move);
                   }}
                 >
                   <MoveInfo>
-                    {/* <MoveId>{formatMoveId(move.eventId)}</MoveId> */}
                     <MoveDetails>
+                      {uiManager.localVoyages?.cannons.rarity(move) && (
+                        <span style={{ color: "#ffdb77" }}>⚡ {t("加农炮")}</span>
+                      )}
                       <MoveDetailRow>
                         <span>{formatMoveTime(move)}</span>{" "}
                         <span>{formatProgress(move)}</span>

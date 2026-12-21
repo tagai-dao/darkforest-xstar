@@ -120,6 +120,202 @@ describe("live MUD cinematic records", () => {
     ...row,
     transactionHash,
   });
+  const splice = (row: typeof prospect, transactionHash = tx) => ({
+    address: row.address,
+    transactionHash,
+    eventName: "Store_SpliceStaticData" as const,
+    args: {
+      tableId: row.args.tableId,
+      keyTuple: row.args.keyTuple,
+      start: 0,
+      data: row.args.staticData,
+    },
+  });
+
+  it("keeps bomb charging and launch separate from discovery on an explored foundry", () => {
+    const chain = new ChainEvents(player, 0n, new Map());
+    const reveal = recordToLog({
+      address,
+      table: config.namespaces.df.tables.RevealedPlanet,
+      record: { id, x: 5, y: 4, revealer: player },
+    });
+    const bomb = (status: number) =>
+      recordToLog({
+        address,
+        table: Artifact,
+        record: {
+          id: 321,
+          artifactIndex: 1,
+          rarity: 3,
+          biome: 1,
+          status,
+          chargeTick: 100n,
+          activateTick: status === 5 ? 200n : 0n,
+          cooldownTick: 0n,
+        },
+      });
+    const update = (lastUpdateTick: bigint) =>
+      recordToLog({
+        address,
+        table: config.namespaces.df.tables.Planet,
+        record: {
+          id,
+          lastUpdateTick,
+          population: 30000n,
+          silver: 0n,
+          upgrades: 0,
+          useProps: false,
+        },
+      });
+    expect(
+      chain.read({
+        blockNumber: 1n,
+        logs: [
+          live(reveal),
+          live(bomb(2)),
+          splice(owner),
+          splice(flags),
+          live(update(100n)),
+        ],
+      }),
+    ).toEqual([{ kind: "bombCharge", planet, id: 321 }]);
+    expect(
+      chain.read({
+        blockNumber: 2n,
+        logs: [live(reveal), live(bomb(5)), splice(flags), live(update(200n))],
+      }),
+    ).toEqual([{ kind: "bombLaunch", planet, id: 321 }]);
+    expect(
+      chain.read({
+        blockNumber: 3n,
+        logs: [live(reveal), live(bomb(2), tx2), live(update(100n), tx2)],
+      }),
+    ).toEqual([]);
+    expect(
+      chain.read({
+        blockNumber: 4n,
+        logs: [live(reveal), live(bomb(1)), live(update(100n))],
+      }),
+    ).toEqual([]);
+    const destroyed = recordToLog({
+      address,
+      table: PlanetFlags,
+      record: { id, flags: 17n },
+    });
+    expect(
+      chain.read({
+        blockNumber: 5n,
+        logs: [live(reveal), splice(destroyed, tx2)],
+      }),
+    ).toEqual([]);
+    expect(
+      chain.read({ blockNumber: 6n, logs: [live(reveal), splice(destroyed)] }),
+    ).toEqual([{ kind: "bombDestroy", planet }]);
+    expect(
+      new ChainEvents(address, 0n, new Map()).read({
+        blockNumber: 6n,
+        logs: [live(reveal), splice(destroyed)],
+      }),
+    ).toEqual([]);
+  });
+
+  it("allows confirmed destruction to replace a fast arrival but never the reverse", () => {
+    const d = new Director();
+    expect(d.offer({ kind: "bombLaunch", id: 2, planet }, true)).toBeDefined();
+    expect(d.offer({ kind: "bombArrival", planet }, true)).toBeDefined();
+    expect(d.offer({ kind: "bombDestroy", planet }, true)).toBeDefined();
+    expect(d.offer({ kind: "bombArrival", planet }, true)).toBeUndefined();
+    expect(d.current?.shot.kind).toBe("bombDestroy");
+  });
+
+  it("matches a spent Bloom with the next planet write at its activation tick only", () => {
+    const chain = new ChainEvents(player, 0n, new Map());
+    const used = recordToLog({
+      address,
+      table: Artifact,
+      record: {
+        id: 321,
+        artifactIndex: 4,
+        rarity: 3,
+        biome: 0,
+        status: 5,
+        chargeTick: 0n,
+        activateTick: 42n,
+        cooldownTick: 0n,
+      },
+    });
+    const updated = (tick: bigint) =>
+      recordToLog({
+        address,
+        table: config.namespaces.df.tables.Planet,
+        record: {
+          id,
+          lastUpdateTick: tick,
+          population: 150000000n,
+          silver: 0n,
+          upgrades: 0,
+          useProps: false,
+        },
+      });
+    const block = {
+      blockNumber: 4n,
+      logs: [live(used), live(updated(42n)), live(updated(42n))],
+    };
+    expect(chain.read(block)).toEqual([{ kind: "bloom", planet }]);
+    expect(chain.read(block)).toEqual([]);
+    expect(
+      chain.read({
+        blockNumber: 5n,
+        logs: [live(used), live(updated(42n), tx2)],
+      }),
+    ).toEqual([]);
+    expect(
+      chain.read({ blockNumber: 6n, logs: [live(used), live(updated(43n))] }),
+    ).toEqual([]);
+    expect(
+      chain.read({
+        blockNumber: 7n,
+        logs: [{ ...live(used), removed: true }, live(updated(42n))],
+      }),
+    ).toEqual([]);
+  });
+
+  it("joins the foundry setters with the artifact record and plays one discovery", () => {
+    const chain = new ChainEvents(player, 0n, new Map());
+    const director = new Director();
+    const first = chain.read({ blockNumber: 4n, logs: [splice(prospect)] });
+    expect(first).toEqual([scan]);
+    const run = director.offer(first[0], true)!;
+    const block = {
+      blockNumber: 6n,
+      logs: [live(art, tx2), splice(owner, tx2), splice(flags, tx2)],
+    };
+    const second = chain.read(block);
+    expect(second).toEqual([forge]);
+    director.offer(second[0], true);
+    expect(run.result).toEqual(forge);
+    expect(chain.read(block)).toEqual([]);
+  });
+
+  it("rejects partial, removed or unrelated foundry writes", () => {
+    const chain = new ChainEvents(player, 0n, new Map());
+    const scanLog = splice(prospect);
+    const flagLog = splice(flags);
+    expect(
+      chain.read({
+        blockNumber: 7n,
+        logs: [
+          { ...scanLog, removed: true },
+          { ...scanLog, args: { ...scanLog.args, start: 1 } },
+          live(art),
+          splice(owner),
+          { ...flagLog, args: { ...flagLog.args, data: "0x01" } },
+          splice(flags, tx2),
+        ],
+      }),
+    ).toEqual([]);
+  });
+
   it("matches the new artifact by id, foundry and transaction without replaying snapshots or old blocks", () => {
     const chain = new ChainEvents(player, 0n, new Map());
     expect(
@@ -202,6 +398,62 @@ describe("live MUD cinematic records", () => {
     ]);
   });
 
+  it("shows one score for silver and two materials written before settlement", () => {
+    const chain = new ChainEvents(player, 500n, new Map());
+    const { Planet, PlayerWithdrawSilver } = config.namespaces.df.tables;
+    const events = chain.read({
+      blockNumber: 7n,
+      logs: [
+        live(
+          recordToLog({
+            address,
+            table: PlayerWithdrawSilver,
+            record: { player, silver: 40000n },
+          }),
+        ),
+        ...[3, 9].map((materialType) =>
+          live(
+            recordToLog({
+              address,
+              table: PlayerWithdrawMaterial,
+              record: { player, materialType, amount: 40000n },
+            }),
+          ),
+        ),
+        live(
+          recordToLog({
+            address,
+            table: PlayerScore,
+            record: { player, score: 16840500n },
+          }),
+        ),
+        live(
+          recordToLog({
+            address,
+            table: Planet,
+            record: {
+              id,
+              lastUpdateTick: 1n,
+              population: 1n,
+              silver: 0n,
+              upgrades: 0,
+              useProps: false,
+            },
+          }),
+        ),
+      ],
+    });
+    expect(events).toEqual([
+      {
+        kind: "score",
+        hash: tx,
+        planet,
+        material: -1,
+        amount: 16840000n,
+        points: 16840000n,
+      },
+    ]);
+  });
   it("plays silver at the written rift once even when both receipt and logs arrive", () => {
     const chain = new ChainEvents(player, 500n, new Map());
     const { Planet, PlayerWithdrawSilver } = config.namespaces.df.tables;

@@ -89,6 +89,24 @@ async function takeOwnership(planet, newOwner) {
   return tx;
 }
 
+async function endGame() {
+  if (!window.confirm("永久结束本局并允许所有质押者取回 NFT？此操作无法撤销。")) return;
+  await submitRoundEnd();
+}
+
+async function submitRoundEnd() {
+  const account = df.getAccount();
+  const txIntent = {
+    delegator: account,
+    methodName: "df__endGame",
+    contract: df.getContract(),
+    args: Promise.resolve([]),
+  };
+
+  const tx = await df.submitTransaction(txIntent);
+  return tx;
+}
+
 async function pauseGame() {
   const account = df.getAccount();
   const player = df.getPlayer(account);
@@ -481,6 +499,7 @@ function App() {
 
       <div style=${rowStyle}>
         <span>Change game state:</span>
+        <df-button onClick=${() => endGame()}> End game </df-button>
         <df-button onClick=${() => pauseGame()}> Pause </df-button>
         <df-button onClick=${() => unpauseGame()}> Unpause </df-button>
       </div>

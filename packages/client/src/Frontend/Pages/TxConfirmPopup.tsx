@@ -539,7 +539,7 @@ export function TxConfirmPopup() {
             </Row>
             <Row>
               <b>Pay</b>
-              <span>{buySilverPrice} wei (community token)</span>
+              <span>≤ {buySilverPrice} wei (community token)</span>
             </Row>
             <Row>
               <b>Silver</b>

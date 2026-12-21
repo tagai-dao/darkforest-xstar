@@ -12,8 +12,11 @@ import type {
   Planet,
   RevealedCoords,
 } from "@df/types";
+import { ArtifactInventory, ArtifactGallery } from "./ArtifactMarket";
+import { getAddress } from "viem";
 import { PlanetType } from "@df/types";
 import { t } from "@frontend/i18n/locale";
+import { useMUD } from "@mud/MUDContext";
 import { memo, useEffect, useMemo, useReducer, useState } from "react";
 import styled from "styled-components";
 
@@ -21,6 +24,7 @@ import { getPlanetRank } from "../../Backend/Utils/Utils";
 import { displayPlayerName, shortAddress } from "../Pages/homeLeaderboard";
 import { PlanetThumb } from "../Panes/PlanetDexPane";
 import { useUIManager } from "../Utils/AppHooks";
+import { copyWithNotice } from "../Utils/copyNotice";
 import {
   getMaterialColor,
   materialNames as MATERIAL_NAME,
@@ -29,6 +33,7 @@ import { PlanetLink } from "../Views/PlanetLink";
 import { SortableTable } from "../Views/SortableTable";
 import { ArtifactHelp } from "./ArtifactHelp";
 import { ArtifactImage } from "./ArtifactImage";
+import { artifactOrder, type FinalArtifactLine } from "./artifactOrders";
 import { ArtifactUseActions } from "./ArtifactUseActions";
 import {
   GameListPanel,
@@ -36,7 +41,6 @@ import {
   ListEmpty,
   ListTable,
 } from "./GameListPanel";
-import type { OwnedArtifactLine } from "./ownedArtifacts";
 
 export const PLANET_TYPE_NAME: Record<number, string> = {
   [PlanetType.PLANET]: t("行星"),
@@ -621,30 +625,108 @@ export const RevealedPlanetsPanel = memo(function RevealedPlanetsPanel({
 /** 和占领星球同一块弹窗。点位置时，镜头移到放着这件神器的星球。 */
 export function OwnedArtifactsPanel({
   artifacts,
+  ended,
+  checking,
+  failed,
+  retry,
   onClose,
 }: {
-  artifacts: OwnedArtifactLine[];
+  artifacts: FinalArtifactLine[];
+  ended: boolean;
+  checking: boolean;
+  failed?: boolean;
+  retry: () => void;
   onClose: () => void;
 }) {
   const uiManager = useUIManager();
-  const rows = artifacts.map((line) => {
-    const artifact = uiManager.getArtifactWithId(line.id as ArtifactId);
-    const body = line.planetId
-      ? uiManager.getPlanetWithId(line.planetId as LocationId)
-      : undefined;
-    const planet = isLocatable(body) ? body : undefined;
-    return { line, artifact, planet };
-  });
+  const {
+    network: { publicClient, worldAddress },
+  } = useMUD();
+  const account = uiManager.getAccount();
+  const [tab, setTab] = useState(0);
+  const chainId = publicClient.chain?.id;
+  const rows = artifacts
+    .filter((line) => !account || line.place !== t("在钱包"))
+    .map((line) => {
+      const artifact = uiManager.getArtifactWithId(line.id as ArtifactId);
+      const body = line.planetId
+        ? uiManager.getPlanetWithId(line.planetId as LocationId)
+        : undefined;
+      const planet = isLocatable(body) ? body : undefined;
+      return { line, artifact, planet };
+    });
+
+  let empty = <ListEmpty>{t("暂无拥有的神器")}</ListEmpty>;
+  if (checking) empty = <ListEmpty>{t("核对中…")}</ListEmpty>;
+  if (failed)
+    empty = (
+      <ListEmpty>
+        {t("无法核对神器归属")}{" "}
+        <ListButton type="button" onClick={retry}>
+          {t("请重试")}
+        </ListButton>
+      </ListEmpty>
+    );
 
   return (
     <GameListPanel
       title={t("拥有神器")}
-      count={t("{0} 件", rows.length)}
+      toolbar={
+        account && (
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              gap: 8,
+              padding: "8px 12px",
+            }}
+          >
+            {[t("游戏内"), t("钱包 NFT"), t("图鉴")].map((label, i) => (
+              <ListButton
+                key={label}
+                aria-pressed={i === tab}
+                style={
+                  tab === i
+                    ? { color: "#82ffe4", borderColor: "#4eb7ac" }
+                    : undefined
+                }
+                onClick={() => setTab(i)}
+              >
+                {label}
+              </ListButton>
+            ))}
+            <ListButton
+              as="a"
+              target="_blank"
+              rel="noopener noreferrer"
+              href={`/market#${account}`}
+            >
+              {t("购买")} ↗
+            </ListButton>
+            <ListButton
+              as="a"
+              target="_blank"
+              rel="noopener noreferrer"
+              href={`/market/sell#${account}`}
+            >
+              {t("出售")} ↗
+            </ListButton>
+          </div>
+        )
+      }
+      count={tab === 0 ? t("{0} 件", rows.length) : undefined}
       width={920}
       onClose={onClose}
     >
-      {rows.length === 0 ? (
-        <ListEmpty>{t("暂无拥有的神器")}</ListEmpty>
+      {tab === 2 ? (
+        <ArtifactGallery />
+      ) : account && tab !== 0 ? (
+        <ArtifactInventory
+          key={[worldAddress, account].join(":")}
+          owner={getAddress(account)}
+        />
+      ) : checking || failed || rows.length === 0 ? (
+        empty
       ) : (
         <ListTable $minWidth={600}>
           <SortableTable
@@ -684,12 +766,63 @@ export function OwnedArtifactsPanel({
                   <Muted>{line.place}</Muted>
                 ),
               ({ line, planet, artifact }) => {
+                if (ended) {
+                  if (!line.claimable || !account || !chainId)
+                    return <Muted>{line.place}</Muted>;
+                  return (
+                    <ListButton
+                      type="button"
+                      onClick={() =>
+                        void copyWithNotice(
+                          artifactOrder(
+                            "claim",
+                            chainId,
+                            worldAddress,
+                            account,
+                            line,
+                          ),
+                          t("神器取回指令已复制"),
+                        )
+                      }
+                    >
+                      {t("复制取回指令")}
+                    </ListButton>
+                  );
+                }
                 if (line.place === t("在钱包"))
                   return <Muted>{t("放回星球后可使用")}</Muted>;
                 if (!planet) return <Muted>{t("星球坐标未知")}</Muted>;
                 if (!artifact) return <Muted>{t("神器待同步")}</Muted>;
                 return (
-                  <ArtifactUseActions planet={planet} artifact={artifact} />
+                  <>
+                    <ArtifactUseActions planet={planet} artifact={artifact} />
+                    {planet.planetType === PlanetType.TRADING_POST &&
+                      account &&
+                      chainId &&
+                      planet.owner === account && (
+                        <ListButton
+                          disabled={
+                            planet.planetLevel <= artifact.rarity ||
+                            artifact.status !== 0
+                          }
+                          title={t("仅限待用神器，裂隙等级须高于稀有度")}
+                          onClick={() =>
+                            void copyWithNotice(
+                              artifactOrder(
+                                "withdraw",
+                                chainId,
+                                worldAddress,
+                                account,
+                                line,
+                              ),
+                              t("指令已复制，请交给主钱包执行"),
+                            )
+                          }
+                        >
+                          {t("取出 NFT")}
+                        </ListButton>
+                      )}
+                  </>
                 );
               },
             ]}

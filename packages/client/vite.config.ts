@@ -1,3 +1,4 @@
+import { localTagAI } from "./scripts/tagai-local";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import nodePath from "node:path";
@@ -11,7 +12,12 @@ function resolvePath(path: string) {
 }
 
 export default defineConfig({
-  plugins: [react(), nodePolyfills(), wasm()],
+  plugins: [
+    process.env.VITE_TAGAI_LOCAL === "true" && localTagAI(),
+    react(),
+    nodePolyfills(),
+    wasm(),
+  ],
   server: {
     port: 3000,
     fs: {

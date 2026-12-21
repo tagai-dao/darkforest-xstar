@@ -1,0 +1,140 @@
+import { orderRelay } from "./local-orders";
+import type { Plugin } from "vite";
+import { createReadStream } from "node:fs";
+import { join } from "node:path";
+import { randomBytes, createHash } from "node:crypto";
+
+export function localTagAI(): Plugin {
+  const random = () => randomBytes(32).toString("hex");
+  const attempts = new Map<string, { verifier: string; expires: number }>();
+  return {
+    name: "local-tagai",
+    apply: "serve",
+    configureServer(server) {
+      server.middlewares.use(orderRelay());
+      server.middlewares.use(async (req, res, next) => {
+        const path = req.url?.split("?")[0] || "";
+        const world = process.env.VITE_LOCAL_WORLD;
+        if (
+          world &&
+          /^\/redpill\/0x[0-9a-f]{40}\/?$/i.test(path) &&
+          path.split("/")[2].toLowerCase() !== world.toLowerCase()
+        ) {
+          res.writeHead(302, { Location: "/redpill/" + world, "Cache-Control": "no-store" });
+          return res.end();
+        }
+        if (path.startsWith("/zk/bls12-381/") && process.env.DF_BLS_ASSETS) {
+          const name = path.slice(path.lastIndexOf("/") + 1);
+          if (
+            !/^(snarkjs\.mjs|(init|move|biomebase|reveal)\.(wasm|zkey(\.[01])?))$/.test(
+              name,
+            )
+          )
+            return next();
+          res.setHeader(
+            "Content-Type",
+            name.endsWith(".mjs")
+              ? "text/javascript"
+              : "application/octet-stream",
+          );
+          return createReadStream(join(process.env.DF_BLS_ASSETS, name))
+            .on("error", () => {
+              res.statusCode = 404;
+              res.end();
+            })
+            .pipe(res);
+        }
+        if (path === "/tagclaw/desktop/callback") {
+          res.setHeader("Content-Type", "text/html; charset=utf-8");
+          res.setHeader("Cache-Control", "no-store");
+          return res.end(`<!doctype html><meta charset=utf-8><p>正在验证 TagAI 账号…</p><script>
+          const params = new URLSearchParams(location.hash.slice(1));
+          history.replaceState(null,"",location.pathname);
+          if(params.get("state")!==sessionStorage.getItem("df.login")) document.querySelector("p").textContent="登录请求不匹配";
+          else fetch("/df-auth/exchange",{method:"POST",body:params}).then(async r=>{
+            if(!r.ok)throw Error(await r.text());
+            sessionStorage.removeItem("df.login");
+            sessionStorage.setItem("df.tagai",JSON.stringify(await r.json()));
+            location.replace("/");
+          }).catch(e=>document.querySelector("p").textContent=e.message);
+        </script>`);
+        }
+        if (!path.startsWith("/df-auth/")) return next();
+        res.setHeader("Cache-Control", "no-store");
+        const port = server.config.server.port;
+        if (
+          req.method !== "POST" ||
+          req.headers.origin !== "http://127.0.0.1:" + port ||
+          req.headers.host !== "127.0.0.1:" + port
+        ) {
+          res.statusCode = 403;
+          return res.end("请从本机游戏页面登录");
+        }
+        try {
+          if (path === "/df-auth/start") {
+            for (const [key, item] of attempts)
+              if (item.expires < Date.now()) attempts.delete(key);
+            const state = random(),
+              verifier = random();
+            attempts.set(state, { verifier, expires: Date.now() + 300000 });
+            const challenge = createHash("sha256")
+              .update(verifier)
+              .digest("hex");
+            return res.end(
+              JSON.stringify({
+                studio_port: String(port),
+                studio_state: state,
+                studio_challenge: challenge,
+              }),
+            );
+          }
+          let body = "";
+          for await (const part of req) {
+            body += part;
+            if (body.length > 512) throw Error();
+          }
+          const params = new URLSearchParams(body),
+            state = params.get("state") || "",
+            code = params.get("code") || "";
+          const attempt = attempts.get(state);
+          attempts.delete(state);
+          if (
+            !attempt ||
+            attempt.expires < Date.now() ||
+            !/^[a-f0-9]{64}$/.test(code)
+          )
+            throw Error();
+          const response = await fetch(
+            "https://bsc-api.tagai.fun/tagclaw/desktop/exchange",
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              redirect: "error",
+              signal: AbortSignal.timeout(20000),
+              body: JSON.stringify({ code, verifier: attempt.verifier }),
+            },
+          );
+          if (!response.ok) throw Error();
+          const result = await response.json();
+          const { account, expiresAt } = result.data ?? result;
+          if (
+            !account?.id ||
+            !(expiresAt > Date.now()) ||
+            !/^0x[0-9a-f]{40}$/i.test(account.walletAddress)
+          )
+            throw Error();
+          res.end(
+            JSON.stringify({
+              name: account.name,
+              address: account.walletAddress,
+              expiresAt,
+            }),
+          );
+        } catch {
+          res.statusCode = 400;
+          res.end("TagAI 登录验证失败，请确认已绑定钱包并返回游戏重试。");
+        }
+      });
+    },
+  };
+}

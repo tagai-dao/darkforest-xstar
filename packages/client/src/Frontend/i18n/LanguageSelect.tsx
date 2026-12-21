@@ -25,9 +25,11 @@ const Field = styled.label`
 export function LanguageSelect({
   resumeGame = false,
   compact = false,
+  abbreviated = false,
 }: {
   resumeGame?: boolean;
   compact?: boolean;
+  abbreviated?: boolean;
 }) {
   const [failed, setFailed] = useState(false);
   const label = language === "en" ? "Language" : "语言";
@@ -42,10 +44,10 @@ export function LanguageSelect({
         }
       >
         <option value="zh-CN" lang="zh-CN">
-          简体中文
+          {abbreviated ? "中" : "简体中文"}
         </option>
         <option value="en" lang="en">
-          English
+          {abbreviated ? "EN" : "English"}
         </option>
       </select>
       {failed && (

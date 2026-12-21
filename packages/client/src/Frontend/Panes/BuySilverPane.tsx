@@ -6,10 +6,10 @@ import { t } from "@frontend/i18n/locale";
 import { useComponentValue } from "@latticexyz/react";
 import { singletonEntity } from "@latticexyz/store-sync/recs";
 import { useMUD } from "@mud/MUDContext";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import styled from "styled-components";
-import { type Address, parseAbi, zeroAddress } from "viem";
-import { usePublicClient } from "wagmi";
+import { readSilverPoolState } from "./silverPoolState";
+import { type Address, zeroAddress } from "viem";
 
 import {
   copyText,
@@ -20,12 +20,6 @@ import { Red, Text } from "../Components/Text";
 import dfstyles from "../Styles/dfstyles";
 import { useAccount, useUIManager } from "../Utils/AppHooks";
 import UIEmitter, { UIEmitterEvent } from "../Utils/UIEmitter";
-
-const POOL_ABI = parseAbi([
-  "function getTotalStakedAmount() external view returns (uint256)",
-]);
-
-const ERC20_ABI = parseAbi(["function symbol() view returns (string)"]);
 
 const Container = styled.div`
   display: flex;
@@ -94,10 +88,10 @@ export function BuySilverPane({
   const uiManager = useUIManager();
   const gameManager = uiManager.getGameManager();
   const account = useAccount(uiManager);
-  const publicClient = usePublicClient();
+
   const {
     network: { publicClient: mudClient, worldAddress: syncedWorldAddress },
-    components: { DFXStarConfig, SilverFrontier },
+    components: { DFXStarConfig, SilverFrontier, SilverPrice },
   } = useMUD();
   const worldAddress = gameManager.getContractAddress();
   const isSyncedWorld =
@@ -106,6 +100,8 @@ export function BuySilverPane({
   const dfxConfig = useComponentValue(DFXStarConfig, singletonEntity);
   const frontier =
     useComponentValue(SilverFrontier, singletonEntity)?.level ?? 0;
+  const bps =
+    useComponentValue(SilverPrice, singletonEntity)?.silverPriceBps ?? 0;
 
   const [totalStaked, setTotalStaked] = useState<bigint | null>(null);
   const [tokenSymbol, setTokenSymbol] = useState("TOKEN");
@@ -118,7 +114,7 @@ export function BuySilverPane({
   const level = planet?.planetLevel ?? 0;
   const tiers = useMemo(() => {
     return [0, 1, 2, 3].flatMap((tier) => {
-      const quote = quoteSilverPurchase(level, tier, frontier);
+      const quote = quoteSilverPurchase(level, tier, frontier, bps);
       if (!quote) return [];
       return [
         {
@@ -130,37 +126,39 @@ export function BuySilverPane({
         },
       ];
     });
-  }, [frontier, level]);
-
-  const refreshPoolState = useCallback(async () => {
-    if (!publicClient || !pool || pool === zeroAddress) {
-      setTotalStaked(null);
-      return;
-    }
-    const staked = await publicClient.readContract({
-      address: pool,
-      abi: POOL_ABI,
-      functionName: "getTotalStakedAmount",
-    });
-    setTotalStaked(staked);
-  }, [publicClient, pool]);
-
-  const refreshTokenState = useCallback(async () => {
-    if (!publicClient || !paymentToken || paymentToken === zeroAddress) {
-      return;
-    }
-    const symbol = await publicClient.readContract({
-      address: paymentToken,
-      abi: ERC20_ABI,
-      functionName: "symbol",
-    });
-    setTokenSymbol(symbol);
-  }, [publicClient, paymentToken]);
+  }, [frontier, level, bps]);
 
   useEffect(() => {
-    refreshPoolState().catch(() => undefined);
-    refreshTokenState().catch(() => undefined);
-  }, [refreshPoolState, refreshTokenState]);
+    if (
+      !pool ||
+      pool === zeroAddress ||
+      !paymentToken ||
+      paymentToken === zeroAddress
+    )
+      return;
+    let cancelled = false;
+    const refresh = async () => {
+      const { total, symbol } = await readSilverPoolState(
+        mudClient,
+        pool,
+        paymentToken,
+      );
+      if (!cancelled) {
+        setTotalStaked(total);
+        setTokenSymbol(symbol);
+      }
+    };
+    const poll = () =>
+      refresh().catch(() => {
+        if (!cancelled) setTotalStaked(null);
+      });
+    void poll();
+    const timer = setInterval(poll, 15000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [mudClient, pool, paymentToken]);
 
   const junkReady =
     planet &&
@@ -203,9 +201,10 @@ export function BuySilverPane({
   const copyTier = (tier: number, price: bigint, silver: number) => {
     if (!planet || !paymentToken || !buySilverSpender) return;
     if (planet.silver + silver > planet.silverCap) return;
-    const quote = quoteSilverPurchase(level, tier, frontier);
+    const quote = quoteSilverPurchase(level, tier, frontier, bps);
     if (!quote || quote.priceWei !== price) return;
     const text = formatBuySilverOrder({
+      deadline: gameManager.getSilverPurchaseDeadline(),
       chainId: mudClient.chain.id,
       worldAddress,
       planetId: planet.locationId,
@@ -229,25 +228,28 @@ export function BuySilverPane({
   return (
     <Container>
       <Text>{t("购银（DFXStar）")}</Text>
-      <Text>
-        {frontier > level
-          ? t(
-              "进度 {0} 级，本星 {1} 级，价格 {2}%",
-              frontier,
-              level,
-              pricePercent,
-            )
-          : t("进度 {0} 级，本星按原价", frontier)}
-      </Text>
+      {configReady && (
+        <Text>
+          {t("全局倍率 {0}% · 进度系数 {1}%", bps / 100, pricePercent)}
+        </Text>
+      )}
+      <Text>{t("报价有效期 5 分钟，涨价取消，降价按低价成交。")}</Text>
       {!configReady ? <Red>{t("链上 DFXStar 配置未完成")}</Red> : null}
-      {!stakingActive ? (
-        <Red>{t("暂无全局质押：请先在时空裂隙 withdraw 提银/矿后再购银")}</Red>
-      ) : null}
+      <Text>
+        {totalStaked === null
+          ? t("正在核对矿池状态")
+          : stakingActive
+            ? t(
+                "销毁 {0}%，其余分给矿池质押者",
+                Number(dfxConfig?.burnBps) / 100,
+              )
+            : t("当前矿池无人质押，购银款将全额注入 Nutbox 社区。")}
+      </Text>
       {/* 四档直接是按钮。主标题是银，副标题是要付的代币。点下去仍只复制购银单。 */}
       <SilverTiers>
         {tiers.map(({ tier, price, silver, priceLabel }) => {
           const overCap = planet.silver + silver > planet.silverCap;
-          const disabled = !stakingActive || !configReady || overCap;
+          const disabled = totalStaked === null || !configReady || overCap;
           return (
             <SilverTierButton
               key={tier}

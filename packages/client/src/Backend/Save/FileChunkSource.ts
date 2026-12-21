@@ -129,6 +129,8 @@ export function chunksToStoreRecords(
  * 页面只读文件时，写入方法保持内存，不回写浏览器数据库。
  */
 export interface WatchChunkStore {
+  /** Changed on every insert, replacement, merge or deletion, even at equal size. */
+  readonly chunkRevision?: number;
   destroy(): void;
   allChunks(): Iterable<Chunk>;
   hasMinedChunk(chunkFootprint: Rectangle): boolean;
@@ -161,12 +163,14 @@ export interface WatchChunkStore {
 export function memoryChunkStoreFromSave(save: GameSaveFiles): WatchChunkStore {
   const chunks = new Map<ChunkId, Chunk>();
   const grid = new ChunkGrid();
+  let revision = 0;
   let homes = save.homeLocations.map((location) => location as WorldLocation);
 
   function putChunk(chunk: Chunk): void {
     const key = getChunkKey(chunk.chunkFootprint);
     chunks.set(key, chunk);
     grid.add(chunk);
+    revision++;
   }
 
   function deleteChunk(chunk: Chunk): void {
@@ -174,6 +178,7 @@ export function memoryChunkStoreFromSave(save: GameSaveFiles): WatchChunkStore {
     const stored = chunks.get(key);
     if (stored) {
       grid.remove(stored);
+      revision++;
       chunks.delete(key);
     }
   }
@@ -260,11 +265,27 @@ export function memoryChunkStoreFromSave(save: GameSaveFiles): WatchChunkStore {
 
   return {
     destroy() {},
+    get chunkRevision() {
+      return revision;
+    },
     allChunks: () => chunks.values(),
     hasMinedChunk: (footprint) => !!getChunkByFootprint(footprint),
     getChunkByFootprint,
-    chunksNear: (left, bottom, right, top) =>
-      grid.near(left, bottom, right, top),
+    chunksNear: (left, bottom, right, top) => {
+      // In the overview there can be more empty grid cells than stored chunks.
+      const cells = ((right - left) / GRID_CELL) * ((top - bottom) / GRID_CELL);
+      if (cells > Math.max(256, chunks.size)) {
+        return Array.from(chunks.values()).filter(
+          ({
+            chunkFootprint: {
+              bottomLeft: { x, y },
+              sideLength: s,
+            },
+          }) => x <= right && y <= top && x + s >= left && y + s >= bottom,
+        );
+      }
+      return grid.near(left, bottom, right, top);
+    },
     addChunk,
     deleteChunk,
     async getHomeLocations() {

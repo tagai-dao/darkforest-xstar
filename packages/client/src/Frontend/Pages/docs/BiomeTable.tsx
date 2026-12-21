@@ -41,7 +41,7 @@ const FOUNDRY_ARTIFACTS = [
   t("粉红炸弹"),
   t("布隆过滤器"),
   t("虫洞"),
-  t("火炮"),
+  t("加农炮"),
 ];
 
 const ALL_TYPES: TypeShotKey[] = TYPE_SHOTS.map((type) => type.key);

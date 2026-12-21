@@ -21,6 +21,7 @@ import { Theme } from "./Frontend/Components/Theme";
 // import { HelloPage } from "./Frontend/Pages/HelloPage";
 // import { ClassicLandingPage } from "./Frontend/Pages/LandingPage";
 import { NotFoundPage } from "./Frontend/Pages/NotFoundPage";
+import { ArtifactMarketPage } from "./Frontend/Pages/ArtifactMarketPage";
 import { DocsPage } from "./Frontend/Pages/docs/DocsPage";
 import { RedPillLandingPage } from "./Frontend/Pages/RedPillLandingPage";
 // import { SandboxPage } from "./Frontend/Pages/SandboxPage";
@@ -75,6 +76,9 @@ export const App = () => {
               }
             />
             <Route path="/redpill/:contract" element={<RedPillLandingPage />} />
+            <Route path="/market" element={<ArtifactMarketPage />} />
+            <Route path="/market/sell" element={<ArtifactMarketPage />} />
+            <Route path="/market/gallery" element={<ArtifactMarketPage />} />
             <Route path="/docs" element={<DocsPage />} />
             <Route path="/docs/:section" element={<DocsPage />} />
             {/* <Route path="/sandbox" element={<SandboxPage />} /> */}

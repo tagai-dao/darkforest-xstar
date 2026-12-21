@@ -15,7 +15,7 @@ const ARTIFACT_NAME: Record<number, string> = {
   1: t("粉红炸弹"),
   4: t("布隆过滤器"),
   5: t("虫洞"),
-  6: t("火炮"),
+  6: t("加农炮"),
 };
 
 const RARITY_NAME = [
@@ -37,7 +37,7 @@ export function ownedArtifactName(
   if (type === 13) return t("粉红炸弹");
   if (type === 8) return t("布隆过滤器");
   if (type === 5) return t("虫洞");
-  if (type === 7) return t("火炮");
+  if (type === 7) return t("加农炮");
   return t("神器");
 }
 
@@ -66,6 +66,42 @@ const BLOOM_BANDS: [number, number][] = [
 ];
 const BOMB_HIGH = [5, 6, 7, 9, 10];
 
+// The contract's upper bound is exclusive. Expose an inclusive range to players.
+export function bombLauncherLevels(artifact: {
+  rarity: number;
+  reqLevel?: number;
+}) {
+  const req = artifact.reqLevel ?? 0;
+  const min = req ? req & 0xff : 4;
+  const high = req ? (req >> 8) & 0xff : BOMB_HIGH[artifact.rarity - 1];
+  if (high === undefined || high <= min) return undefined;
+  return { min, max: high - 1 };
+}
+
+export function bombLauncherLabel(artifact: {
+  rarity: number;
+  reqLevel?: number;
+}) {
+  const limits = bombLauncherLevels(artifact);
+  if (!limits) return t("等级未知");
+  return limits.min === limits.max
+    ? t("{0} 级", limits.min)
+    : t("{0}–{1} 级", limits.min, limits.max);
+}
+
+export function bombLevelWarning(
+  artifact: { rarity: number; reqLevel?: number },
+  level: number,
+) {
+  if (!bombLauncherLevels(artifact))
+    return t("无法核对发射等级，请刷新神器数据。");
+  return t(
+    "当前发射星球为 {0} 级。请将炸弹运到 {1} 的己方星球，换目标无效。",
+    level,
+    bombLauncherLabel(artifact),
+  );
+}
+
 /**
  * 合约把可用等级写进 reqLevel：低字节是下限（含），高字节是上限（不含）。
  * 元数据还没到时，按四种神器的安装表判断。
@@ -74,6 +110,10 @@ export function artifactLevelFits(
   artifact: { artifactIndex?: number; rarity: number; reqLevel?: number },
   level: number,
 ): boolean {
+  if (artifact.artifactIndex === 1) {
+    const band = bombLauncherLevels(artifact);
+    return !!band && level >= band.min && level <= band.max;
+  }
   const req = artifact.reqLevel ?? 0;
   if (req > 0) {
     const low = req & 0xff;
@@ -84,10 +124,6 @@ export function artifactLevelFits(
   if (artifact.artifactIndex === 4) {
     const band = BLOOM_BANDS[rarity - 1];
     return !!band && level >= band[0] && level < band[1];
-  }
-  if (artifact.artifactIndex === 1) {
-    const high = BOMB_HIGH[rarity - 1];
-    return high !== undefined && level >= 4 && level < high;
   }
   return true;
 }
@@ -203,7 +239,7 @@ export function artifactUseChoices(artifact: {
         needsTarget: false,
         revealSelf: false,
       });
-    } else if (index === 5 && status !== 4) {
+    } else if (index === 5) {
       choices.push({
         action: "activate",
         dataKind: "wormhole",

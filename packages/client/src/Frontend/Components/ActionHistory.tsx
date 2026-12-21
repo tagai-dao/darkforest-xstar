@@ -33,10 +33,7 @@ import { ownedArtifactName, ownedArtifactRarity } from "./ownedArtifacts";
 const COLLAPSED_ROWS = 3;
 
 const List = styled.section<{ $open: boolean }>`
-  position: fixed;
-  left: 16px;
-  bottom: 16px;
-  z-index: 6;
+  pointer-events: auto;
   box-sizing: border-box;
   width: min(${({ $open }) => ($open ? 700 : 540)}px, calc(100vw - 86px));
   overflow: hidden;
@@ -240,6 +237,7 @@ const actionTypes = new Map<string, [string, keyof typeof actionTone]>([
   ["buy-junk", [t("扩充额度"), "resources"]],
   ["buy-silver", [t("购买银"), "resources"]],
   ["withdraw-silver", [t("提取银"), "resources"]],
+  ["withdraw-resources", [t("批量换分"), "resources"]],
   ["withdraw-material", [t("提取材料"), "resources"]],
   ["claim", [t("领取游戏奖励"), "resources"]],
   ["claim-community", [t("领取社区奖励"), "resources"]],
@@ -369,7 +367,9 @@ export function ActionHistory({
           : materialNames[row.material];
     const amount =
       row.amount && /^\d+$/.test(row.amount)
-        ? formatUnits(BigInt(row.amount), 3) + " " + unit
+        ? formatUnits(BigInt(row.amount), 3) +
+          " " +
+          (row.action === "withdraw-resources" ? t("分") : unit)
         : "";
     return [
       route,

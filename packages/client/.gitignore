@@ -6,4 +6,7 @@ dist
 .netlify
 
 
-public/sounds/
+public/sounds/*
+!public/sounds/event-bloom.mp3
+!public/sounds/event-bomb*.mp3
+!public/sounds/event-cannon*.mp3

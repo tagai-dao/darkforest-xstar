@@ -44,57 +44,64 @@ export function preloadEffect(src: string): void {
   void loadBuffer(src);
 }
 
-// 爆炸音的噪声素材：只生成一次，之后每次复用
-let noiseBuffer: AudioBuffer | undefined;
+export const PLANET_EXPLOSION = "/sounds/event-bombDestroy.mp3";
 
-function explosionNoise(ctx: AudioContext): AudioBuffer {
-  if (noiseBuffer) return noiseBuffer;
-  const seconds = 1.2;
-  const buffer = ctx.createBuffer(
-    1,
-    Math.ceil(ctx.sampleRate * seconds),
-    ctx.sampleRate,
+// The pressure wave and debris outlast the flash. Keep a single voice and
+// let a later detonation fade the previous rumble rather than summing peaks.
+let explosion: { source: AudioBufferSourceNode; gain: GainNode } | undefined;
+let generation = 0;
+
+export function setExplosionVolume(volume: number) {
+  if (volume <= 0) generation++;
+  const active = explosion;
+  if (!active) return;
+  const now = active.source.context.currentTime;
+  active.gain.gain.setTargetAtTime(
+    Math.max(0, Math.min(1, volume)),
+    now,
+    0.025,
   );
-  const data = buffer.getChannelData(0);
-  for (let i = 0; i < data.length; i++) {
-    data[i] = Math.random() * 2 - 1;
+  if (volume <= 0) {
+    active.source.stop(now + 0.12);
+    explosion = undefined;
   }
-  noiseBuffer = buffer;
-  return buffer;
 }
 
-/**
- * 星球被炸毁时的爆炸声。没有音频文件，直接用白噪声加一个快速降低的低通滤波合成：
- * 开头亮、一闪而过，然后音调和音量一起往下掉，听起来像闷响。
- */
 export function playExplosion(volume: number): void {
-  if (volume <= 0) return;
+  if (volume <= 0 || typeof AudioContext === "undefined") return;
   const ctx = audioContext();
-  void ctx.resume().then(() => {
-    if (ctx.state !== "running") return;
-    const now = ctx.currentTime;
-    const duration = 1.2;
-
-    const source = ctx.createBufferSource();
-    source.buffer = explosionNoise(ctx);
-
-    // 低通滤波的截止频率从 1500Hz 掉到 90Hz，声音越来越闷
-    const filter = ctx.createBiquadFilter();
-    filter.type = "lowpass";
-    filter.frequency.setValueAtTime(1500, now);
-    filter.frequency.exponentialRampToValueAtTime(90, now + duration * 0.9);
-
-    // 音量迅速到顶，然后指数衰减到几乎听不见
-    const gain = ctx.createGain();
-    gain.gain.setValueAtTime(Math.min(1, volume), now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
-
-    source.connect(filter);
-    filter.connect(gain);
-    gain.connect(ctx.destination);
-    source.start(now);
-    source.stop(now + duration);
-  });
+  const token = ++generation;
+  const start = ctx.currentTime;
+  void Promise.all([ctx.resume(), loadBuffer(PLANET_EXPLOSION)])
+    .then(([, buffer]) => {
+      const late = ctx.currentTime - start;
+      if (
+        !buffer ||
+        ctx.state !== "running" ||
+        token !== generation ||
+        late > 1.2
+      )
+        return;
+      if (explosion) {
+        explosion.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.035);
+        explosion.source.stop(ctx.currentTime + 0.18);
+      }
+      const source = ctx.createBufferSource();
+      const gain = ctx.createGain();
+      source.buffer = buffer;
+      gain.gain.value = Math.min(1, volume);
+      source.connect(gain).connect(ctx.destination);
+      explosion = { source, gain };
+      source.onended = () => {
+        if (explosion?.source === source) explosion = undefined;
+        source.disconnect();
+        gain.disconnect();
+      };
+      source.start(0, Math.min(0.4, late));
+    })
+    .catch(() => {
+      /* Audio playback may be blocked before the first user gesture. */
+    });
 }
 
 export function playEffect(

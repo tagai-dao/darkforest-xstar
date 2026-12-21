@@ -3,6 +3,17 @@ import { zeroHash } from "viem";
 import { browserAction, mergeActions, historyKey } from "./history";
 
 describe("browser wallet action log", () => {
+  it("uses the active network for fork history", async () => {
+    const { chain } = await import("./session");
+    const scope = { world: "0xAB", player: "0xCD" } as const;
+    const original = chain.chain.id;
+    Object.assign(chain.chain, { id: 31337 });
+    try {
+      expect(historyKey(scope)).toBe("31337:0xab:0xcd");
+    } finally {
+      Object.assign(chain.chain, { id: original });
+    }
+  });
   it("deduplicates the receipt and Agent copy and preserves the order of unrelated entries", () => {
     const tx = ("0x" + "a".repeat(64)) as typeof zeroHash;
     const pending = browserAction("withdrawMaterial", tx, {
@@ -40,6 +51,17 @@ describe("browser wallet action log", () => {
     ]);
     expect(scan).not.toHaveProperty("circuit");
     expect(find).not.toHaveProperty("biomebase");
+  });
+  it("records clear and artifact cargo under the player", () => {
+    expect(
+      browserAction("clearJunk", zeroHash, { planetHash: "42" }),
+    ).toMatchObject({ action: "clear-junk", from: "42" });
+    expect(
+      browserAction("moveBls", zeroHash, {
+        artifactId: "7",
+        population: "1000",
+      }),
+    ).toMatchObject({ action: "move", item: "7", amount: "1000" });
   });
   it("isolates worlds and players and retains both ends of a move", () => {
     const player = "0x1234",

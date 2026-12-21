@@ -48,6 +48,7 @@ export interface Chunk {
  * or else your transactions **will** be reverted.
  */
 export interface PerlinConfig {
+  bls?: boolean;
   /**
    * The key being used for the perlin calculation. Will be `SPACETYPE_KEY` or `BIOMEBASE_KEY`.
    */

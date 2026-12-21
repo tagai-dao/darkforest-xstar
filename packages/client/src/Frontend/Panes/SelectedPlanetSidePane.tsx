@@ -1,3 +1,4 @@
+import { BatchWithdrawal } from "../Components/BatchWithdrawal";
 import { OrderSpinner } from "@frontend/Components/OrderSpinner";
 import { useBrowserMode, useBrowserPending } from "../Utils/useBrowserMode";
 import { submitBrowserOrder } from "@backend/BrowserWallet/orders";
@@ -11,7 +12,7 @@ import { t } from "@frontend/i18n/locale";
 import { useComponentValue } from "@latticexyz/react";
 import { singletonEntity } from "@latticexyz/store-sync/recs";
 import { useMUD } from "@mud/MUDContext";
-import React, { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import styled from "styled-components";
 
 import {
@@ -21,18 +22,27 @@ import {
   formatClearJunkOrder,
   formatFindArtifactOrder,
   formatUpgradeOrder,
-  formatWithdrawMaterialOrder,
-  formatWithdrawSilverOrder,
 } from "../../Backend/GameLogic/moveOrder";
 import { getPlanetMaxRank } from "../../Backend/Utils/Utils";
 import { PlanetArtifactUse } from "../Components/ArtifactUseActions";
 import { MATERIAL_NAME } from "../Components/OwnedPlanetsPanel";
-import { mapPanel } from "../Styles/mapPanel";
+import {
+  mapPanel,
+  PanelBody,
+  PlanetSection,
+  PlanetName as Name,
+  PlanetCoords as Coords,
+  PlanetSectionTitle as SectionTitle,
+} from "../Styles/mapPanel";
 import { useAccount, useSelectedPlanet, useUIManager } from "../Utils/AppHooks";
 import { DFZIndex } from "../Utils/constants";
-import { useEmitterValue } from "../Utils/EmitterHooks";
+import { useEmitterSubscribe } from "../Utils/EmitterHooks";
 import UIEmitter, { UIEmitterEvent } from "../Utils/UIEmitter";
-import { PlanetCard, PlanetCardMetadata } from "../Views/PlanetCard";
+import {
+  PlanetCard,
+  PlanetCardMetadata,
+  DestroyedLabel,
+} from "../Views/PlanetCard";
 import { getMaterialColor } from "./PlanetMaterialsPane";
 
 const STATUS_SELECTOR = "[data-status-stack]";
@@ -84,24 +94,13 @@ function portion(current: number, percent: number): number {
   return Math.floor((Number(current) * clampPercent(percent)) / 100);
 }
 
-// 合约要求提取量至少是上限的五分之一。银和材料用同一条规则。
-function canConvertToScore(amount: number, cap: number): boolean {
-  return amount > 0 && amount * 5 >= cap;
-}
-
 function DepartureSliders({ planet }: { planet: LocatablePlanet }) {
   const uiManager = useUIManager();
-  const direct = useBrowserMode();
-  const pending = useBrowserPending();
   const [energyPercent, setEnergyPercent] = useState(50);
   const [silverPercent, setSilverPercent] = useState(0);
   const [carryPercents, setCarryPercents] = useState<Record<number, number>>(
     {},
   );
-  const [scorePercents, setScorePercents] = useState<Record<number, number>>(
-    {},
-  );
-  const [silverScorePercent, setSilverScorePercent] = useState(0);
   const materials = heldMaterials(planet);
   const materialKey = materials
     .map((material) => material.materialId)
@@ -120,8 +119,6 @@ function DepartureSliders({ planet }: { planet: LocatablePlanet }) {
       );
     }
     setCarryPercents(next);
-    setScorePercents({});
-    setSilverScorePercent(0);
   }, [planet.locationId, materialKey, uiManager]);
 
   if (!uiManager.canLaunchFrom(planet)) {
@@ -143,208 +140,60 @@ function DepartureSliders({ planet }: { planet: LocatablePlanet }) {
     setCarryPercents((current) => ({ ...current, [materialId]: next }));
     uiManager.setMaterialSending(planet.locationId, materialId, next);
   };
-  const copyScore = (material: Materials) => {
-    const amount = portion(
-      material.materialAmount,
-      scorePercents[material.materialId] ?? 0,
-    );
-    if (!canConvertToScore(amount, Number(material.cap))) {
-      return;
-    }
-    const text = formatWithdrawMaterialOrder({
-      planetId: planet.locationId,
-      materialType: material.materialId,
-      displayAmount: amount,
-      entryFeeWei: uiManager.getGameManager().getTransactionFee(),
-    });
-    if (
-      submitBrowserOrder(
-        uiManager,
-        text,
-        `material:${planet.locationId}:${material.materialId}`,
-      )
-    )
-      return;
-    void copyText(text).then((copied) => {
-      UIEmitter.getInstance().emit(UIEmitterEvent.MoveOrderCopied, {
-        text,
-        copied,
-        kind: "convert-score",
-        label: t("已复制换分单，直接粘贴给 agent"),
-      });
-    });
-  };
-  const silverScoreAmount = portion(planet.silver, silverScorePercent);
-  const silverScoreReady = canConvertToScore(
-    silverScoreAmount,
-    planet.silverCap,
-  );
-  const copySilverScore = () => {
-    if (!silverScoreReady) {
-      return;
-    }
-    const text = formatWithdrawSilverOrder({
-      planetId: planet.locationId,
-      displayAmount: silverScoreAmount,
-      entryFeeWei: uiManager.getGameManager().getTransactionFee(),
-    });
-    if (submitBrowserOrder(uiManager, text, `silver:${planet.locationId}`))
-      return;
-    void copyText(text).then((copied) => {
-      UIEmitter.getInstance().emit(UIEmitterEvent.MoveOrderCopied, {
-        text,
-        copied,
-        kind: "convert-score",
-        label: t("已复制银换分单，直接粘贴给 agent"),
-      });
-    });
-  };
 
   return (
-    <Sliders>
-      <div data-guide-target="departure-energy">
-        <PercentRow
-          label={t("出发能量")}
-          percent={energyPercent}
-          amount={departureEnergy(planet.energy, energyPercent)}
-          availableAmount={departureEnergy(planet.energy, 100)}
-          onChange={setEnergy}
-        />
-      </div>
-      {planet.silver > 0 && (
-        <PercentRow
-          label={t("出发银")}
-          percent={silverPercent}
-          amount={departureSilver(planet, silverPercent)}
-          availableAmount={departureSilver(planet, 100)}
-          onChange={setSilver}
-        />
-      )}
-      {planet.planetType === PlanetType.SILVER_MINE && planet.silver > 0 && (
-        <Amount>
-          {t(
-            "银矿上的银要先用出发银拖到自己的时空裂隙。银到达后，打开那颗裂隙，点复制换分，分数会质押进池子。",
-          )}
-        </Amount>
-      )}
-      {isRip && planet.silver > 0 && (
-        <Row>
-          <SectionTitle>{t("银换成分数")}</SectionTitle>
+    <>
+      <PlanetSection>
+        <TierLine>
+          <SectionTitle>{t("出发配置")}</SectionTitle>
+          <Amount>{t("派出 / 可用")}</Amount>
+        </TierLine>
+        <div data-guide-target="departure-energy">
           <PercentRow
-            label={t("提取银")}
-            verb={t("提取")}
-            percent={silverScorePercent}
-            amount={silverScoreAmount}
-            onChange={(percent) => setSilverScorePercent(clampPercent(percent))}
+            label={t("出发能量")}
+            percent={energyPercent}
+            amount={departureEnergy(planet.energy, energyPercent)}
+            availableAmount={departureEnergy(planet.energy, 100)}
+            onChange={setEnergy}
           />
+        </div>
+        {planet.silver > 0 && (
+          <PercentRow
+            label={t("出发银")}
+            percent={silverPercent}
+            amount={departureSilver(planet, silverPercent)}
+            availableAmount={departureSilver(planet, 100)}
+            onChange={setSilver}
+          />
+        )}
+        {planet.planetType === PlanetType.SILVER_MINE && planet.silver > 0 && (
           <Amount>
-            {silverScoreReady ? (
-              t("达到上限的五分之一，可以复制换分")
-            ) : (
-              <>
-                {t("至少要到")}{" "}
-                {Math.ceil(planet.silverCap / 5).toLocaleString("zh-CN")}
-              </>
+            {t(
+              "银矿上的银要先用出发银拖到自己的时空裂隙。银到达后，打开那颗裂隙，提取银即可换分。",
             )}
           </Amount>
-          <CopyScore
-            type="button"
-            data-guide-target="convert-score"
-            disabled={!!pending || !silverScoreReady}
-            aria-busy={pending === `silver:${planet.locationId}`}
-            onClick={copySilverScore}
-          >
-            {pending === `silver:${planet.locationId}` ? (
-              <OrderSpinner />
-            ) : direct ? (
-              t("换分")
-            ) : (
-              t("复制换分")
-            )}
-          </CopyScore>
-        </Row>
-      )}
-      <SectionTitle>{t("带走材料")}</SectionTitle>
-      {materials.length === 0 ? (
-        <Amount>{t("这颗星球上没有材料")}</Amount>
-      ) : (
-        materials.map((material) => (
-          <PercentRow
-            key={material.materialId}
-            label={t("带走{0}", materialName(material.materialId))}
-            color={getMaterialColor(material.materialId)}
-            percent={carryPercents[material.materialId] ?? 0}
-            amount={portion(
-              material.materialAmount,
-              carryPercents[material.materialId] ?? 0,
-            )}
-            availableAmount={portion(material.materialAmount, 100)}
-            onChange={(percent) => setCarry(material.materialId, percent)}
-          />
-        ))
-      )}
-      {isRip && materials.length > 0 && (
-        <>
-          <SectionTitle>{t("换成分数")}</SectionTitle>
-          {materials.map((material) => {
-            const percent = scorePercents[material.materialId] ?? 0;
-            const amount = portion(material.materialAmount, percent);
-            const ready = canConvertToScore(amount, Number(material.cap));
-            const color = getMaterialColor(material.materialId);
-            return (
-              <Row key={`score-${material.materialId}`}>
-                <PercentRow
-                  label={t("提取{0}", materialName(material.materialId))}
-                  verb={t("提取")}
-                  color={color}
-                  percent={percent}
-                  amount={amount}
-                  onChange={(next) =>
-                    setScorePercents((current) => ({
-                      ...current,
-                      [material.materialId]: clampPercent(next),
-                    }))
-                  }
-                />
-                <Amount>
-                  {ready ? (
-                    t("达到上限的五分之一，可以复制换分")
-                  ) : (
-                    <>
-                      {t("至少要到")}{" "}
-                      <MaterialNumber $color={color}>
-                        {Math.ceil(Number(material.cap) / 5).toLocaleString(
-                          "zh-CN",
-                        )}
-                      </MaterialNumber>
-                    </>
-                  )}
-                </Amount>
-                <CopyScore
-                  type="button"
-                  data-guide-target="convert-score"
-                  disabled={!!pending || !ready}
-                  aria-busy={
-                    pending ===
-                    `material:${planet.locationId}:${material.materialId}`
-                  }
-                  onClick={() => copyScore(material)}
-                >
-                  {pending ===
-                  `material:${planet.locationId}:${material.materialId}` ? (
-                    <OrderSpinner />
-                  ) : direct ? (
-                    t("换分")
-                  ) : (
-                    t("复制换分")
-                  )}
-                </CopyScore>
-              </Row>
-            );
-          })}
-        </>
-      )}
-    </Sliders>
+        )}
+        {materials.length > 0 && (
+          <Cargo>
+            {materials.map((material) => (
+              <PercentRow
+                key={material.materialId}
+                label={materialName(material.materialId)}
+                color={getMaterialColor(material.materialId)}
+                percent={carryPercents[material.materialId] ?? 0}
+                amount={portion(
+                  material.materialAmount,
+                  carryPercents[material.materialId] ?? 0,
+                )}
+                availableAmount={portion(material.materialAmount, 100)}
+                onChange={(percent) => setCarry(material.materialId, percent)}
+              />
+            ))}
+          </Cargo>
+        )}
+      </PlanetSection>
+      {isRip && <BatchWithdrawal key={planet.locationId} planet={planet} />}
+    </>
   );
 }
 
@@ -359,57 +208,54 @@ function PercentRow({
   amount,
   availableAmount,
   onChange,
-  verb = t("派出"),
   color,
 }: {
   label: string;
   percent: number;
   amount: number;
-  availableAmount?: number;
+  availableAmount: number;
   onChange: (percent: number) => void;
-  verb?: string;
   // 和星球上直接显示的材料数字用同一种颜色。
   color?: string;
 }) {
-  const amountText =
-    availableAmount === undefined
-      ? amount.toLocaleString("zh-CN")
-      : `${amount}/${availableAmount}`;
   return (
     <Row>
       <RowLabel>
-        {label}{" "}
-        {color ? (
-          <MaterialNumber $color={color}>{percent}%</MaterialNumber>
-        ) : (
-          `${percent}%`
-        )}
+        <span>
+          {color && <Dot $color={color} />}
+          {label}
+        </span>
+        <span>
+          {amount.toLocaleString("zh-CN")}{" "}
+          <em>/ {availableAmount.toLocaleString("zh-CN")}</em>
+        </span>
       </RowLabel>
       <Controls>
-        <Step type="button" onClick={() => onChange(percent - 1)}>
-          -
+        <Step
+          type="button"
+          aria-label={t("减少{0}", label)}
+          onClick={() => onChange(percent - 1)}
+        >
+          −
         </Step>
         <Range
           type="range"
+          aria-label={label}
+          aria-valuetext={percent + "%"}
           min={0}
           max={100}
           value={percent}
           onChange={(event) => onChange(Number(event.target.value))}
         />
-        <Step type="button" onClick={() => onChange(percent + 1)}>
+        <Step
+          type="button"
+          aria-label={t("增加{0}", label)}
+          onClick={() => onChange(percent + 1)}
+        >
           +
         </Step>
+        <output>{percent}%</output>
       </Controls>
-      <Amount>
-        {t("本次")}
-        {verb}
-        {availableAmount === undefined ? " " : "："}
-        {color ? (
-          <MaterialNumber $color={color}>{amountText}</MaterialNumber>
-        ) : (
-          amountText
-        )}
-      </Amount>
     </Row>
   );
 }
@@ -493,7 +339,7 @@ function UpgradeCopy({ planet }: { planet: LocatablePlanet }) {
   };
 
   return (
-    <BuyBox data-guide-target="upgrade">
+    <PlanetSection data-guide-target="upgrade">
       <SectionTitle>{t("升级")}</SectionTitle>
       {planetFull ? (
         <Amount>{t("已满级")}</Amount>
@@ -536,7 +382,7 @@ function UpgradeCopy({ planet }: { planet: LocatablePlanet }) {
           </TierLine>
         );
       })}
-    </BuyBox>
+    </PlanetSection>
   );
 }
 
@@ -548,12 +394,12 @@ function JunkCopy({ planet }: { planet: LocatablePlanet }) {
   const uiManager = useUIManager();
   const account = useAccount(uiManager);
   const owned = sameAddress(planet.owner, account);
-  if (!owned) return null;
-
   const junkIsMine = sameAddress(planet.junkOwner, account);
+  if (!owned && !junkIsMine) return null;
   const copyAdd = () => {
     const hashConfig = uiManager.getHashConfig();
     const text = formatAddJunkOrder({
+      bls: hashConfig.bls,
       planetId: planet.locationId,
       x: planet.location.coords.x,
       y: planet.location.coords.y,
@@ -580,9 +426,11 @@ function JunkCopy({ planet }: { planet: LocatablePlanet }) {
     if (!junkIsMine) return;
     const text = formatClearJunkOrder({
       planetId: planet.locationId,
-      ownsPlanet: true,
+      ownsPlanet: owned,
       entryFeeWei: uiManager.getGameManager().getTransactionFee(),
     });
+    if (submitBrowserOrder(uiManager, text, "clear:" + planet.locationId))
+      return;
     void copyText(text).then((copied) => {
       UIEmitter.getInstance().emit(UIEmitterEvent.MoveOrderCopied, {
         text,
@@ -593,35 +441,49 @@ function JunkCopy({ planet }: { planet: LocatablePlanet }) {
   };
 
   return (
-    <BuyBox>
-      <SectionTitle>{t("垃圾配额")}</SectionTitle>
+    <PlanetSection>
       <TierLine>
-        <TierPrice>
-          {junkIsMine ? t("已经登记") : t("占领后还没登记")}
-        </TierPrice>
-        <CopyScore
-          type="button"
-          data-guide-target={junkIsMine ? undefined : "add-junk"}
-          disabled={!!pending}
-          aria-busy={pending === `junk:${planet.locationId}`}
-          onClick={copyAdd}
-        >
-          {pending === `junk:${planet.locationId}` ? (
-            <OrderSpinner />
-          ) : (
-            t("登记")
-          )}
-        </CopyScore>
+        <SectionTitle>{t("垃圾配额")}</SectionTitle>
+        <Amount>{junkIsMine ? t("已经登记") : t("占领后还没登记")}</Amount>
       </TierLine>
       <TierLine>
         <TierPrice>
-          {junkIsMine ? t("清除后会放弃这颗星球") : t("垃圾不在自己名下")}
+          {!junkIsMine
+            ? t("垃圾不在自己名下")
+            : owned
+              ? t("放弃星球并清零升级")
+              : t("取消登记可退回垃圾配额")}
         </TierPrice>
-        <CopyScore type="button" disabled={!junkIsMine} onClick={copyClear}>
-          {t("取消登记")}
-        </CopyScore>
+        {!junkIsMine ? (
+          <CopyScore
+            type="button"
+            data-guide-target={junkIsMine ? undefined : "add-junk"}
+            disabled={!!pending}
+            aria-busy={pending === `junk:${planet.locationId}`}
+            onClick={copyAdd}
+          >
+            {pending === `junk:${planet.locationId}` ? (
+              <OrderSpinner />
+            ) : (
+              t("登记")
+            )}
+          </CopyScore>
+        ) : (
+          <CopyScore
+            type="button"
+            disabled={!!pending}
+            aria-busy={pending === "clear:" + planet.locationId}
+            onClick={copyClear}
+          >
+            {pending === "clear:" + planet.locationId ? (
+              <OrderSpinner />
+            ) : (
+              t("取消登记")
+            )}
+          </CopyScore>
+        )}
       </TierLine>
-    </BuyBox>
+    </PlanetSection>
   );
 }
 
@@ -661,10 +523,9 @@ function ArtifactCopy({ planet }: { planet: LocatablePlanet }) {
   const direct = useBrowserMode();
   const pending = useBrowserPending();
   const account = useAccount(uiManager);
-  const blockNumber = useEmitterValue(
-    uiManager.getEthConnection().blockNumber$,
-    undefined,
-  );
+  const [blockNumber, setBlockNumber] = useState<number>();
+  const blocks = uiManager.getEthConnection().blockNumber$;
+  useEmitterSubscribe(blocks, setBlockNumber, [blocks]);
   if (planet.planetType !== PlanetType.RUINS) return null;
   if (!sameAddress(planet.owner, account)) return null;
   if (planet.destroyed || planet.frozen) return null;
@@ -675,6 +536,7 @@ function ArtifactCopy({ planet }: { planet: LocatablePlanet }) {
     if (!junkIsMine || phase === "found") return;
     const hashConfig = uiManager.getHashConfig();
     const text = formatFindArtifactOrder({
+      bls: hashConfig.bls,
       planetId: planet.locationId,
       x: planet.location.coords.x,
       y: planet.location.coords.y,
@@ -699,7 +561,7 @@ function ArtifactCopy({ planet }: { planet: LocatablePlanet }) {
   };
 
   return (
-    <BuyBox>
+    <PlanetSection>
       <SectionTitle>{t("神器")}</SectionTitle>
       {phase === "found" ? (
         <Amount>{t("已经发现过神器")}</Amount>
@@ -722,7 +584,7 @@ function ArtifactCopy({ planet }: { planet: LocatablePlanet }) {
           </CopyScore>
         </TierLine>
       )}
-    </BuyBox>
+    </PlanetSection>
   );
 }
 
@@ -735,12 +597,14 @@ function SilverBuyCopy({ planet }: { planet: LocatablePlanet }) {
   const account = useAccount(uiManager);
   const {
     network: { publicClient, worldAddress: syncedWorldAddress },
-    components: { DFXStarConfig, SilverFrontier },
+    components: { DFXStarConfig, SilverFrontier, SilverPrice },
   } = useMUD();
   const worldAddress = gameManager.getContractAddress();
   const config = useComponentValue(DFXStarConfig, singletonEntity);
   const frontier =
     useComponentValue(SilverFrontier, singletonEntity)?.level ?? 0;
+  const bps =
+    useComponentValue(SilverPrice, singletonEntity)?.silverPriceBps ?? 0;
   const paymentToken = configuredAddress(config?.paymentToken);
   const buySilverSystem = configuredAddress(config?.buySilverSystem);
   const canBuy =
@@ -755,7 +619,7 @@ function SilverBuyCopy({ planet }: { planet: LocatablePlanet }) {
     !!paymentToken &&
     !!buySilverSystem;
   const quotes = [0, 1, 2, 3].flatMap((tier) => {
-    const quote = quoteSilverPurchase(planet.planetLevel, tier, frontier);
+    const quote = quoteSilverPurchase(planet.planetLevel, tier, frontier, bps);
     return quote ? [{ tier, quote }] : [];
   });
 
@@ -769,6 +633,7 @@ function SilverBuyCopy({ planet }: { planet: LocatablePlanet }) {
       return;
     }
     const text = formatBuySilverOrder({
+      deadline: gameManager.getSilverPurchaseDeadline(),
       chainId: publicClient.chain.id,
       worldAddress,
       planetId: planet.locationId,
@@ -791,14 +656,18 @@ function SilverBuyCopy({ planet }: { planet: LocatablePlanet }) {
   };
 
   return (
-    <BuyBox data-guide-target="buy-silver">
+    <PlanetSection data-guide-target="buy-silver">
       <SectionTitle>{t("购买银")}</SectionTitle>
-      {frontier > planet.planetLevel && (
-        <Amount>
-          {t("进度")} {frontier} {t("级，本星按")} {quotes[0].quote.percent}
-          {t("% 计价")}
-        </Amount>
-      )}
+      <Amount>
+        {t("全局倍率 {0}% · 进度系数 {1}%", bps / 100, quotes[0].quote.percent)}
+      </Amount>
+      <Amount>{t("报价有效期 5 分钟，涨价取消，降价按低价成交。")}</Amount>
+      <Amount>
+        {t(
+          "空池时全额注入社区。已有积分质押时销毁 {0}%，其余分给矿池质押者。",
+          Number(config?.burnBps) / 100,
+        )}
+      </Amount>
       {/* 四档直接是按钮。主标题是银，副标题是要付的 AIPRO。点下去仍只复制购银单。 */}
       <SilverTiers>
         {quotes.map(({ tier, quote }) => {
@@ -816,13 +685,17 @@ function SilverBuyCopy({ planet }: { planet: LocatablePlanet }) {
                 {quote.silverDisplay.toLocaleString("zh-CN")} {t("银")}
               </SilverTierAmount>
               <SilverTierCost>
-                {quote.priceWhole.toLocaleString("zh-CN")} AIPRO
+                {quote.priceWhole.toLocaleString("zh-CN")}{" "}
+                {paymentToken.toLowerCase() ===
+                "0x935fb3d106c259840d4abe96351867fb63123333"
+                  ? "Starship"
+                  : "AIPRO"}
               </SilverTierCost>
             </SilverTierButton>
           );
         })}
       </SilverTiers>
-    </BuyBox>
+    </PlanetSection>
   );
 }
 
@@ -866,42 +739,54 @@ export function SelectedPlanetSidePane() {
 
   return (
     <Side $top={top} data-guide-panel="planet-details">
-      <Name>{getPlanetName(selected)}</Name>
-      <PlanetCardMetadata planet={selected} />
-      <Coords>
-        <span>
-          {t("坐标")} {formatCoord(x)}, {formatCoord(y)}
-        </span>
-        <CopyCoordButton
-          type="button"
-          title={t("复制坐标")}
-          aria-label={t("复制坐标")}
-          onClick={() =>
-            copyIdentity(
-              `${formatCoord(x)}, ${formatCoord(y)}`,
-              t("已复制坐标"),
-            )
-          }
-        >
-          <CopyCoordIcon />
-        </CopyCoordButton>
-        <CopyHashButton
-          type="button"
-          title={t("复制星球 Hash")}
-          onClick={() =>
-            copyIdentity(selected.locationId, t("已复制星球 Hash"))
-          }
-        >
-          {t("复制 Hash")}
-        </CopyHashButton>
-      </Coords>
-      <DepartureSliders planet={selected} />
-      <JunkCopy planet={selected} />
-      <ArtifactCopy planet={selected} />
-      <PlanetArtifactUse planet={selected} />
-      <SilverBuyCopy planet={selected} />
-      <UpgradeCopy planet={selected} />
-      <PlanetCard planetWrapper={planet} showIdentity={false} />
+      <PlanetHeader>
+        <Name>
+          {getPlanetName(selected)}
+          {selected.destroyed && (
+            <DestroyedLabel role="status">{t("已被摧毁")}</DestroyedLabel>
+          )}
+        </Name>
+        <PlanetCardMetadata planet={selected} />
+        <Coords>
+          <span>
+            {t("坐标")} {formatCoord(x)}, {formatCoord(y)}
+          </span>
+          <CopyCoordButton
+            type="button"
+            title={t("复制坐标")}
+            aria-label={t("复制坐标")}
+            onClick={() =>
+              copyIdentity(
+                `${formatCoord(x)}, ${formatCoord(y)}`,
+                t("已复制坐标"),
+              )
+            }
+          >
+            <CopyCoordIcon />
+          </CopyCoordButton>
+          <CopyHashButton
+            type="button"
+            title={t("复制星球 Hash")}
+            onClick={() =>
+              copyIdentity(selected.locationId, t("已复制星球 Hash"))
+            }
+          >
+            {t("复制 Hash")}
+          </CopyHashButton>
+        </Coords>
+      </PlanetHeader>
+      <PlanetBody>
+        <DepartureSliders planet={selected} />
+        <JunkCopy planet={selected} />
+        <ArtifactCopy planet={selected} />
+        <PlanetArtifactUse planet={selected} />
+        <SilverBuyCopy planet={selected} />
+        <UpgradeCopy planet={selected} />
+        <PlanetSection>
+          <SectionTitle>{t("星球数据")}</SectionTitle>
+          <PlanetCard planetWrapper={planet} showIdentity={false} />
+        </PlanetSection>
+      </PlanetBody>
     </Side>
   );
 }
@@ -913,28 +798,22 @@ const Side = styled.aside<{ $top: number }>`
   z-index: ${DFZIndex.Tooltip};
   width: min(320px, calc(100vw - 32px));
   max-height: calc(100vh - ${(props) => props.$top + 72}px);
-  overflow: auto;
+  display: flex;
+  flex-direction: column;
   padding: 12px;
   box-sizing: border-box;
   pointer-events: auto;
   ${mapPanel}
 `;
 
-const Name = styled.div`
-  margin-bottom: 7px;
-  color: #f0f6ff;
-  font-size: 16px;
-  font-weight: 700;
+const PlanetHeader = styled.div`
+  flex: none;
 `;
 
-const Coords = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 5px 0 10px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 13px;
-  color: #78f8df;
+const PlanetBody = styled(PanelBody)`
+  > section:not(:first-child) {
+    margin-top: 8px;
+  }
 `;
 
 const CopyCoordButton = styled.button`
@@ -983,24 +862,52 @@ function CopyCoordIcon() {
   );
 }
 
-const Sliders = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin-bottom: 12px;
+const Cargo = styled.div`
+  max-height: 196px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #366075 transparent;
+  border-top: 1px solid #264450;
+  padding-top: 5px;
+  display: grid;
+  gap: 5px;
 `;
 
 const Row = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  display: grid;
+  gap: 2px;
+`;
+
+const Dot = styled.i<{ $color: string }>`
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 6px;
+  background: ${(props) => props.$color};
+  box-shadow: 0 0 0 1px #ffffff38;
 `;
 
 const RowLabel = styled.div`
-  font-size: 13px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 6px;
+  font-weight: 600;
+  em {
+    font-style: normal;
+    font-weight: 400;
+    color: #a4bfcb;
+  }
 `;
 
 const Controls = styled.div`
+  output {
+    color: #77f4dc;
+    width: 38px;
+    text-align: right;
+    font-weight: 600;
+  }
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1013,12 +920,14 @@ const Range = styled.input`
 `;
 
 const Step = styled.button`
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
+  font-size: 16px;
+  line-height: 1;
   color: #e8eef7;
-  background: #242b54;
-  border: 1px solid #424b78;
-  border-radius: 8px;
+  background: #1c3952;
+  border: 1px solid #47827f;
+  border-radius: 5px;
   cursor: pointer;
 
   &:hover:not(:disabled) {
@@ -1027,26 +936,8 @@ const Step = styled.button`
 `;
 
 const Amount = styled.div`
-  font-size: 12px;
-  color: #78f8df;
-`;
-
-const MaterialNumber = styled.span<{ $color: string }>`
-  color: ${(props) => props.$color};
-  font-weight: 700;
-`;
-
-const SectionTitle = styled.div`
-  margin-top: 4px;
-  font-size: 13px;
-  font-weight: 700;
-`;
-
-const BuyBox = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-bottom: 12px;
+  font-size: 11px;
+  color: #a4bfcb;
 `;
 
 const TierLine = styled.div`
@@ -1070,9 +961,9 @@ const SilverTierButton = styled.button`
   min-width: 0;
   padding: 8px;
   color: #e8eef7;
-  background: #242b54;
-  border: 1px solid #424b78;
-  border-radius: 8px;
+  background: #1c3952;
+  border: 1px solid #47827f;
+  border-radius: 5px;
   cursor: pointer;
 
   &:hover:not(:disabled) {
@@ -1108,11 +999,13 @@ const TierPrice = styled.div`
 `;
 
 const CopyScore = styled.button`
+  padding: 0 8px;
+  flex: none;
   height: 28px;
   color: #e8eef7;
-  background: #242b54;
-  border: 1px solid #424b78;
-  border-radius: 8px;
+  background: #1c3952;
+  border: 1px solid #47827f;
+  border-radius: 5px;
   cursor: pointer;
 
   &:hover:not(:disabled) {

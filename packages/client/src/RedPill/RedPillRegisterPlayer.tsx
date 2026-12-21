@@ -5,7 +5,7 @@ import { Green, Red } from "@frontend/Components/Text";
 import { transactionQueue, writeObserver } from "@latticexyz/common/actions";
 import { observer } from "@latticexyz/explorer/observer";
 import { getComponentValue } from "@latticexyz/recs";
-import { encodeEntity, singletonEntity } from "@latticexyz/store-sync/recs";
+import { encodeEntity } from "@latticexyz/store-sync/recs";
 import { useMUD } from "@mud/MUDContext";
 import React, { useCallback, useEffect, useState } from "react";
 import styled from "styled-components";
@@ -14,42 +14,9 @@ import {
   createWalletClient,
   encodeFunctionData,
   http,
-  parseAbi,
   type WalletClient,
-  zeroAddress,
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-
-const LOCKER_ABI = parseAbi([
-  "function nft() view returns (address)",
-  "function handleRegistry() view returns (address)",
-  "function isPlayerInActiveSeason(address player) view returns (bool)",
-  "function stakedTokenOf(address player) view returns (uint256)",
-  "function stake(uint256 tokenId)",
-  "function withdraw(uint256 tokenId)",
-]);
-
-const NFT_ABI = parseAbi([
-  "function balanceOf(address owner) view returns (uint256)",
-  "function tokenOfOwnerByIndex(address owner, uint256 index) view returns (uint256)",
-  "function getApproved(uint256 tokenId) view returns (address)",
-  "function isApprovedForAll(address owner, address operator) view returns (bool)",
-  "function approve(address to, uint256 tokenId)",
-]);
-
-const HANDLE_ABI = parseAbi([
-  "function handleOf(address owner) view returns (string)",
-]);
-
-type GamePassRequirement = {
-  isEnabled: boolean;
-  isLoading: boolean;
-  isJoined: boolean;
-  hasNft: boolean;
-  hasHandle: boolean;
-  stakedTokenId?: bigint;
-  error?: string;
-};
 
 const StyledInput = styled.input`
   background-color: transparent;
@@ -181,7 +148,7 @@ export const RedPillRegisterPlayer = ({
 }) => {
   const {
     network: { playerEntity, worldContract, waitForTransaction, publicClient },
-    components: { Player, GamePassNFT },
+    components: { Player },
   } = useMUD();
 
   const [state, setState] = useState({
@@ -193,15 +160,6 @@ export const RedPillRegisterPlayer = ({
   const [registrationMessage, setRegistrationMessage] = useState("");
   const [redPillWalletClient, setRedPillWalletClient] =
     useState<WalletClient | null>(null);
-  const [gamePassRequirement, setGamePassRequirement] =
-    useState<GamePassRequirement>({
-      isEnabled: false,
-      isLoading: false,
-      isJoined: false,
-      hasNft: false,
-      hasHandle: false,
-    });
-
   // Convert EthAddress to 0x hex string
   const toHexAddress = (
     address: EthAddress | undefined,
@@ -283,228 +241,6 @@ export const RedPillRegisterPlayer = ({
     [],
   );
 
-  const getConfiguredGamePassAddress = () => {
-    const gamePass = getComponentValue(GamePassNFT, singletonEntity);
-    const passAddress = gamePass?.addr as Address | undefined;
-    return passAddress && passAddress !== zeroAddress ? passAddress : undefined;
-  };
-
-  const writeAndWait = async (
-    walletClient: WalletClient,
-    request: Record<string, unknown>,
-  ) => {
-    const writeClient = walletClient as WalletClient & {
-      writeContract: (
-        request: Record<string, unknown>,
-      ) => Promise<`0x${string}`>;
-    };
-
-    const account = walletClient.account;
-    const isLocalAnvil = publicClient.chain?.id === 31337;
-    const chainAlignedNonce = isLocalAnvil
-      ? await publicClient.getTransactionCount({
-          address: account.address,
-          blockTag: "pending",
-        })
-      : undefined;
-
-    const tx = await writeClient.writeContract({
-      chain: publicClient.chain,
-      account,
-      ...request,
-      ...(chainAlignedNonce !== undefined ? { nonce: chainAlignedNonce } : {}),
-    });
-    await waitForTransaction(tx);
-    return tx;
-  };
-
-  const findOwnedNft = async (nftAddress: Address, playerAddress: Address) => {
-    const balance = await publicClient.readContract({
-      address: nftAddress,
-      abi: NFT_ABI,
-      functionName: "balanceOf",
-      args: [playerAddress],
-    });
-    if (balance === 0n) return undefined;
-    return publicClient.readContract({
-      address: nftAddress,
-      abi: NFT_ABI,
-      functionName: "tokenOfOwnerByIndex",
-      args: [playerAddress, 0n],
-    });
-  };
-
-  const refreshGamePassRequirement = useCallback(async () => {
-    const playerAddress = toHexAddress(ethConnection.getAddress());
-    const passAddress = getConfiguredGamePassAddress();
-    if (!playerAddress || !passAddress) {
-      setGamePassRequirement({
-        isEnabled: !!passAddress,
-        isLoading: false,
-        isJoined: false,
-        hasNft: false,
-        hasHandle: false,
-      });
-      return;
-    }
-
-    setGamePassRequirement((prev) => ({
-      ...prev,
-      isEnabled: true,
-      isLoading: true,
-      error: undefined,
-    }));
-
-    try {
-      const [isJoined, nft, registry, stakedTokenId] = await Promise.all([
-        publicClient.readContract({
-          address: passAddress,
-          abi: LOCKER_ABI,
-          functionName: "isPlayerInActiveSeason",
-          args: [playerAddress],
-        }),
-        publicClient.readContract({
-          address: passAddress,
-          abi: LOCKER_ABI,
-          functionName: "nft",
-        }),
-        publicClient.readContract({
-          address: passAddress,
-          abi: LOCKER_ABI,
-          functionName: "handleRegistry",
-        }),
-        publicClient.readContract({
-          address: passAddress,
-          abi: LOCKER_ABI,
-          functionName: "stakedTokenOf",
-          args: [playerAddress],
-        }),
-      ]);
-
-      const [handle, ownedTokenId] = await Promise.all([
-        publicClient.readContract({
-          address: registry,
-          abi: HANDLE_ABI,
-          functionName: "handleOf",
-          args: [playerAddress],
-        }),
-        findOwnedNft(nft, playerAddress),
-      ]);
-
-      setGamePassRequirement({
-        isEnabled: true,
-        isLoading: false,
-        isJoined,
-        hasNft: ownedTokenId !== undefined,
-        hasHandle: handle.length > 0,
-        stakedTokenId,
-      });
-    } catch (error) {
-      console.error("Failed to load Game Pass requirement:", error);
-      setGamePassRequirement({
-        isEnabled: true,
-        isLoading: false,
-        isJoined: false,
-        hasNft: false,
-        hasHandle: false,
-        error: "读不到质押状态。请刷新后再试。",
-      });
-    }
-  }, [ethConnection, GamePassNFT, publicClient]);
-
-  useEffect(() => {
-    refreshGamePassRequirement();
-    const intervalId = setInterval(refreshGamePassRequirement, 5000);
-    return () => clearInterval(intervalId);
-  }, [refreshGamePassRequirement]);
-
-  const ensureGamePassReady = async (
-    passAddress: Address,
-    playerAddress: Address,
-    walletClient: WalletClient,
-  ) => {
-    const [alreadyJoined, nft, registry] = await Promise.all([
-      publicClient.readContract({
-        address: passAddress,
-        abi: LOCKER_ABI,
-        functionName: "isPlayerInActiveSeason",
-        args: [playerAddress],
-      }),
-      publicClient.readContract({
-        address: passAddress,
-        abi: LOCKER_ABI,
-        functionName: "nft",
-      }),
-      publicClient.readContract({
-        address: passAddress,
-        abi: LOCKER_ABI,
-        functionName: "handleRegistry",
-      }),
-    ]);
-
-    if (alreadyJoined) return;
-
-    const handle = await publicClient.readContract({
-      address: registry,
-      abi: HANDLE_ABI,
-      functionName: "handleOf",
-      args: [playerAddress],
-    });
-    if (handle.length === 0) {
-      throw new Error("这只钱包没有 Binance handle，不能质押。");
-    }
-
-    const tokenId = await findOwnedNft(nft, playerAddress);
-    if (tokenId === undefined) {
-      throw new Error(
-        "这只钱包还没有 AIPRO NFT。先取得一枚，再质押进这局游戏。",
-      );
-    }
-
-    const [approved, approvedForAll] = await Promise.all([
-      publicClient.readContract({
-        address: nft,
-        abi: NFT_ABI,
-        functionName: "getApproved",
-        args: [tokenId],
-      }),
-      publicClient.readContract({
-        address: nft,
-        abi: NFT_ABI,
-        functionName: "isApprovedForAll",
-        args: [playerAddress, passAddress],
-      }),
-    ]);
-    if (approved !== passAddress && !approvedForAll) {
-      setRegistrationMessage("授权保管合约接收这枚 NFT...");
-      await writeAndWait(walletClient, {
-        address: nft,
-        abi: NFT_ABI,
-        functionName: "approve",
-        args: [passAddress, tokenId],
-      });
-    }
-
-    setRegistrationMessage("把 AIPRO NFT 质押进这局游戏...");
-    await writeAndWait(walletClient, {
-      address: passAddress,
-      abi: LOCKER_ABI,
-      functionName: "stake",
-      args: [tokenId],
-    });
-  };
-
-  const getRegistrationErrorMessage = (error: unknown) => {
-    const message = error instanceof Error ? error.message : String(error);
-    if (
-      message.includes("没有 Binance handle") ||
-      message.includes("还没有 AIPRO NFT")
-    ) {
-      return message;
-    }
-    return "注册失败。确认这只钱包有 Binance handle，并且持有一枚 AIPRO NFT。";
-  };
-
   const registerPlayerAction = async () => {
     if (!redPillWalletClient) {
       alert("No wallet client available");
@@ -545,15 +281,6 @@ export const RedPillRegisterPlayer = ({
         return;
       }
 
-      const gamePassAddress = getConfiguredGamePassAddress();
-      if (gamePassAddress) {
-        await ensureGamePassReady(
-          gamePassAddress,
-          hexAddress,
-          redPillWalletClient,
-        );
-      }
-
       const data = encodeFunctionData({
         abi: registerPlayerAbi,
         functionName: "df__registerPlayer",
@@ -569,7 +296,6 @@ export const RedPillRegisterPlayer = ({
       };
 
       console.log("Preparing to send transaction:", txData);
-      console.log("Using wallet client:", redPillWalletClient);
 
       // Use the viem wallet client created from ethConnection
       const sendClient = redPillWalletClient as WalletClient & {
@@ -589,60 +315,15 @@ export const RedPillRegisterPlayer = ({
       }, 5000);
     } catch (error) {
       console.error("Transaction failed:", error);
-      setRegistrationMessage(getRegistrationErrorMessage(error));
+      setRegistrationMessage(
+        error instanceof Error ? error.message : "注册失败，请检查钱包连接。",
+      );
 
       // Also clear error message after 5 seconds
       setTimeout(() => {
         setRegistrationMessage("");
       }, 5000);
     }
-  };
-
-  const renderGamePassRequirement = () => {
-    if (!gamePassRequirement.isEnabled) {
-      return null;
-    }
-
-    let accessStatus: React.ReactNode;
-    if (gamePassRequirement.isLoading) {
-      accessStatus = "正在检查...";
-    } else if (gamePassRequirement.isJoined) {
-      accessStatus = (
-        <Green>
-          已质押 #{gamePassRequirement.stakedTokenId?.toString() ?? "-"}
-          ，可以进入这局游戏
-        </Green>
-      );
-    } else if (!gamePassRequirement.hasHandle) {
-      accessStatus = <Red>这只钱包没有 Binance handle，不能质押。</Red>;
-    } else if (gamePassRequirement.hasNft) {
-      accessStatus = (
-        <Green>已有 AIPRO NFT，注册时会把它质押进这局游戏。</Green>
-      );
-    } else {
-      accessStatus = <Red>还没有 AIPRO NFT。先取得一枚再来注册。</Red>;
-    }
-
-    return (
-      <div className="max-w-xl rounded-lg border border-pink-400 bg-black/40 p-4 text-sm text-white">
-        <div className="mb-2 text-lg font-semibold text-pink-300">
-          质押 AIPRO NFT 才能进入
-        </div>
-        <div>
-          这只钱包需要有 Binance handle，并持有一枚 AIPRO
-          NFT。注册时会把那一枚质押进这局游戏。质押的 NFT
-          可以随时取出，取出后这只钱包不能行动。
-        </div>
-        <div className="mt-3 space-y-1">
-          <div>状态：{accessStatus}</div>
-        </div>
-        {gamePassRequirement.error && (
-          <div className="mt-3 rounded border border-yellow-400 bg-yellow-900/30 p-3 text-yellow-200">
-            {gamePassRequirement.error}
-          </div>
-        )}
-      </div>
-    );
   };
 
   const renderRegistrationControls = () => {
@@ -669,7 +350,6 @@ export const RedPillRegisterPlayer = ({
 
     return (
       <div className="flex flex-col gap-4">
-        {renderGamePassRequirement()}
         <div className="flex flex-col gap-2">
           <br />
           <br />

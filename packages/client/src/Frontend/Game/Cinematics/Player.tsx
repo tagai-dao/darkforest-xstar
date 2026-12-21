@@ -133,9 +133,11 @@ function captions(run: Playback) {
   }
   if (shot.kind === "score") {
     const detail =
-      (shot.material === 0 ? t("银") : materialNames[shot.material]) +
-      "  ×  " +
-      units(shot.amount);
+      shot.material === -1
+        ? t("批量换分") + " +" + units(shot.points) + " " + t("分")
+        : (shot.material === 0 ? t("银") : materialNames[shot.material]) +
+          "  ×  " +
+          units(shot.amount);
     const phase = [0.72, 1.76, 3.24].filter((at) => time >= at).length;
     return [
       "RIFT   /   EXTRACTION",

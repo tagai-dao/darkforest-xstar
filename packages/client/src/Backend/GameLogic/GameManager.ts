@@ -89,7 +89,6 @@ import type {
   LocatablePlanet,
   LocationId,
   MaterialAmount,
-  MaterialAmount,
   MaterialTransfer,
   MaterialType,
   NetworkHealthSummary,
@@ -186,6 +185,7 @@ import { utils } from "ethers";
 import { EventEmitter } from "events";
 import type { Hex } from "viem";
 import { encodeAbiParameters, encodeFunctionData, toBytes } from "viem";
+import { encodeBlsRevealPayload } from "../../Shared/snarks/bls";
 
 import type {
   ContractConstants,
@@ -562,6 +562,7 @@ export class GameManager extends EventEmitter {
     // }
 
     this.hashConfig = {
+      bls: contractsAPI.isBlsSeason(),
       planetHashKey: contractConstants.PLANETHASH_KEY,
       spaceTypeKey: contractConstants.SPACETYPE_KEY,
       biomebaseKey: contractConstants.BIOMEBASE_KEY,
@@ -572,7 +573,7 @@ export class GameManager extends EventEmitter {
     };
     this.planetHashMimc = useMockHash
       ? fakeHash(this.hashConfig.planetRarity)
-      : mimcHash(this.hashConfig.planetHashKey);
+      : mimcHash(this.hashConfig.planetHashKey, this.hashConfig.bls);
 
     this.contractConstants = contractConstants;
     this.homeLocation = homeLocation;
@@ -4433,6 +4434,7 @@ export class GameManager extends EventEmitter {
         );
         this.terminal.current?.newline();
 
+        if (this.hashConfig.bls) return encodeBlsRevealPayload(revealArgs);
         const encoded = encodeFunctionData({
           abi: PlanetRevealSystemAbi,
           functionName: "revealLocation",
@@ -4633,6 +4635,7 @@ export class GameManager extends EventEmitter {
         );
         this.terminal.current?.newline();
 
+        if (this.hashConfig.bls) return encodeBlsRevealPayload(revealArgs);
         const encoded = encodeFunctionData({
           abi: PlanetRevealSystemAbi,
           functionName: "revealLocation",
@@ -4969,8 +4972,8 @@ export class GameManager extends EventEmitter {
         throw new Error("not enough silver to withdraw!");
       }
 
-      if (amount * 5 < planet.silverCap) {
-        throw new Error("require silverAmount >= silverCap * 0.2");
+      if (amount * 10 < planet.silverCap) {
+        throw new Error("require silverAmount >= silverCap * 0.1");
       }
 
       if (amount === 0) {
@@ -5058,8 +5061,8 @@ export class GameManager extends EventEmitter {
       if (!material || Number(material.materialAmount) < amount) {
         throw new Error("not enough material to withdraw!");
       }
-      if (amount * 5 < Number(material.cap)) {
-        throw new Error("require materialAmount >= materialCap * 0.2");
+      if (amount * 10 < Number(material.cap)) {
+        throw new Error("require materialAmount >= materialCap * 0.1");
       }
 
       if (amount === 0) {
@@ -5226,6 +5229,7 @@ export class GameManager extends EventEmitter {
         locatablePlanet.location.coords.x,
         locatablePlanet.location.coords.y,
       );
+      const provenBiome = this.hashConfig.bls ? Number(proof[3][1]) : (biomeBase ?? 0);
 
       const txIntent: UnconfirmedAddJunk = {
         delegator: delegator,
@@ -5233,11 +5237,11 @@ export class GameManager extends EventEmitter {
         contract: this.contractsAPI.contract,
         args: Promise.resolve([
           locationIdToDecStr(locationId),
-          biomeBase || 0, // Use provided biomeBase or default to 0
+          provenBiome,
           proof, // ZK proof for biome base verification
         ]),
         locationId,
-        biomeBase: biomeBase || 0,
+        biomeBase: provenBiome,
         proof,
       };
 
@@ -5474,6 +5478,10 @@ export class GameManager extends EventEmitter {
     }
   }
 
+  public getSilverPurchaseDeadline(): number {
+    return Math.floor((Date.now() + this.components.getChainClockOffsetMs()) / 1000) + 300;
+  }
+
   public async buySilver(
     locationId: LocationId,
     tier: number,
@@ -5517,7 +5525,9 @@ export class GameManager extends EventEmitter {
       const frontier =
         getComponentValue(this.components.SilverFrontier, singletonEntity)
           ?.level ?? 0;
-      const quote = quoteSilverPurchase(planet.planetLevel, tier, frontier);
+      const bps = getComponentValue(this.components.SilverPrice, singletonEntity)?.silverPriceBps;
+      if (!bps) throw Error("Silver pricing unavailable");
+      const quote = quoteSilverPurchase(planet.planetLevel, tier, frontier, bps);
       if (!quote || quote.priceWei === 0n) {
         throw new Error("invalid silver purchase tier");
       }
@@ -5554,7 +5564,7 @@ export class GameManager extends EventEmitter {
         delegator,
         methodName: "df__buySilver",
         contract: this.contractsAPI.contract,
-        args: Promise.resolve([locationIdToDecStr(locationId), tier]),
+        args: Promise.resolve([locationIdToDecStr(locationId), tier, tokenPrice, this.getSilverPurchaseDeadline()]),
         locationId,
         tier,
         tokenPrice,
@@ -7200,6 +7210,7 @@ export class GameManager extends EventEmitter {
   public spaceTypePerlin(coords: WorldCoords, floor: boolean): number {
     return perlin(coords, {
       key: this.hashConfig.spaceTypeKey,
+      bls: this.hashConfig.bls,
       scale: this.hashConfig.perlinLengthScale,
       mirrorX: this.hashConfig.perlinMirrorX,
       mirrorY: this.hashConfig.perlinMirrorY,
@@ -7213,6 +7224,7 @@ export class GameManager extends EventEmitter {
   public biomebasePerlin(coords: WorldCoords, floor: boolean): number {
     return perlin(coords, {
       key: this.hashConfig.biomebaseKey,
+      bls: this.hashConfig.bls,
       scale: this.hashConfig.perlinLengthScale,
       mirrorX: this.hashConfig.perlinMirrorX,
       mirrorY: this.hashConfig.perlinMirrorY,

@@ -488,6 +488,7 @@ export interface LinkRendererType {
    * GameUIManager.getWormholes() to get all active confirmed wormholes
    */
   queueLinks(): void;
+  previewWormhole?(): () => void;
 
   /**
    * Draws all Links.

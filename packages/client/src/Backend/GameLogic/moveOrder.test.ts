@@ -68,6 +68,35 @@ describe("move order", () => {
     });
   });
 
+  it("copies a new-season move with negative coordinates in BLS12-381 Fr", () => {
+    const order = buildMoveOrder({
+      fromId: FROM,
+      toId: TO,
+      fromX: 3,
+      fromY: -4,
+      toX: 6,
+      toY: -8,
+      worldRadius: 100000,
+      forces: 5,
+      silver: 2,
+      materials: [],
+      abandoning: false,
+      planetHashKey: 1729,
+      spaceTypeKey: 1730,
+      scale: 8192,
+      mirrorX: false,
+      mirrorY: false,
+      entryFeeWei: 1n,
+      bls: true,
+    });
+    expect(order.call).toBe("df__moveBls");
+    expect(order.proofSystem).toBe("groth16-bls12-381");
+    expect(order.circuit.y1).toBe(
+      "52435875175126190479447740508185965837690552500527637822603658699938581184509",
+    );
+    expect(order.circuit.targetDistFromOriginSquare).toBe("100");
+  });
+
   it("keeps the circuit inputs and chain amounts the drag would have sent", () => {
     const order = buildMoveOrder({
       fromId: FROM,
@@ -196,6 +225,7 @@ describe("move order", () => {
 
   it("writes a silver purchase with its deployment, tier, and token price", () => {
     const text = formatBuySilverOrder({
+      deadline: 1797495900,
       chainId: 31337,
       worldAddress: "0x0000000000000000000000000000000000000100",
       planetId: FROM,
@@ -219,6 +249,8 @@ describe("move order", () => {
     expect(order.planetHash).toBe("10");
     expect(order.tier).toBe(1);
     expect(order.priceWhole).toBe("2500");
+    expect(order.maxPriceWei).toBe(order.priceWei);
+    expect(order.deadline).toBe(1797495900);
     expect(order.priceWei).toBe((2500n * 10n ** 18n).toString());
     expect(order.silverDisplay).toBe("50");
     expect(order.paymentToken).toBe(

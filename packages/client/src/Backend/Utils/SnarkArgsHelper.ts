@@ -39,7 +39,7 @@ import type { PerlinConfig } from "../../Shared/types";
 
 type ZKPTask = {
   taskId: number;
-  input: unknown;
+  input: SnarkInput;
   circuit: string; // path
   zkey: string; // path
 
@@ -57,7 +57,7 @@ class SnarkProverQueue {
   private taskQueue: FastQueue.queue;
   private taskCount: number;
 
-  constructor() {
+  constructor(private readonly bls: boolean) {
     this.taskQueue = FastQueue(this.execute.bind(this), 1);
     this.taskCount = 0;
   }
@@ -93,15 +93,11 @@ class SnarkProverQueue {
     try {
       console.log(`proving ${task.taskId}`);
 
-      const { wasmBuffer, zkeyBuffer } = await SnarkArgsHelper.loadCircuitFiles(
+      const res = await SnarkArgsHelper.proveCircuit(
+        task.input,
         task.circuit,
         task.zkey,
-      );
-
-      const res = await window.snarkjs.groth16.fullProve(
-        task.input,
-        wasmBuffer,
-        zkeyBuffer,
+        this.bls,
       );
 
       console.log(`proved ${task.taskId}`);
@@ -119,7 +115,6 @@ class SnarkArgsHelper {
    */
   private static readonly DEFAULT_SNARK_CACHE_SIZE = 20;
   private readonly useMockHash: boolean;
-  private readonly biomeCheck: boolean;
   private readonly snarkProverQueue: SnarkProverQueue;
   private readonly terminal: React.MutableRefObject<TerminalHandle | undefined>;
   private readonly hashConfig: HashConfig;
@@ -137,12 +132,12 @@ class SnarkArgsHelper {
   ) {
     this.useMockHash = useMockHash;
     this.terminal = terminal;
-    this.snarkProverQueue = new SnarkProverQueue();
+    this.snarkProverQueue = new SnarkProverQueue(hashConfig.bls ?? false);
     this.hashConfig = hashConfig;
 
     this.planetHashMimc = useMockHash
       ? fakeHash(hashConfig.planetRarity)
-      : mimcHash(hashConfig.planetHashKey);
+      : mimcHash(hashConfig.planetHashKey, hashConfig.bls);
 
     this.spaceTypePerlinOpts = {
       key: hashConfig.spaceTypeKey,
@@ -150,6 +145,7 @@ class SnarkArgsHelper {
       mirrorX: hashConfig.perlinMirrorX,
       mirrorY: hashConfig.perlinMirrorY,
       floor: true,
+      bls: hashConfig.bls,
     };
     this.biomebasePerlinOpts = {
       key: hashConfig.biomebaseKey,
@@ -157,6 +153,7 @@ class SnarkArgsHelper {
       mirrorX: hashConfig.perlinMirrorX,
       mirrorY: hashConfig.perlinMirrorY,
       floor: true,
+      bls: hashConfig.bls,
     };
     this.moveSnarkCache = new LRUMap<string, MoveSnarkContractCallArgs>(
       SnarkArgsHelper.DEFAULT_SNARK_CACHE_SIZE,
@@ -195,6 +192,23 @@ class SnarkArgsHelper {
     this.moveSnarkCache = newCache;
   }
 
+  private prove(
+    input: SnarkInput,
+    circuit: string,
+    defaultWasm: string,
+    defaultKey: string,
+  ) {
+    if (!this.hashConfig.bls) {
+      return this.snarkProverQueue.doProof(input, defaultWasm, defaultKey);
+    }
+    const assets = `${import.meta.env.BASE_URL}zk/bls12-381/${circuit}`;
+    return this.snarkProverQueue.doProof(
+      input,
+      `${assets}.wasm`,
+      `${assets}.zkey`,
+    );
+  }
+
   async getRevealArgs(
     x: number,
     y: number,
@@ -205,8 +219,8 @@ class SnarkArgsHelper {
       TerminalTextStyle.Sub,
     );
     const input: RevealSnarkInput = {
-      x: modPBigInt(x).toString(),
-      y: modPBigInt(y).toString(),
+      x: modPBigInt(x, this.hashConfig.bls).toString(),
+      y: modPBigInt(y, this.hashConfig.bls).toString(),
       PLANETHASH_KEY: this.hashConfig.planetHashKey.toString(),
       SPACETYPE_KEY: this.hashConfig.spaceTypeKey.toString(),
       SCALE: this.hashConfig.perlinLengthScale.toString(),
@@ -216,8 +230,9 @@ class SnarkArgsHelper {
 
     const { proof, publicSignals }: SnarkJSProofAndSignals = this.useMockHash
       ? this.fakeRevealProof(x, y)
-      : await this.snarkProverQueue.doProof(
+      : await this.prove(
           input,
+          "reveal",
           revealSnarkWasmPath,
           revealSnarkZkeyPath,
         );
@@ -246,8 +261,8 @@ class SnarkArgsHelper {
     );
 
     const input: InitSnarkInput = {
-      x: modPBigInt(x).toString(),
-      y: modPBigInt(y).toString(),
+      x: modPBigInt(x, this.hashConfig.bls).toString(),
+      y: modPBigInt(y, this.hashConfig.bls).toString(),
       r: r.toString(),
       PLANETHASH_KEY: this.hashConfig.planetHashKey.toString(),
       SPACETYPE_KEY: this.hashConfig.spaceTypeKey.toString(),
@@ -259,11 +274,7 @@ class SnarkArgsHelper {
 
     const { proof, publicSignals }: SnarkJSProofAndSignals = this.useMockHash
       ? this.fakeInitProof(x, y, r)
-      : await this.snarkProverQueue.doProof(
-          input,
-          initSnarkWasmPath,
-          initSnarkZkeyPath,
-        );
+      : await this.prove(input, "init", initSnarkWasmPath, initSnarkZkeyPath);
 
     const ret = buildContractCallArgs(
       proof,
@@ -299,10 +310,10 @@ class SnarkArgsHelper {
       TerminalTextStyle.Sub,
     );
     const input: MoveSnarkInput = {
-      x1: modPBigInt(x1).toString(),
-      y1: modPBigInt(y1).toString(),
-      x2: modPBigInt(x2).toString(),
-      y2: modPBigInt(y2).toString(),
+      x1: modPBigInt(x1, this.hashConfig.bls).toString(),
+      y1: modPBigInt(y1, this.hashConfig.bls).toString(),
+      x2: modPBigInt(x2, this.hashConfig.bls).toString(),
+      y2: modPBigInt(y2, this.hashConfig.bls).toString(),
       r: r.toString(),
       distMax: distMax.toString(),
       PLANETHASH_KEY: this.hashConfig.planetHashKey.toString(),
@@ -315,11 +326,7 @@ class SnarkArgsHelper {
 
     const { proof, publicSignals }: SnarkJSProofAndSignals = this.useMockHash
       ? this.fakeMoveProof(x1, y1, x2, y2, r, distMax)
-      : await this.snarkProverQueue.doProof(
-          input,
-          moveSnarkWasmPath,
-          moveSnarkZkeyPath,
-        );
+      : await this.prove(input, "move", moveSnarkWasmPath, moveSnarkZkeyPath);
 
     const proofArgs = buildContractCallArgs(
       proof,
@@ -345,8 +352,8 @@ class SnarkArgsHelper {
       TerminalTextStyle.Sub,
     );
     const input: BiomebaseSnarkInput = {
-      x: modPBigInt(x).toString(),
-      y: modPBigInt(y).toString(),
+      x: modPBigInt(x, this.hashConfig.bls).toString(),
+      y: modPBigInt(y, this.hashConfig.bls).toString(),
       PLANETHASH_KEY: this.hashConfig.planetHashKey.toString(),
       BIOMEBASE_KEY: this.hashConfig.biomebaseKey.toString(),
       SCALE: this.hashConfig.perlinLengthScale.toString(),
@@ -356,8 +363,9 @@ class SnarkArgsHelper {
 
     const { proof, publicSignals }: SnarkJSProofAndSignals = this.useMockHash
       ? this.fakeBiomebaseProof(x, y)
-      : await this.snarkProverQueue.doProof(
+      : await this.prove(
           input,
+          "biomebase",
           biomebaseSnarkWasmPath,
           biomebaseSnarkZkeyPath,
         );
@@ -457,6 +465,20 @@ class SnarkArgsHelper {
     );
   }
 
+  public static async proveCircuit(
+    input: SnarkInput | Record<string, string>,
+    wasm: string,
+    key: string,
+    bls: boolean,
+  ): Promise<SnarkJSProofAndSignals> {
+    const files = await SnarkArgsHelper.loadCircuitFiles(wasm, key);
+    const runtimeUrl = `${import.meta.env.BASE_URL}zk/bls12-381/snarkjs.mjs`;
+    const { groth16 } = bls
+      ? await import(/* @vite-ignore */ runtimeUrl)
+      : window.snarkjs;
+    return groth16.fullProve(input, files.wasmBuffer, files.zkeyBuffer);
+  }
+
   public static async loadCircuitFiles(wasmPath: string, zkeyPath: string) {
     let wasmBuffer = this.wasmCache.get(wasmPath);
     let zkeyBuffer = this.zkeyCache.get(zkeyPath);
@@ -474,11 +496,21 @@ class SnarkArgsHelper {
 
       if (!zkeyBuffer) {
         console.log(`Loading ZKEY from ${zkeyPath}`);
-        const zkeyResponse = await fetch(zkeyPath);
-        if (!zkeyResponse.ok) {
-          throw new Error(`Failed to fetch ZKEY: ${zkeyResponse.statusText}`);
-        }
-        zkeyBuffer = await zkeyResponse.arrayBuffer();
+        const parts = zkeyPath.endsWith("/zk/bls12-381/move.zkey")
+          ? [zkeyPath + ".0", zkeyPath + ".1"]
+          : [zkeyPath];
+        const buffers = await Promise.all(
+          parts.map(async (url) => {
+            const response = await fetch(url);
+            if (!response.ok)
+              throw new Error(`Failed to fetch ZKEY: ${response.statusText}`);
+            return response.arrayBuffer();
+          }),
+        );
+        zkeyBuffer =
+          buffers.length === 1
+            ? buffers[0]
+            : await new Blob(buffers).arrayBuffer();
         this.zkeyCache.set(zkeyPath, zkeyBuffer);
       }
 

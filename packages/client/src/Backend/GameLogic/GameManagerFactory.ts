@@ -262,6 +262,7 @@ export class GameManagerFactory {
     }
 
     const hashConfig: HashConfig = {
+      bls: contractsAPI.isBlsSeason(),
       planetHashKey: initialState.contractConstants.PLANETHASH_KEY,
       spaceTypeKey: initialState.contractConstants.SPACETYPE_KEY,
       biomebaseKey: initialState.contractConstants.BIOMEBASE_KEY,

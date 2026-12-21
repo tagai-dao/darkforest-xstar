@@ -23,6 +23,7 @@ declare global {
 }
 
 export type HashConfig = {
+  bls?: boolean;
   planetHashKey: number;
   spaceTypeKey: number;
   biomebaseKey: number;
@@ -42,6 +43,7 @@ export const enum StatIdx {
 }
 
 export interface MinerWorkerMessage {
+  bls?: boolean;
   chunkFootprint: Rectangle;
   workerIndex: number;
   totalWorkers: number;

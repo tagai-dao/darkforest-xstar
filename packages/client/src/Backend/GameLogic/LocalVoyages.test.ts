@@ -6,6 +6,7 @@ import { toHex } from "viem";
 import { describe, expect, it } from "vitest";
 
 import { asActionRecord, readWalletActions } from "../Save/FileChunkSource";
+import { armedCannon } from "./CannonFlights";
 import { LocalVoyages } from "./LocalVoyages";
 
 const world = "0x0000000000000000000000000000000000001234";
@@ -152,5 +153,62 @@ describe("Agent voyage previews", () => {
     local.add({ ...action, detail: "send 100 energy" }, context, 0, now);
     local.add(action, context, 0, now + 30_000);
     expect([...local.getActive(now)]).toEqual([]);
+  });
+});
+
+describe("Photoid cannon departures", () => {
+  const effects = (num: number, effects: bigint) =>
+    recordToLog({
+      table: mudConfig.namespaces.df.tables.PlanetEffects,
+      address: world,
+      record: { id: fromHash, num, effects },
+    });
+  const armed = effects(2, 0x060104060204n);
+  const cleared = effects(0, 0n);
+  const live = (log: typeof chainMove, hash = tx) => ({
+    ...log,
+    transactionHash: hash,
+  });
+  it("reads packed BEFORE_MOVE effects without treating a charging cannon as armed", () => {
+    expect(armedCannon(1, 0x060103n)).toBe(0);
+    expect(armedCannon(2, 0x060204010105n)).toBe(5);
+    expect(armedCannon(1, 0x060200n)).toBe(1);
+    expect(armedCannon(1, 0x060205n)).toBe(0);
+  });
+  it("marks only the departure consuming the cannon and excludes a recalled flight", () => {
+    const local = new LocalVoyages();
+    const fired: unknown[] = [];
+    local.cannons.fired.subscribe((v) => fired.push(v));
+    local.confirmBlock({ blockNumber: 1n, logs: [armed] });
+    const firedBlock = {
+      blockNumber: 2n,
+      logs: [live(chainMove), live(cleared)],
+    };
+    local.confirmBlock(firedBlock);
+    expect(local.cannons.rarity(voyage)).toBe(5);
+    expect(
+      local.cannons.rarity({
+        ...voyage,
+        fromPlanet: to.hash,
+        toPlanet: from.hash,
+      }),
+    ).toBeUndefined();
+    expect(
+      local.cannons.rarity({ ...voyage, departureTick: 15 }),
+    ).toBeUndefined();
+    local.confirmBlock(firedBlock);
+    expect(fired).toHaveLength(1);
+  });
+  it("rejects unmatched writes, reverted logs and charging-only moves", () => {
+    for (const logs of [
+      [armed, live(chainMove), live(cleared, toHex(99n, { size: 32 }))],
+      [armed, live(chainMove), { ...live(cleared), removed: true }],
+      [effects(1, 0x060104n), live(chainMove), live(cleared)],
+      [armed, live(chainMove)],
+    ]) {
+      const local = new LocalVoyages();
+      local.confirmBlock({ blockNumber: 1n, logs });
+      expect(local.cannons.rarity(voyage)).toBeUndefined();
+    }
   });
 });

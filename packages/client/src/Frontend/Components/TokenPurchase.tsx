@@ -135,30 +135,39 @@ function PurchaseContent({
   onClose: () => void;
   copyLabel: string;
 }) {
+  const [ordinary, setOrdinary] = useState(false);
   const amountInput = useRef<HTMLInputElement>(null);
   const hintId = useId();
-  const [quote, setQuote] = useState<{ amount: bigint; estimate?: string }>();
+  const [quote, setQuote] = useState<{
+    amount: bigint;
+    estimate?: string;
+    unavailable?: boolean;
+  }>();
   const amount = parsePurchaseAmount(input);
 
   useEffect(() => {
     if (amount === undefined) return;
     let stopped = false;
     const timer = window.setTimeout(() => {
-      void quoteHomeTokenBuy(publicClient, token, amount)
+      void quoteHomeTokenBuy(publicClient, token, amount, ordinary)
         .then(({ out, decimals }) => {
           if (!stopped) {
             setQuote({ amount, estimate: formatWholeToken(out, decimals) });
           }
         })
-        .catch(() => {
-          if (!stopped) setQuote({ amount });
+        .catch((error) => {
+          if (!stopped)
+            setQuote({
+              amount,
+              unavailable: error.message === "NO_EXTERNAL_POOL",
+            });
         });
     }, 350);
     return () => {
       window.clearTimeout(timer);
       stopped = true;
     };
-  }, [amount, publicClient, token]);
+  }, [amount, publicClient, token, ordinary]);
 
   const currentQuote = quote?.amount === amount ? quote : undefined;
   let quoteText = "—";
@@ -175,6 +184,19 @@ function PurchaseContent({
       initialFocus={amountInput}
       onClose={onClose}
     >
+      <Field>
+        {t("签名钱包")}{" "}
+        <select
+          value={ordinary ? "ordinary" : "binance"}
+          onChange={(event) => {
+            setQuote(undefined);
+            setOrdinary(event.target.value === "ordinary");
+          }}
+        >
+          <option value="binance">Binance Agent Wallet</option>
+          <option value="ordinary">{t("其他 BSC 钱包")}</option>
+        </select>
+      </Field>
       <Field>
         {t("支付金额")}
         <Amount>
@@ -201,17 +223,19 @@ function PurchaseContent({
         <strong>{quoteText}</strong>
       </Estimate>
       <Hint id={hintId}>
-        {input && amount === undefined
-          ? t("请输入大于 0 的 BNB 金额，最多 18 位小数。")
-          : t("以 Agent 获取的最新报价为准，确认后再提交交易。")}
+        {currentQuote?.unavailable
+          ? t("当前测试社区没有外部购买池。")
+          : input && amount === undefined
+            ? t("请输入大于 0 的 BNB 金额，最多 18 位小数。")
+            : t("以 Agent 获取的最新报价为准，确认后再提交交易。")}
       </Hint>
       <Primary
         type="button"
-        disabled={amount === undefined}
+        disabled={amount === undefined || (ordinary && !currentQuote?.estimate)}
         onClick={() => {
           if (amount === undefined) return;
           void copyWithNotice(
-            tokenPurchaseInstructions(token, amount),
+            tokenPurchaseInstructions(token, amount, ordinary),
             t("已复制，请发给 Agent"),
           );
         }}

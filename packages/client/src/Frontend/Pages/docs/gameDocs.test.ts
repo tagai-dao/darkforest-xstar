@@ -61,12 +61,14 @@ describe("game docs", () => {
       ]),
     });
     const buy = resources.blocks.find(
-      (block) => block.kind === "p" && block.text.includes("直接销毁"),
+      (block) =>
+        block.kind === "p" && block.text.includes("购银款全额注入社区"),
     );
     const buyText = buy && buy.kind === "p" ? buy.text : "";
     expect(buyText).toContain(
-      "购买使用的 AIPRO 中有 50% 会直接销毁，50% 会分给游戏的积分排行榜，由玩家瓜分。",
+      "已有积分质押时，默认销毁 20%，其余 80% 按质押份额分配。",
     );
+    expect(buyText).toContain("游戏所有者可调整比例");
     expect(buyText).not.toContain("销毁地址");
     expect(buyText).not.toContain("管理员");
     const discount = resources.blocks.find(
@@ -116,7 +118,7 @@ describe("game docs", () => {
         ],
         [
           { text: "时空裂隙", detail: "Spacetime Rip" },
-          "提取银和材料，增加分数与质押",
+          "提取银和材料换分",
           expect.any(String),
         ],
         [

@@ -265,27 +265,24 @@ export const arrive = (
     arrival.player !== toPlanet.owner;
 
   if (arrival.player !== toPlanet.owner && !inSameGuild) {
-    if (
-      toPlanet.energy >
-      Math.floor(
-        (energyArriving * CONTRACT_PRECISION * 100) / toPlanet.defense,
-      ) /
-        CONTRACT_PRECISION
-    ) {
-      // attack reduces target planet's garrison but doesn't conquer it
-      toPlanet.energy -=
-        Math.floor(
-          (energyArriving * CONTRACT_PRECISION * 100) / toPlanet.defense,
-        ) / CONTRACT_PRECISION;
+    const defenders = Math.floor(toPlanet.energy * CONTRACT_PRECISION + 1e-7);
+    const arrived = Math.round(energyArriving * CONTRACT_PRECISION);
+    const defense = Math.floor(toPlanet.defense);
+    const damage = Math.floor((arrived * 100) / defense);
+    if (defenders > damage) {
+      toPlanet.energy = (defenders - damage) / CONTRACT_PRECISION;
     } else {
-      // conquers planet
-      toPlanet.owner = arrival.player;
+      // The old defense determines both damage and surviving attackers.
       toPlanet.energy =
-        energyArriving -
-        Math.floor(
-          (toPlanet.energy * CONTRACT_PRECISION * toPlanet.defense) / 100,
-        ) /
-          CONTRACT_PRECISION;
+        Math.max(1, arrived - Math.floor((defenders * defense) / 100)) /
+        CONTRACT_PRECISION;
+      if (hasOwner(toPlanet) && toPlanet.postCaptureStats) {
+        Object.assign(toPlanet, toPlanet.postCaptureStats);
+        toPlanet.upgradeState = [0, 0, 0];
+        toPlanet.silverSpent = 0;
+        delete toPlanet.postCaptureStats;
+      }
+      toPlanet.owner = arrival.player;
     }
   } else {
     // moving between my own planets

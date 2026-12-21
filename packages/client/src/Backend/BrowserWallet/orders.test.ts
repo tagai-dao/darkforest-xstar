@@ -1,9 +1,28 @@
 import { pendingAction, subscribePending, beginAction } from "./pending";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
-import { getAddress, zeroHash } from "viem";
+import {
+  decodeFunctionData,
+  decodeAbiParameters,
+  getAddress,
+  zeroHash,
+} from "viem";
 import type { GameUIManager } from "../GameLogic/GameUIManager";
-import { submitBrowserOrder } from "./orders";
+import SnarkArgsHelper from "../Utils/SnarkArgsHelper";
+import {
+  MOVE_SYSTEM_ABI,
+  PINK_BOMB_SYSTEM_ID,
+  PINK_BOMB_SYSTEM_ABI,
+  ARTIFACT_SYSTEM_ID,
+  ARTIFACT_SYSTEM_ABI,
+  PLANET_JUNK_SYSTEM_ID,
+  PLANET_JUNK_SYSTEM_ABI,
+} from "@df/constants";
+import {
+  describeOrderError,
+  bufferedGasLimit,
+  submitBrowserOrder,
+} from "./orders";
 import * as sessions from "./session";
 
 const player = getAddress("0x1111111111111111111111111111111111111111");
@@ -14,9 +33,13 @@ const ui = {
 } as GameUIManager;
 const upgrade =
   'DARKFOREST_UPGRADE\n{"call":"df__upgradePlanet","planetHash":"42","rangeTimes":1,"speedTimes":0,"defenseTimes":0,"entryFeeWei":"123"}';
+beforeEach(() => {
+  vi.spyOn(sessions.chain, "estimateContractGas").mockResolvedValue(527642n);
+});
 afterEach(() => {
   sessions.switchSession();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 it("routes eligible orders only from a matching, unlocked device through World.callFrom", async () => {
   expect(submitBrowserOrder(ui, upgrade)).toBe(false);
@@ -31,7 +54,13 @@ it("routes eligible orders only from a matching, unlocked device through World.c
   expect(
     submitBrowserOrder(
       ui,
-      'DARKFOREST_MOVE\n{"call":"df__move","artifactId":"7","population":"200"}',
+      'DARKFOREST_MOVE\n{"call":"df__move","artifactId":"7","population":"0"}',
+    ),
+  ).toBe(false);
+  expect(
+    submitBrowserOrder(
+      ui,
+      'DARKFOREST_MOVE\n{"call":"df__moveBls","artifactId":"7","population":"0","proofSystem":"groth16-bls12-381"}',
     ),
   ).toBe(false);
   vi.spyOn(sessions, "grantState").mockResolvedValue({
@@ -51,9 +80,13 @@ it("routes eligible orders only from a matching, unlocked device through World.c
   } as never);
   expect(submitBrowserOrder(ui, upgrade)).toBe(true);
   await vi.waitFor(() => expect(signed).toHaveBeenCalledTimes(1));
+  expect(signed).toHaveBeenCalledWith(
+    expect.objectContaining({ gas: 900000n }),
+  );
   expect(simulated).toHaveBeenCalledWith(
     expect.objectContaining({
       address: world,
+      blockTag: "pending",
       account,
       value: 123n,
       functionName: "callFrom",
@@ -69,6 +102,7 @@ it("routes eligible orders only from a matching, unlocked device through World.c
 it.each([
   ["withdrawSilver", 0, 1000n],
   ["withdrawMaterial", 1, 105000n],
+  ["withdrawResources", -1, 226000n],
 ] as const)(
   "emits a confirmed %s animation for the current player",
   async (name, material, points) => {
@@ -100,6 +134,13 @@ it.each([
               planetHash: "42",
               amount: "1000",
               materialType: material,
+              ...(name === "withdrawResources"
+                ? {
+                    silver: "1000",
+                    amounts: ["1000", "0", "1000", ...Array(8).fill("0")],
+                    points: "226000",
+                  }
+                : {}),
             }),
         ),
       ).toBe(true);
@@ -110,7 +151,7 @@ it.each([
             world,
             material,
             points,
-            amount: 1000n,
+            amount: material === -1 ? 0n : 1000n,
             hash: zeroHash,
           }),
         ),
@@ -178,3 +219,314 @@ it("unlocks after failed preparation without sending a transaction", async () =>
   await vi.waitFor(() => expect(pendingAction()).toBeUndefined());
   expect(write).not.toHaveBeenCalled();
 });
+
+it("builds BLS session moves with the new assets, ordered Fp2 limbs and encoded cargo", async () => {
+  const account = privateKeyToAccount(generatePrivateKey());
+  sessions.switchSession({ player, world, account, expires: 123 });
+  const blsUI = {
+    ...ui,
+    getHashConfig: () => ({ bls: true }),
+  } as GameUIManager;
+  const prove = vi.spyOn(SnarkArgsHelper, "proveCircuit").mockResolvedValue({
+    proof: {
+      pi_a: ["1", "2", "1"],
+      pi_b: [
+        ["3", "4"],
+        ["5", "6"],
+        ["1", "0"],
+      ],
+      pi_c: ["7", "8", "1"],
+    },
+    publicSignals: [
+      "11",
+      "22",
+      "13",
+      "100000",
+      "5",
+      "1",
+      "2",
+      "8192",
+      "0",
+      "0",
+      "100",
+    ],
+  } as Awaited<ReturnType<typeof SnarkArgsHelper.proveCircuit>>);
+  vi.spyOn(sessions, "grantState").mockResolvedValue({
+    control: world,
+    authorized: true,
+    balance: 1n,
+    expires: 123,
+  } as Awaited<ReturnType<typeof sessions.grantState>>);
+  const simulated = vi
+    .spyOn(sessions.chain, "simulateContract")
+    .mockResolvedValue({ request: {} } as never);
+  const signed = vi
+    .spyOn(sessions.wallet, "writeContract")
+    .mockResolvedValue(zeroHash);
+  vi.spyOn(sessions.chain, "waitForTransactionReceipt").mockResolvedValue({
+    status: "success",
+  } as never);
+  const estimate = vi
+    .spyOn(sessions.chain, "estimateContractGas")
+    .mockResolvedValue(2235395n);
+  const order = {
+    call: "df__moveBls",
+    proofSystem: "groth16-bls12-381",
+    fromHash: "11",
+    toHash: "22",
+    artifactId: "33554433",
+    population: "30000",
+    silver: "3",
+    materials: [{ resourceId: 2, amount: "123" }],
+    circuit: { x1: "1" },
+  };
+  const text = "DARKFOREST_MOVE\n" + JSON.stringify(order);
+  expect(
+    submitBrowserOrder(
+      { ...ui, getHashConfig: () => ({ bls: false }) } as GameUIManager,
+      text,
+    ),
+  ).toBe(false);
+  expect(submitBrowserOrder(blsUI, text)).toBe(true);
+  await vi.waitFor(() => expect(signed).toHaveBeenCalledOnce());
+  expect(simulated.mock.calls[0][0].blockTag).toBe("pending");
+  expect(estimate.mock.calls[0][0].args).toEqual(
+    simulated.mock.calls[0][0].args,
+  );
+  expect(signed).toHaveBeenCalledWith(
+    expect.objectContaining({ gas: 3500000n }),
+  );
+  expect(prove).toHaveBeenCalledWith(
+    order.circuit,
+    expect.stringMatching(/bls12-381\/move.wasm$/),
+    expect.stringMatching(/bls12-381\/move.zkey$/),
+    true,
+  );
+  const data = simulated.mock.calls[0][0].args?.[2] as `0x${string}`;
+  const decoded = decodeFunctionData({ abi: MOVE_SYSTEM_ABI, data });
+  expect(decoded.functionName).toBe("moveBls");
+  expect(decoded.args?.[0]).toBe(
+    "0x" +
+      [1, 2, 3, 4, 5, 6, 7, 8]
+        .map((n) => String(n).padStart(128, "0"))
+        .join(""),
+  );
+  expect(decoded.args?.slice(2, 6)).toEqual([30000n, 3n, 33554433n, 0n]);
+  expect(
+    decodeAbiParameters(
+      [
+        {
+          type: "tuple[]",
+          components: [{ type: "uint8" }, { type: "uint256" }],
+        },
+      ],
+      decoded.args?.[6] as `0x${string}`,
+    ),
+  ).toEqual([[[2, 123n]]]);
+});
+
+it("explains cargo and energy reverts and leaves room for settlement", () => {
+  expect(bufferedGasLimit(3000000n, 3500000n)).toBe(4150000n);
+  expect(
+    describeOrderError({ shortMessage: "callFrom reverted: 0x7b8217de" }),
+  ).toContain("材料不足");
+  expect(describeOrderError({ details: "0xb973ef98" })).toContain("银不足");
+  expect(describeOrderError({ message: "0xb4560519" })).toContain("能量不足");
+  expect(describeOrderError({ message: "0x8c2529c4" })).toBe("0x8c2529c4");
+});
+
+it("requires confirmation before delegating clearJunk and never copies on cancel", async () => {
+  const account = privateKeyToAccount(generatePrivateKey());
+  sessions.switchSession({ player, world, account, expires: 123 });
+  const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
+  vi.stubGlobal("window", { confirm });
+  const auth = vi.spyOn(sessions, "grantState").mockResolvedValue({
+    control: world,
+    authorized: true,
+    balance: 1n,
+    expires: 123,
+  });
+  const sim = vi
+    .spyOn(sessions.chain, "simulateContract")
+    .mockResolvedValue({ request: {} } as never);
+  const write = vi
+    .spyOn(sessions.wallet, "writeContract")
+    .mockResolvedValue(zeroHash);
+  vi.spyOn(sessions.chain, "waitForTransactionReceipt").mockResolvedValue({
+    status: "success",
+  } as never);
+  const text =
+    'DARKFOREST_CLEAR_JUNK\n{"call":"df__clearJunk","planetHash":"42","ownsPlanet":true,"entryFeeWei":"123"}';
+  expect(submitBrowserOrder(ui, text)).toBe(true);
+  expect(auth).not.toHaveBeenCalled();
+  expect(confirm.mock.calls[0][0]).toContain("放弃所有权");
+  expect(submitBrowserOrder(ui, text)).toBe(true);
+  await vi.waitFor(() => expect(write).toHaveBeenCalledTimes(1));
+  const call = sim.mock.calls[0][0];
+  expect(call).toMatchObject({
+    functionName: "callFrom",
+    address: world,
+    account,
+    value: 123n,
+  });
+  expect(call.args?.slice(0, 2)).toEqual([player, PLANET_JUNK_SYSTEM_ID]);
+  expect(
+    decodeFunctionData({
+      abi: PLANET_JUNK_SYSTEM_ABI,
+      data: call.args?.[2] as `0x${string}`,
+    }),
+  ).toEqual({ functionName: "clearJunk", args: [42n] });
+});
+
+it.each([true, false])("buffers both foundry steps (BLS %s)", async (bls) => {
+  const account = privateKeyToAccount(generatePrivateKey());
+  sessions.switchSession({ player, world, account, expires: 123 });
+  vi.spyOn(sessions, "grantState").mockResolvedValue({
+    control: world,
+    authorized: true,
+    balance: 1n,
+    expires: 123,
+  });
+  vi.spyOn(SnarkArgsHelper, "proveCircuit").mockResolvedValue({
+    proof: {
+      pi_a: ["1", "2", "1"],
+      pi_b: [
+        ["3", "4"],
+        ["5", "6"],
+        ["1", "0"],
+      ],
+      pi_c: ["7", "8", "1"],
+    },
+    publicSignals: ["11", "18", "1", "2", "8192", "0", "0"],
+  } as Awaited<ReturnType<typeof SnarkArgsHelper.proveCircuit>>);
+  const sim = vi
+    .spyOn(sessions.chain, "simulateContract")
+    .mockResolvedValue({ request: {} } as never);
+  const estimate = vi
+    .spyOn(sessions.chain, "estimateContractGas")
+    .mockResolvedValueOnce(511880n)
+    .mockResolvedValueOnce(992557n);
+  const write = vi
+    .spyOn(sessions.wallet, "writeContract")
+    .mockResolvedValue(zeroHash);
+  vi.spyOn(sessions.chain, "waitForTransactionReceipt").mockResolvedValue({
+    status: "success",
+  } as never);
+  const text =
+    "DARKFOREST_FIND_ARTIFACT\n" +
+    JSON.stringify({
+      call: bls ? "df__findArtifactBls" : "df__findingArtifact",
+      phase: "prospect-then-find",
+      proofSystem: bls ? "groth16-bls12-381" : undefined,
+      planetHash: "11",
+      biomebase: "18",
+      circuit: { x: "1" },
+    });
+  expect(
+    submitBrowserOrder(
+      { ...ui, getHashConfig: () => ({ bls }) } as GameUIManager,
+      text,
+    ),
+  ).toBe(true);
+  await vi.waitFor(() => expect(pendingAction()).toBeUndefined());
+  expect(sim.mock.calls.map(([c]) => c.blockTag)).toEqual([
+    "pending",
+    "pending",
+  ]);
+  expect(estimate.mock.calls.map(([c]) => c.args)).toEqual(
+    sim.mock.calls.map(([c]) => c.args),
+  );
+  expect(write.mock.calls.map(([c]) => c.gas)).toEqual([900000n, 2000000n]);
+});
+
+it.each([
+  "chargeArtifact",
+  "activateArtifact",
+  "shutdownArtifact",
+  "destroy",
+  "destroyBls",
+])(
+  "routes %s through the authorized device with the correct fee and system",
+  async (name) => {
+    const account = privateKeyToAccount(generatePrivateKey());
+    sessions.switchSession({ player, world, account, expires: 123 });
+    const bls = name !== "destroy";
+    const impact = name.startsWith("destroy");
+    const game = { ...ui, getHashConfig: () => ({ bls }) } as GameUIManager;
+    vi.spyOn(SnarkArgsHelper, "proveCircuit").mockResolvedValue({
+      proof: {
+        pi_a: ["1", "2", "1"],
+        pi_b: [
+          ["3", "4"],
+          ["5", "6"],
+          ["1", "0"],
+        ],
+        pi_c: ["7", "8", "1"],
+      },
+      publicSignals: ["11", "17", "10", "10", "1", "2", "8192", "0", "0"],
+    } as Awaited<ReturnType<typeof SnarkArgsHelper.proveCircuit>>);
+    vi.spyOn(sessions, "grantState").mockResolvedValue({
+      control: world,
+      authorized: true,
+      balance: 1n,
+      expires: 123,
+    });
+    const sim = vi
+      .spyOn(sessions.chain, "simulateContract")
+      .mockResolvedValue({ request: {} } as never);
+    const write = vi
+      .spyOn(sessions.wallet, "writeContract")
+      .mockResolvedValue(zeroHash);
+    vi.spyOn(sessions.chain, "waitForTransactionReceipt").mockResolvedValue({
+      status: "success",
+    } as never);
+    const input = impact
+      ? {
+          call: name,
+          action: "land",
+          namespace: "atf.1",
+          system: "ProxySystem",
+          valueWei: "0",
+          dataKind: "reveal",
+          targetHash: "11",
+          proofSystem: bls ? "groth16-bls12-381" : undefined,
+          circuit: { x: "10" },
+        }
+      : { call: "df__" + name, valueWei: "123", dataKind: "empty" };
+    const text = (patch = {}) =>
+      "DARKFOREST_USE_ARTIFACT\n" +
+      JSON.stringify({ planetHash: "42", artifactId: "7", ...input, ...patch });
+    if (impact) {
+      expect(submitBrowserOrder(game, text({ namespace: "atf.6" }))).toBe(
+        false,
+      );
+      expect(submitBrowserOrder(game, text({ valueWei: "1" }))).toBe(false);
+    }
+    expect(submitBrowserOrder(game, text())).toBe(true);
+    await vi.waitFor(() => expect(pendingAction()).toBeUndefined());
+    expect(write).toHaveBeenCalledOnce();
+    const call = sim.mock.calls[0][0];
+    expect(call).toMatchObject({
+      functionName: "callFrom",
+      account,
+      address: world,
+      value: impact ? 0n : 123n,
+      blockTag: "pending",
+    });
+    expect(call.args?.slice(0, 2)).toEqual([
+      player,
+      impact ? PINK_BOMB_SYSTEM_ID : ARTIFACT_SYSTEM_ID,
+    ]);
+    const data = call.args?.[2] as `0x${string}`;
+    const decoded = decodeFunctionData({
+      abi: impact ? PINK_BOMB_SYSTEM_ABI : ARTIFACT_SYSTEM_ABI,
+      data,
+    });
+    expect(decoded.functionName).toBe(name);
+    if (impact) {
+      expect(data.slice(0, 10)).toBe(bls ? "0xf52b85bd" : "0x36e0928f");
+      expect(decoded.args?.[0]).toBe(7n);
+      expect(decoded.args?.[2]).toMatchObject({ planetHash: 11n });
+    } else expect(decoded.args?.slice(0, 2)).toEqual([42n, 7n]);
+  },
+);

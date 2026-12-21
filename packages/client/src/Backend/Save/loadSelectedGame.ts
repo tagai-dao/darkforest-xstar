@@ -258,7 +258,7 @@ export async function loadSelectedGame(
         detail: t("链上读不到这只钱包的出生星。"),
       };
     }
-    if (!playedSaveBelongsToChain(true, spawnPlanet)) {
+    if (!playedSaveBelongsToChain(save.homeLocations, spawnPlanet)) {
       return { ok: false, reason: "ended", ...endedGameNotice };
     }
   }

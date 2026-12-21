@@ -409,7 +409,7 @@ const MaterialsGrid = styled.div`
   grid-template-columns: 1fr 1fr;
   gap: 1px;
   background-color: transparent;
-  border: 1px solid ${dfstyles.colors.borderDarker};
+  border: 1px solid var(--planet-line, ${dfstyles.colors.borderDarker});
   border-radius: 4px;
   overflow: hidden;
 `;
@@ -419,10 +419,10 @@ const MaterialItem = styled.div`
   align-items: center;
   justify-content: space-between;
   padding: 4px 10px;
-  background-color: ${dfstyles.colors.backgroundlight};
+  background-color: var(--planet-cell, ${dfstyles.colors.backgroundlight});
   min-height: 20px;
-  border-right: 1px solid ${dfstyles.colors.borderDarker};
-  border-bottom: 1px solid ${dfstyles.colors.borderDarker};
+  border-right: 1px solid var(--planet-line, ${dfstyles.colors.borderDarker});
+  border-bottom: 1px solid var(--planet-line, ${dfstyles.colors.borderDarker});
 
   &:nth-child(even) {
     border-right: none;

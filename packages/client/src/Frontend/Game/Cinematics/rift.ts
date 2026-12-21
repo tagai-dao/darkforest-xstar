@@ -68,7 +68,7 @@ export function rift(
 ) {
   const { hole, gas, photon } = blackHole(scene);
   const color = new T.Color(
-    material === 0
+    material <= 0
       ? "#cdeaff"
       : getMaterialColor(material as MaterialType).slice(0, 7),
   );

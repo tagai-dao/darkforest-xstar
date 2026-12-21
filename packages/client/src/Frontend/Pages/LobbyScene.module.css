@@ -76,7 +76,7 @@
 .foot :is(button, a):hover {
   color: var(--lobby-accent);
 }
-.bar :is(.menu, .actions) svg,
+.bar .actions svg,
 .foot svg,
 .genre svg {
   width: 24px;
@@ -109,38 +109,45 @@
   right: 0;
   transform: scaleX(-1) skewX(34deg);
 }
+.brand {
+  grid-column: 2;
+}
 .brand svg {
   width: 102px;
-}
-.menu {
-  position: relative;
-  justify-self: start;
-}
-.links {
-  position: absolute;
-  display: grid;
-  width: 195px;
-  top: calc(100% + 8px);
-  padding: 8px;
-  background: #0b102bf5;
-  border: 1px solid #b9b5ff55;
-  border-radius: 16px;
-  box-shadow: 0 12px 50px #03041688;
-}
-.links a {
-  justify-content: flex-start;
-  padding: 0 16px;
-  border-radius: 10px;
-}
-.links a:hover {
-  background: #7572d232;
 }
 .actions {
   justify-self: end;
   display: flex;
-  gap: 30px;
+  gap: 22px;
+  align-items: center;
+  white-space: nowrap;
 }
-.actions a:last-child {
+.actions .market {
+  color: var(--lobby-accent);
+  white-space: nowrap;
+}
+@media (max-width: 1180px) {
+  .actions {
+    gap: 16px;
+  }
+  .bar .actions a:first-child {
+    display: none;
+  }
+}
+@media (max-width: 920px) {
+  .bar .actions a:last-of-type {
+    display: none;
+  }
+}
+.actions label select {
+  min-height: 40px;
+  padding-inline: 10px;
+  border-radius: 24px;
+  border-color: #ffffff85;
+  background: #111330cc;
+  color-scheme: dark;
+}
+.actions a:last-of-type {
   background: #11133066;
   border: 1px solid #ffffff85;
   border-radius: 30px;
@@ -444,8 +451,16 @@
   }
 }
 @media (max-width: 800px) {
-  .actions a:first-child {
-    display: none;
+  .actions {
+    display: contents;
+  }
+  .actions .market {
+    grid-area: 1 / 1;
+    justify-self: start;
+  }
+  .actions label {
+    grid-area: 1 / 3;
+    justify-self: end;
   }
   .main {
     padding-left: 0;
@@ -493,12 +508,7 @@
   .brand svg {
     width: 70px;
   }
-  .actions a:last-child {
-    padding-inline: 0;
-    border: 0;
-    background: none;
-    gap: 4px;
-  }
+
   .main {
     display: flex;
     flex-direction: column;
@@ -550,12 +560,4 @@
     background: linear-gradient(90deg, #05092b90, transparent 68%),
       linear-gradient(0deg, #07092699, transparent 30%);
   }
-}
-
-.language {
-  display: grid;
-  gap: 7px;
-  margin: 4px 8px 0;
-  padding: 10px 4px 4px;
-  border-top: 1px solid #b9b5ff35;
 }

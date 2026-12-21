@@ -64,6 +64,7 @@ export function ManageJunkButton({
     }
     const hashConfig = uiManager.getHashConfig();
     const text = formatAddJunkOrder({
+      bls: hashConfig.bls,
       planetId: planet.locationId,
       x: planet.location.coords.x,
       y: planet.location.coords.y,
@@ -96,9 +97,9 @@ export function ManageJunkButton({
       return;
     }
     return planet.junkOwner === account;
-  }, [planet]);
+  }, [planet, account]);
 
-  // 页面不清除。复制清除单，agent 读到后直接调用 df__clearJunk。
+  // Browser sessions submit directly; Agent mode copies the order.
   const clearJunk = useCallback(() => {
     if (!planet) {
       return;
@@ -108,6 +109,8 @@ export function ManageJunkButton({
       ownsPlanet: planet.owner.toLowerCase() === account?.toLowerCase(),
       entryFeeWei: uiManager.getGameManager().getTransactionFee(),
     });
+    if (submitBrowserOrder(uiManager, text, "clear:" + planet.locationId))
+      return;
     void copyText(text).then((copied) => {
       UIEmitter.getInstance().emit(UIEmitterEvent.MoveOrderCopied, {
         text,
@@ -143,7 +146,7 @@ export function ManageJunkButton({
           onClick={handleAction}
           onShortcutPressed={handleAction}
           aria-busy={submitting}
-          disabled={(!!pending && !!preAddJunkCheck) || adding || clearing}
+          disabled={!!pending || adding || clearing}
         >
           {preAddJunkCheck && (
             <TextWrapper>
@@ -159,7 +162,9 @@ export function ManageJunkButton({
 
           {preClearJunkCheck && (
             <TextWrapper>
-              {clearing ? (
+              {pending === "clear:" + planet?.locationId ? (
+                <OrderSpinner />
+              ) : clearing ? (
                 <LoadingSpinner initialText="Clearing Junk..." />
               ) : (
                 t("取消登记")

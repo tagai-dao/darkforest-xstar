@@ -1,4 +1,13 @@
-import { WalletStatus, StatusStack } from "./BrowserWallet";
+import { LocalStake } from "./LocalStake";
+import {
+  localGame,
+  copyMode,
+  localSend,
+  subscribeMode,
+} from "@backend/BrowserWallet/tagai";
+import { useSyncExternalStore as useMode } from "react";
+import { encodeFunctionData as encodeClaim, parseAbi as claimAbi } from "viem";
+import { confirmedExchange } from "@backend/BrowserWallet/exchange";
 import { CONTRACT_PRECISION, EMPTY_ADDRESS } from "@df/constants";
 import { formatWholeToken, getMaterialScoreMultiplier } from "@df/gamelogic";
 import { locationIdFromHexStr } from "@df/serde";
@@ -19,13 +28,14 @@ import {
 } from "../../Backend/GameLogic/moveOrder";
 import { engineConsts } from "../../Shared/renderer/EngineConsts";
 import Viewport from "../Game/Viewport";
-import { mapPanel } from "../Styles/mapPanel";
+import { mapPanel, PanelBody } from "../Styles/mapPanel";
 import { useUIManager } from "../Utils/AppHooks";
 import { getMaterialColor } from "../Utils/materialColor";
 import UIEmitter, {
   type GuidedOrderKind,
   UIEmitterEvent,
 } from "../Utils/UIEmitter";
+import { StatusStack, WalletStatus } from "./BrowserWallet";
 import { BuyJunkOrderPanel } from "./BuyJunkOrderPanel";
 import {
   readRewardClaimQuote,
@@ -52,12 +62,15 @@ import {
 } from "./OwnedPlanetsPanel";
 import { StakedNftPreview } from "./StakedNftPreview";
 import { TokenPurchase } from "./TokenPurchase";
+import { useLiveKills } from "./useLiveKills";
+import { useFinalArtifacts } from "./useFinalArtifacts";
 
 const InfoPanel = styled.div`
   box-sizing: border-box;
   min-height: 0;
   padding: 12px 14px;
-  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
   ${mapPanel}
   font-size: 12px;
   line-height: 1.7;
@@ -89,6 +102,7 @@ const HomeNotice = styled.div`
 `;
 
 const TitleRow = styled.div`
+  flex: none;
   display: flex;
   align-items: baseline;
   gap: 10px;
@@ -216,11 +230,6 @@ const ScoreValue = styled.dd`
   font-size: 20px;
   font-weight: 800;
   line-height: 1.4;
-`;
-
-const KillValue = styled.dd`
-  color: #ffbf9b;
-  font-weight: 650;
 `;
 
 const ResourceLine = styled.div`
@@ -353,7 +362,6 @@ type WalletFacts = {
   junkLimit?: number;
   // PlayerScore 与提取量同一单位。这里除以 1000，和银的显示一致。
   score?: number;
-  kills?: number;
   materials: MaterialLine[];
 };
 
@@ -455,7 +463,7 @@ export function PublicGameStatus({
   const refreshAccount = useRef<(() => Promise<void>) | undefined>(undefined);
   const {
     network: { publicClient, worldAddress },
-    components: { DFXStarConfig, GamePassNFT, RevealedPlanet },
+    components: { DFXStarConfig, GamePassNFT, GameEnded, RevealedPlanet },
   } = useMUD();
   const revealedEntities = useEntityQuery([Has(RevealedPlanet)]);
   const revealedPlanets = useMemo(() => {
@@ -469,10 +477,15 @@ export function PublicGameStatus({
     });
   }, [revealedOpen, revealedEntities, uiManager]);
   const closeRevealed = useCallback(() => setRevealedOpen(false), []);
+  const copying = useMode(subscribeMode, () => copyMode);
+  const manual = localGame && !copying;
   const star = useComponentValue(DFXStarConfig, singletonEntity);
+  const ended = useComponentValue(GameEnded, singletonEntity)?.ended;
   const pass = useComponentValue(GamePassNFT, singletonEntity);
   const account = uiManager.getAccount()?.toLowerCase() as Address | undefined;
+  const kills = useLiveKills(account);
   const guild = useCurrentGuild(account);
+  const finalArtifacts = useFinalArtifacts(!!ended, facts.artifacts, account);
   const noGuildLabel = guild.ready ? t("未加入") : t("同步中…");
   const claimKey = [publicClient.uid, worldAddress, account].join(":");
   const currentClaim = claimCopy?.key === claimKey ? claimCopy : undefined;
@@ -536,15 +549,32 @@ export function PublicGameStatus({
         }
       }
     };
+    const exchange = confirmedExchange.subscribe((event) => {
+      if (
+        event.player.toLowerCase() === account.toLowerCase() &&
+        event.world.toLowerCase() === worldAddress.toLowerCase()
+      )
+        void read();
+    });
     refreshAccount.current = read;
     void read();
     const timer = window.setInterval(() => void read(), 30_000);
     return () => {
       stopped = true;
+      exchange.unsubscribe();
       refreshAccount.current = undefined;
       window.clearInterval(timer);
     };
-  }, [account, aipro, community, locker, pool, publicClient, readKey]);
+  }, [
+    account,
+    aipro,
+    community,
+    locker,
+    pool,
+    publicClient,
+    readKey,
+    worldAddress,
+  ]);
 
   const refresh = () => {
     if (refreshing) {
@@ -592,7 +622,30 @@ export function PublicGameStatus({
       if (!isActiveGame())
         throw new RewardClaimQuoteError(t("当前钱包或 World 已变化，请重试"));
 
-      if (kind === "game") {
+      if (manual) {
+        if (kind === "game")
+          await localSend(
+            quote.pool,
+            encodeClaim({
+              abi: claimAbi(["function claimExternalRewards() payable"]),
+              functionName: "claimExternalRewards",
+            }),
+            quote.valueWei,
+          );
+        else
+          await localSend(
+            quote.community,
+            encodeClaim({
+              abi: claimAbi([
+                "function withdrawPoolsRewards(address[]) payable",
+              ]),
+              functionName: "withdrawPoolsRewards",
+              args: [[quote.pool]],
+            }),
+            quote.valueWei,
+          );
+        refresh();
+      } else if (kind === "game") {
         copyOrder(
           formatClaimRewardsOrder(quote),
           t("已复制游戏奖励领取单，直接粘贴给 agent"),
@@ -669,10 +722,7 @@ export function PublicGameStatus({
             next.junkUsed = player.junk;
             next.junkLimit = player.junkLimit;
             if (player.score !== undefined) {
-              next.score = Math.floor(player.score / CONTRACT_PRECISION);
-            }
-            if (player.kills !== undefined) {
-              next.kills = Math.floor(player.kills / CONTRACT_PRECISION);
+              next.score = player.score / CONTRACT_PRECISION;
             }
           }
         }
@@ -691,7 +741,6 @@ export function PublicGameStatus({
         next.junkUsed,
         next.junkLimit,
         next.score,
-        next.kills,
         next.silver,
         next.materials
           .map((material) => `${material.id}:${material.amount}`)
@@ -731,7 +780,7 @@ export function PublicGameStatus({
           </CollapseButton>
         </TitleRow>
         {!collapsed && (
-          <>
+          <PanelBody>
             <InfoGroup role="group" aria-label={t("垃圾额度和奖励")}>
               <RewardLine>
                 <span>{t("垃圾额度")}</span>
@@ -754,7 +803,9 @@ export function PublicGameStatus({
               </RewardLine>
               <RewardLine data-guide-target="game-rewards">
                 <span>{t("游戏奖励")}</span>
-                <span>{reward ? wholeAipro(reward.game) : "..."} AIPRO</span>
+                <span>
+                  {reward ? wholeAipro(reward.game) : "..."} {tokenSymbol}
+                </span>
                 <ClaimButton
                   type="button"
                   data-guide-target="claim-game-rewards"
@@ -770,7 +821,7 @@ export function PublicGameStatus({
                   {reward?.communityPending === undefined
                     ? "..."
                     : wholeAipro(reward.communityPending)}{" "}
-                  AIPRO
+                  {tokenSymbol}
                 </span>
                 <ClaimButton
                   type="button"
@@ -839,6 +890,17 @@ export function PublicGameStatus({
               >
                 {wallet ? formatNativeBalance(wallet.native) : "—"}
               </dd>
+              <dt>{t("已入池积分")}</dt>
+              <dd>{reward ? formatUnits(reward.stakedScore, 3) : "—"}</dd>
+              <dt>{t("待入池积分")}</dt>
+              <dd>
+                {reward && facts.score !== undefined
+                  ? Math.max(
+                      0,
+                      facts.score - Number(reward.stakedScore) / 1000,
+                    ).toLocaleString()
+                  : "—"}
+              </dd>
               <dt>{t("质押 NFT ID")}</dt>
               <dd>
                 {wallet &&
@@ -868,6 +930,33 @@ export function PublicGameStatus({
                 ) : (
                   stakedNftLabel
                 )}
+                {account &&
+                  locker &&
+                  (typeof stakedNftId === "bigint" ||
+                    (!ended && stakedNftId === null)) &&
+                  (manual && aipro ? (
+                    <LocalStake
+                      player={account}
+                      locker={locker as Address}
+                      token={aipro as Address}
+                      staked={stakedNftId}
+                      refresh={refresh}
+                    />
+                  ) : (
+                    <WalletAction
+                      type="button"
+                      onClick={() =>
+                        copyOrder(
+                          `请核对 BSC World ${worldAddress}、钱包 ${account} 和保管合约 ${locker}，${typeof stakedNftId === "bigint" ? "取回 NFT #" + stakedNftId + "，矿池份额将清零，已赚奖励保留" : "用当前游戏玩家的主钱包地址作为质押地址，预览质押一枚本局 NFT，确认后执行"}。`,
+                          t("已复制 NFT 操作指令"),
+                        )
+                      }
+                    >
+                      {typeof stakedNftId === "bigint"
+                        ? t("复制取回指令")
+                        : t("复制质押指令")}
+                    </WalletAction>
+                  ))}
               </dd>
             </WalletDetails>
             {currentRead?.failed && (
@@ -913,7 +1002,11 @@ export function PublicGameStatus({
                   setArtifactsOpen((open) => !open);
                 }}
               >
-                <AssetValue>{whole(facts.artifacts.length)}</AssetValue>
+                <AssetValue>
+                  {finalArtifacts.checking || finalArtifacts.failed
+                    ? "—"
+                    : whole(finalArtifacts.rows.length)}
+                </AssetValue>
                 <AssetLabel>{t("神器")}</AssetLabel>
               </OpenButton>
               <OpenButton
@@ -944,7 +1037,22 @@ export function PublicGameStatus({
                 )}
               </ScoreValue>
               <dt title={t("累计摧毁的敌方人口")}>{t("击杀")}</dt>
-              <KillValue>{whole(facts.kills)}</KillValue>
+              <ScoreValue
+                title={
+                  kills?.pending
+                    ? t(
+                        "含已抵达、待链上结算的预计击杀 {0}",
+                        formatUnits(kills.pending, 3),
+                      )
+                    : undefined
+                }
+              >
+                {kills ? (
+                  <RippleText text={kills.total.toLocaleString("zh-CN")} />
+                ) : (
+                  "..."
+                )}
+              </ScoreValue>
             </CombatStats>
             <InfoGroup role="group" aria-label={t("银和材料")}>
               <SilverLine>
@@ -973,7 +1081,7 @@ export function PublicGameStatus({
                 ))
               )}
             </InfoGroup>
-          </>
+          </PanelBody>
         )}
       </Panel>
       {planetsOpen && (
@@ -987,7 +1095,11 @@ export function PublicGameStatus({
       )}
       {artifactsOpen && (
         <OwnedArtifactsPanel
-          artifacts={facts.artifacts}
+          artifacts={finalArtifacts.rows}
+          ended={!!ended}
+          checking={finalArtifacts.checking}
+          failed={finalArtifacts.failed}
+          retry={finalArtifacts.retry}
           onClose={() => setArtifactsOpen(false)}
         />
       )}

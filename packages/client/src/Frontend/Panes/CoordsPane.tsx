@@ -1,116 +1,62 @@
-import type { WorldCoords } from "@df/types";
-import { SpaceType } from "@df/types";
+import type { CanvasCoords } from "@df/types";
 import { t } from "@frontend/i18n/locale";
-import React, { useState } from "react";
+import { useEffect, useRef } from "react";
 import styled from "styled-components";
 
-import type GameUIManager from "../../Backend/GameLogic/GameUIManager";
+import { mapPanel } from "../Styles/mapPanel";
 import { useUIManager } from "../Utils/AppHooks";
 import UIEmitter, { UIEmitterEvent } from "../Utils/UIEmitter";
 
-class CoordsText extends React.Component<
-  {
-    uiManager: GameUIManager | undefined;
-  },
-  never
-> {
-  private coordsRef = React.createRef<HTMLSpanElement>();
-  private spacetypeRef = React.createRef<HTMLSpanElement>();
-  private uiEmitter = UIEmitter.getInstance();
+const Readout = styled.div`
+  ${mapPanel}
+  padding: 5px 12px;
+  border-radius: 9px;
+  font-size: 12px;
+  color: #aec3dd;
+  white-space: nowrap;
 
-  componentDidMount() {
-    this.uiEmitter.on(UIEmitterEvent.WorldMouseMove, this.update);
+  span {
+    margin-left: 8px;
+    font: 600 13px/18px ui-monospace, monospace;
+    color: #80fce1;
   }
-
-  componentWillUnmount() {
-    this.uiEmitter.removeListener(UIEmitterEvent.WorldMouseMove, this.update);
-  }
-
-  update = (coords: WorldCoords) => {
-    this.setCoords(coords);
-    this.setSpacetype(coords);
-  };
-
-  setCoords(coords: WorldCoords) {
-    if (this.coordsRef.current) {
-      this.coordsRef.current.innerText = coords
-        ? `(${Math.round(coords.x)}, ${Math.round(coords.y)})`
-        : "(x, y)";
-    }
-  }
-
-  setSpacetype(coords: WorldCoords) {
-    let spacetypeText = "???";
-
-    if (this.props.uiManager) {
-      const per = this.props.uiManager.getSpaceTypePerlin(coords, false);
-      const distFromOrigin = Math.floor(
-        Math.sqrt(coords.x ** 2 + coords.y ** 2),
-      );
-      const spaceType = this.props.uiManager.spaceTypeFromPerlin(
-        per,
-        distFromOrigin,
-      );
-
-      let suff = "";
-      if (spaceType === SpaceType.NEBULA) {
-        suff = "\u00b0 (NEBULA)";
-      } else if (spaceType === SpaceType.SPACE) {
-        suff = "\u00b0 (SPACE)";
-      } else if (spaceType === SpaceType.DEEP_SPACE) {
-        suff = "\u00b0 (DEEP SPACE)";
-      } else if (spaceType === SpaceType.DEAD_SPACE) {
-        suff = "\u00b0 (DEAD SPACE)";
-      }
-
-      spacetypeText = `${Math.floor((16 - per) * 16)}${suff}`;
-    }
-
-    if (this.spacetypeRef.current) {
-      this.spacetypeRef.current.innerText = "TEMP: " + spacetypeText;
-    }
-  }
-
-  render() {
-    return (
-      <>
-        <span ref={this.coordsRef}></span>
-        <span ref={this.spacetypeRef}></span>
-      </>
-    );
-  }
-}
-
-const StyledCoordsPane = styled.div`
-  position: absolute;
-  bottom: 0;
-  right: 64px;
-  padding: 0.5em;
-
-  text-align: right;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-
-  width: 16em;
-  height: 4em;
 `;
 
 export function CoordsPane() {
-  const [hovering, setHovering] = useState<boolean>(false);
-  const [hidden, setHidden] = useState<boolean>(false);
-  const uiManager = useUIManager();
+  const ui = useUIManager();
+  const value = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const events = UIEmitter.getInstance();
+    let frame = 0;
+    let pointer: CanvasCoords | undefined;
+    const render = () => {
+      frame = 0;
+      if (!pointer || !value.current) return;
+      const { x, y } = ui.getViewport().canvasToWorldCoords(pointer);
+      const next = `(${Math.round(x)}, ${Math.round(y)})`;
+      if (value.current.textContent !== next) value.current.textContent = next;
+    };
+    const move = (coords: CanvasCoords) => {
+      pointer = coords;
+      if (!frame) frame = requestAnimationFrame(render);
+    };
+    const clear = () => {
+      pointer = undefined;
+      if (value.current) value.current.textContent = "(—, —)";
+    };
+    events.on(UIEmitterEvent.CanvasMouseMove, move);
+    events.on(UIEmitterEvent.CanvasMouseOut, clear);
+    return () => {
+      cancelAnimationFrame(frame);
+      events.removeListener(UIEmitterEvent.CanvasMouseMove, move);
+      events.removeListener(UIEmitterEvent.CanvasMouseOut, clear);
+    };
+  }, [ui]);
 
   return (
-    <StyledCoordsPane
-      onClick={() => setHidden((b) => !b)}
-      onMouseEnter={() => setHovering(true)}
-      onMouseLeave={() => setHovering(false)}
-    >
-      {hovering && (
-        <span>{hidden ? t("点击显示坐标") : t("点击隐藏坐标")}</span>
-      )}
-      {!hovering && !hidden && <CoordsText uiManager={uiManager} />}
-    </StyledCoordsPane>
+    <Readout>
+      {t("坐标")}
+      <span ref={value}>(—, —)</span>
+    </Readout>
   );
 }

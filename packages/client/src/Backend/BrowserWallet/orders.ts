@@ -1,3 +1,12 @@
+import { identity, localGame, copyMode, localSend, roundWorld } from "./tagai";
+import { parseAbi } from "viem";
+import {
+  describeOrderError,
+  explainFailure,
+  receiptFailure,
+} from "./orderFailure";
+export { describeOrderError } from "./orderFailure";
+import { scoreBatch } from "../GameLogic/batchWithdrawal";
 import { browserAction, waitForAction } from "./history";
 import { beginAction } from "./pending";
 import { confirmedExchange } from "./exchange";
@@ -18,7 +27,18 @@ import {
   revealSnarkZkeyPath,
   buildContractCallArgs,
 } from "@df/snarks";
-import { encodeFunctionData, concatHex, toHex, type Hex } from "viem";
+import {
+  encodeBlsProof,
+  encodeBlsRevealPayload,
+} from "../../Shared/snarks/bls";
+import {
+  encodeAbiParameters,
+  parseAbiParameters,
+  encodeFunctionData,
+  concatHex,
+  toHex,
+  type Hex,
+} from "viem";
 import { t } from "@frontend/i18n/locale";
 import type { GameUIManager } from "../GameLogic/GameUIManager";
 import SnarkArgsHelper from "../Utils/SnarkArgsHelper";
@@ -34,6 +54,10 @@ import {
 } from "./session";
 
 export type Order = {
+  proofSystem?: "groth16-bls12-381";
+  namespace?: string;
+  system?: string;
+  action?: string;
   call: string;
   planetHash: string;
   entryFeeWei?: string;
@@ -44,6 +68,8 @@ export type Order = {
   speedTimes: number;
   defenseTimes: number;
   materialType: number;
+  amounts: string[];
+  points: string;
   amount: string;
   phase: string;
   artifactId: string;
@@ -63,12 +89,17 @@ const circuits = {
   reveal: [revealSnarkWasmPath, revealSnarkZkeyPath],
 } as const;
 async function prove(order: Order, kind: keyof typeof circuits) {
-  const [wasm, key] = circuits[kind];
-  const files = await SnarkArgsHelper.loadCircuitFiles(wasm, key);
-  const { proof, publicSignals } = await window.snarkjs.groth16.fullProve(
+  const bls = order.proofSystem === "groth16-bls12-381";
+  const base = `${import.meta.env.BASE_URL}zk/bls12-381/`;
+  const circuit = kind === "biome" ? "biomebase" : kind;
+  const [wasm, key] = bls
+    ? [base + circuit + ".wasm", base + circuit + ".zkey"]
+    : circuits[kind];
+  const { proof, publicSignals } = await SnarkArgsHelper.proveCircuit(
     order.circuit,
-    files.wasmBuffer,
-    files.zkeyBuffer,
+    wasm,
+    key,
+    bls,
   );
   const [a, b, c] = buildContractCallArgs(proof, publicSignals);
   const signals = publicSignals.map(BigInt);
@@ -84,33 +115,78 @@ async function prove(order: Order, kind: keyof typeof circuits) {
 }
 async function argsFor(name: string, o: Order): Promise<unknown[]> {
   switch (name) {
+    case "moveBls":
     case "move": {
       const { proof, signals } = await prove(o, "move");
+      if (name === "moveBls") {
+        const materials = encodeAbiParameters(
+          parseAbiParameters("(uint8 resourceId,uint256 amount)[]"),
+          [
+            o.materials.map((m) => ({
+              resourceId: m.resourceId,
+              amount: BigInt(m.amount),
+            })),
+          ],
+        );
+        return [
+          encodeBlsProof(proof),
+          signals,
+          BigInt(o.population),
+          BigInt(o.silver),
+          BigInt(o.artifactId),
+          0n,
+          materials,
+        ];
+      }
       return [
         proof,
         signals,
         BigInt(o.population),
         BigInt(o.silver),
-        0n,
+        BigInt(o.artifactId),
         o.materials.map((m) => [m.resourceId, BigInt(m.amount)]),
       ];
     }
+    case "clearJunk":
+      return [BigInt(o.planetHash)];
     case "revertMove":
       return [BigInt(o.moveId), toHex(BigInt(o.toPlanetHash), { size: 32 })];
     case "upgradePlanet":
       return [BigInt(o.planetHash), o.rangeTimes, o.speedTimes, o.defenseTimes];
     case "withdrawSilver":
       return [BigInt(o.planetHash), BigInt(o.amount)];
+    case "withdrawResources": {
+      const amounts = o.amounts.map(BigInt);
+      const score = scoreBatch(BigInt(o.silver), amounts);
+      if (score === 0n || score !== BigInt(o.points))
+        throw Error(t("换分预览不匹配"));
+      return [BigInt(o.planetHash), BigInt(o.silver), amounts];
+    }
     case "withdrawMaterial":
       return [BigInt(o.planetHash), o.materialType, BigInt(o.amount)];
     case "prospectPlanet":
       return [BigInt(o.planetHash)];
+    case "findArtifactBls":
+    case "addJunkBls":
     case "findingArtifact":
     case "addJunk": {
       const { proof, signals } = await prove(o, "biome");
+      if (name === "addJunkBls")
+        return [signals[0], signals[1], encodeBlsProof(proof)];
+      if (name === "findArtifactBls") return [encodeBlsProof(proof), signals];
       return name === "addJunk"
         ? [signals[0], signals[1], proof]
         : [proof, signals];
+    }
+    case "destroyBls":
+    case "destroy": {
+      const { proof, signals } = await prove(o, "reveal");
+      if (signals.length !== 9) throw Error(t("证明与目标星球不匹配"));
+      return [
+        BigInt(o.artifactId),
+        name === "destroyBls" ? encodeBlsProof(proof) : proof,
+        signals,
+      ];
     }
     case "shutdownArtifact":
       return [BigInt(o.planetHash), BigInt(o.artifactId)];
@@ -121,6 +197,13 @@ async function argsFor(name: string, o: Order): Promise<unknown[]> {
         data = toHex(BigInt(o.targetHash), { size: 32 });
       if (o.dataKind === "reveal") {
         const { proof, signals } = await prove(o, "reveal");
+        if (o.proofSystem === "groth16-bls12-381") {
+          return [
+            BigInt(o.planetHash),
+            BigInt(o.artifactId),
+            encodeBlsRevealPayload([...proof, signals]),
+          ];
+        }
         const words = proof.flat(2).map(BigInt).concat(signals);
         if (words.length !== 17) throw Error(t("证明与目标星球不匹配"));
         data = concatHex(words.map((word) => toHex(word, { size: 32 })));
@@ -131,7 +214,39 @@ async function argsFor(name: string, o: Order): Promise<unknown[]> {
       throw Error(t("请交给 Agent 操作"));
   }
 }
-async function send(s: Session, o: Order, name: string) {
+// Tick changes, arrivals and the randomized artifact result can change the
+// execution path between estimation and inclusion inside World.callFrom.
+function gasFloor(name: string): bigint | undefined {
+  switch (name) {
+    case "move":
+    case "moveBls":
+      return 3_500_000n;
+    case "findArtifactBls":
+    case "findingArtifact":
+    case "chargeArtifact":
+    case "activateArtifact":
+    case "destroy":
+    case "destroyBls":
+      return 2_000_000n;
+    case "shutdownArtifact":
+    case "prospectPlanet":
+    case "upgradePlanet":
+    case "clearJunk":
+      return 900_000n;
+  }
+}
+
+export function bufferedGasLimit(estimated: bigint, floor: bigint): bigint {
+  const buffered = estimated + estimated / 3n + 150_000n;
+  return buffered < floor ? floor : buffered;
+}
+
+async function send(
+  s: Session | undefined,
+  o: Order,
+  name: string,
+  valid = () => true,
+) {
   announce(t("正在准备交易…"));
   const args = await argsFor(name, o);
   const data = encodeFunctionData({
@@ -143,25 +258,84 @@ async function send(s: Session, o: Order, name: string) {
     name === "revertMove"
       ? MOVE_SYSTEM_ID
       : get_SystemId_from_FunctionName(name);
+  const value = BigInt(o.entryFeeWei ?? o.valueWei ?? "0");
+  if (!s) {
+    const player = identity()?.address;
+    if (!player || copyMode) throw Error("请先登录");
+    const callData = encodeFunctionData({
+      abi: parseAbi(["function call(bytes32,bytes) payable returns(bytes)"]),
+      functionName: "call",
+      args: [target, data],
+    });
+    const hash = await localSend(roundWorld, callData, value);
+    await waitForAction(
+      { player, world: roundWorld },
+      browserAction(name, hash, o),
+    );
+    announce("本地交易已确认 · " + hash.slice(0, 10));
+    return hash;
+  }
   const state = await grantState(s, s.account.address);
   if (!state.authorized) {
     if (session() === s) switchSession();
     throw Error(t("授权已失效"));
   }
-  const value = BigInt(o.entryFeeWei ?? o.valueWei ?? "0");
-  const { request } = await chain.simulateContract({
+  const floor = gasFloor(name);
+  const call = {
     address: s.world,
     abi: worldAbi,
     functionName: "callFrom",
     args: [s.player, target, data],
     account: s.account,
     value,
-  });
-  if (session() !== s) throw Error(t("授权已失效"));
-  const hash = await wallet.writeContract(request);
+  } as const;
+  const pending = floor !== undefined ? { blockTag: "pending" as const } : {};
+  const { request } = await chain
+    .simulateContract({ ...call, ...pending })
+    .catch(async (error) => {
+      const message = await explainFailure(error, s.world, o);
+      if (message) throw Error(message);
+      throw error;
+    });
+  const gas =
+    floor === undefined
+      ? undefined
+      : bufferedGasLimit(
+          await chain.estimateContractGas({ ...call, ...pending }),
+          floor,
+        );
+  if (!valid() || session() !== s) throw Error(t("授权已失效"));
+  const hash = await wallet.writeContract(gas ? { ...request, gas } : request);
   announce(t("已提交，等待链上确认") + " · " + hash.slice(0, 10));
   const receipt = await waitForAction(s, browserAction(name, hash, o));
-  if (receipt.status !== "success") throw Error(t("交易未成功"));
+  if (receipt.status !== "success") {
+    throw Error(
+      await receiptFailure(
+        (limit) =>
+          chain.simulateContract({
+            ...call,
+            gas: limit,
+            blockNumber: receipt.blockNumber,
+          }),
+        gas,
+        s.world,
+        o,
+        receipt.blockNumber,
+        hash,
+      ),
+    );
+  }
+  if (name === "withdrawResources") {
+    confirmedExchange.next({
+      player: s.player,
+      world: s.world,
+      hash,
+      planet: locationIdFromDecStr(o.planetHash),
+      material: -1,
+      amount: 0n,
+      points: BigInt(o.points),
+    });
+  }
   if (name === "withdrawSilver" || name === "withdrawMaterial") {
     const material = name === "withdrawSilver" ? 0 : o.materialType;
     const amount = BigInt(o.amount);
@@ -182,6 +356,7 @@ async function send(s: Session, o: Order, name: string) {
     });
   }
   announce(t("链上已确认") + " · " + hash.slice(0, 10));
+  return hash;
 }
 
 export function submitBrowserOrder(
@@ -190,18 +365,55 @@ export function submitBrowserOrder(
   action?: string,
 ) {
   const s = session();
+  if (localGame && copyMode) return false;
+  const main = identity();
+  const scope = s ?? (main && { player: main.address, world: roundWorld });
   if (
-    !s ||
-    ui.getAccount()?.toLowerCase() !== s.player.toLowerCase() ||
-    ui.getContractAddress().toLowerCase() !== s.world.toLowerCase()
+    !scope ||
+    ui.getAccount()?.toLowerCase() !== scope.player.toLowerCase() ||
+    ui.getContractAddress().toLowerCase() !== scope.world.toLowerCase()
   )
     return false;
   const o = JSON.parse(text.slice(text.indexOf("\n") + 1)) as Order;
+  const impact = o.call === "destroyBls" || o.call === "destroy";
+  if (impact || o.action === "land") {
+    if (
+      !impact ||
+      o.action !== "land" ||
+      o.namespace !== "atf.1" ||
+      o.system !== "ProxySystem" ||
+      o.dataKind !== "reveal" ||
+      !o.circuit ||
+      o.valueWei !== "0" ||
+      o.entryFeeWei !== undefined ||
+      (o.call === "destroyBls") !== !!ui.getHashConfig().bls
+    )
+      return false;
+  } else if (o.call === "df__destroy" || o.call === "df__destroyBls")
+    return false;
   if (
-    !o.call.startsWith("df__") ||
-    (o.call === "df__move" && (o.artifactId !== "0" || o.population === "0"))
+    (!impact && !o.call.startsWith("df__")) ||
+    ((o.call === "df__move" || o.call === "df__moveBls") &&
+      (!/^[1-9][0-9]*$/.test(o.population) ||
+        !/^(0|[1-9][0-9]{0,9})$/.test(o.artifactId) ||
+        BigInt(o.artifactId) > 0xffffffffn))
   )
     return false;
+  if (o.circuit) {
+    const bls = !!ui.getHashConfig().bls;
+    if (bls !== (o.proofSystem === "groth16-bls12-381")) return false;
+    if (o.dataKind !== "reveal" && bls !== o.call.endsWith("Bls")) return false;
+  }
+  // Cancelling must not fall through to copying an Agent order.
+  if (
+    o.call === "df__clearJunk" &&
+    !window.confirm(
+      t(
+        "确认取消登记？若执行时仍拥有这颗星球，将放弃所有权并清零全部升级，已花的银不退。",
+      ),
+    )
+  )
+    return true;
   const release = beginAction(action ?? o.call);
   if (!release) {
     announce(t("上一笔操作确认后请重试"));
@@ -209,10 +421,35 @@ export function submitBrowserOrder(
   }
   const run = async () => {
     if (o.phase === "prospect-then-find") await send(s, o, "prospectPlanet");
-    await send(s, o, o.call.slice(4));
+    await send(s, o, impact ? o.call : o.call.slice(4));
   };
   void run()
-    .catch((e) => announce(e.shortMessage || e.message || t("交易未成功")))
+    .catch((e) => announce(describeOrderError(e)))
     .finally(release);
   return true;
+}
+
+export async function agentOrder(order: Order, valid: () => boolean) {
+  const s = session();
+  if (
+    !s ||
+    !valid() ||
+    !localGame ||
+    s.player.toLowerCase() !== identity()?.address.toLowerCase() ||
+    s.world.toLowerCase() !== roundWorld.toLowerCase()
+  )
+    throw Error("代理未授权");
+  if (
+    !/^df__(moveBls|revertMove|addJunkBls|clearJunk|upgradePlanet|withdrawResources|withdrawSilver|withdrawMaterial|prospectPlanet|findArtifactBls|chargeArtifact|activateArtifact|shutdownArtifact)$/.test(
+      order.call,
+    )
+  )
+    throw Error("不支持此操作");
+  const release = beginAction(order.call);
+  if (!release) throw Error("有待确认交易");
+  try {
+    return await send(s, order, order.call.slice(4), valid);
+  } finally {
+    release();
+  }
 }

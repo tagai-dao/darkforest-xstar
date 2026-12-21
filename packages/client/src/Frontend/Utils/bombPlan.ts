@@ -1,4 +1,3 @@
-import { getRange } from "@df/gamelogic";
 import type { LocationId, Planet, WorldCoords } from "@df/types";
 import { t } from "@frontend/i18n/locale";
 
@@ -8,6 +7,23 @@ import type { ArtifactProgress } from "../Components/ownedArtifacts";
 export const BOMB_RANGE_MULTIPLIER = 0.5;
 /** 炸弹到达后，这么多 tick 内才能摧毁 */
 export const BOMB_DESTROY_WINDOW = 300;
+export function bombFlightPosition(
+  from: WorldCoords,
+  to: WorldCoords,
+  departure: number,
+  arrival: number,
+  tick: number,
+) {
+  const total = arrival - departure;
+  const ratio =
+    total > 0 ? Math.max(0, Math.min(1, (tick - departure) / total)) : 1;
+  return {
+    ratio,
+    x: from.x + (to.x - from.x) * ratio,
+    y: from.y + (to.y - from.y) * ratio,
+  };
+}
+
 /** 每一档稀有度的摧毁半径 */
 const BLAST_RADIUS_PER_RARITY = 500;
 
@@ -17,9 +33,12 @@ const BLAST_RADIUS_PER_RARITY = 500;
  * 反过来就是：距离 < 射程 × log2(20 × 当前能量 / 能量上限)，和星球的射程圈同一个公式。
  */
 export function bombReachRadius(planet: Planet): number {
-  if (planet.energyCap <= 0) return 0;
-  const percent = (planet.energy / planet.energyCap) * 100;
-  return getRange(planet, percent, BOMB_RANGE_MULTIPLIER);
+  if (planet.energyCap <= 0 || planet.energy <= 0) return 0;
+  // MULTIPLY_RANGE uses integer division before the cost is calculated.
+  const range = Math.floor(planet.range * BOMB_RANGE_MULTIPLIER);
+  return (
+    range * Math.max(0, Math.log2((20 * planet.energy) / planet.energyCap))
+  );
 }
 
 /** 摧毁半径：普通 500 / 稀有 1000 / 史诗 1500 / 传说 2000 / 神话 2500 */
@@ -163,7 +182,11 @@ export function bombSteps(phase: BombPhase): BombStep[] {
     let state: BombStepState = "todo";
     if (index < active) state = "done";
     else if (index === active) state = failed ? "expired" : "active";
-    return { key, label, state };
+    return {
+      key,
+      label: phase === "flying" && key === "launch" ? t("飞行") : label,
+      state,
+    };
   });
 }
 

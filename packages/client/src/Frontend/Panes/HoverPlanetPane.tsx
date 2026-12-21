@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { snips } from "../Styles/dfstyles";
 import {
@@ -18,6 +18,24 @@ export function HoverPlanetPane() {
   const hoverWrapper = useHoverPlanet(uiManager);
   const hovering = hoverWrapper.value;
   const selected = useSelectedPlanet(uiManager).value;
+
+  const getFocus = useCallback(() => {
+    const coords = uiManager.getHoveringOverCoords();
+    if (!hovering || !coords) return;
+    const view = uiManager.getViewport();
+    const origin = view.canvas.getBoundingClientRect();
+    const point = view.worldToCanvasCoords(coords);
+    return {
+      x: point.x + origin.left,
+      y: point.y + origin.top,
+      radius: view.worldToCanvasDist(
+        uiManager.getRadiusOfPlanetLevel(hovering.planetLevel),
+      ),
+      rows:
+        (hovering.materials?.filter((m) => m && m.materialAmount > 0).length ??
+          0) + Number(hovering.silverGrowth > 0 || hovering.silver > 0),
+    };
+  }, [uiManager, hovering]);
 
   const [sending, setSending] = useState<boolean>(false);
 
@@ -48,6 +66,8 @@ export function HoverPlanetPane() {
 
   return (
     <HoverPane
+      planet
+      getFocus={getFocus}
       style={
         // eslint-disable-next-line no-nested-ternary
         hovering?.destroyed

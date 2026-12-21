@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   BOMB_DESTROY_WINDOW,
   bombBlastRadius,
+  bombFlightPosition,
   bombDestroyWindowOpen,
   bombPhase,
   bombReachRadius,
@@ -21,6 +22,12 @@ describe("bombReachRadius", () => {
   it("能量满时：射程 × log2(20) × 0.5（激活时射程减半）", () => {
     const reach = bombReachRadius(planetOf(1000, 1000, 100));
     expect(reach).toBeCloseTo(Math.log2(20) * 100 * 0.5);
+  });
+
+  it("发射时奇数射程减半向下取整", () => {
+    expect(bombReachRadius(planetOf(1000, 1000, 101))).toBeCloseTo(
+      50 * Math.log2(20),
+    );
   });
 
   it("能量越少飞得越近", () => {
@@ -236,5 +243,19 @@ describe("planetsInBlast", () => {
       500,
     );
     expect(result).toEqual([center, near, edge]);
+  });
+});
+
+describe("bomb flight", () => {
+  const from = { x: 705, y: -893 },
+    to = { x: -1648, y: -2319 };
+  const at = (tick: number) =>
+    bombFlightPosition(from, to, 97365440, 97367732, tick);
+  it("matches the on-chain departure, midpoint and arrival", () => {
+    expect(at(97365440)).toEqual({ ...from, ratio: 0 });
+    expect(at(97366586)).toEqual({ x: -471.5, y: -1606, ratio: 0.5 });
+    expect(at(97367732)).toEqual({ ...to, ratio: 1 });
+    expect(at(97367800)).toEqual({ ...to, ratio: 1 });
+    expect(bombFlightPosition(from, to, 5, 5, 5)).toEqual({ ...to, ratio: 1 });
   });
 });

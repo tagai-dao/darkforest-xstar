@@ -40,6 +40,7 @@ export class HomePlanetMinerChunkStore implements ChunkStore {
     this.minedChunkKeys = new Set<string>();
     this.perlinOptions = {
       key: hashConfig.spaceTypeKey,
+      bls: hashConfig.bls,
       scale: hashConfig.perlinLengthScale,
       mirrorX: hashConfig.perlinMirrorX,
       mirrorY: hashConfig.perlinMirrorY,
@@ -111,6 +112,7 @@ class MinerManager extends EventEmitter {
     this.hashConfig = hashConfig;
     this.perlinOptions = {
       key: hashConfig.spaceTypeKey,
+      bls: hashConfig.bls,
       scale: hashConfig.perlinLengthScale,
       mirrorX: hashConfig.perlinMirrorX,
       mirrorY: hashConfig.perlinMirrorY,

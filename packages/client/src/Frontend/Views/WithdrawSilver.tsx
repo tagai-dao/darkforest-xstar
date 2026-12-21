@@ -1,3 +1,4 @@
+import { ScoreStakeNotice } from "../Components/ScoreStakeNotice";
 import { OrderSpinner } from "@frontend/Components/OrderSpinner";
 import { useBrowserMode, useBrowserPending } from "../Utils/useBrowserMode";
 import { submitBrowserOrder } from "@backend/BrowserWallet/orders";
@@ -68,7 +69,7 @@ function SilverInput({
 }) {
   const clickMin = useCallback(() => {
     if (wrapper.value) {
-      const silverMin = Math.floor(wrapper.value.silverCap * 0.2);
+      const silverMin = Math.ceil(wrapper.value.silverCap / 10);
       setAmt(silverMin);
     }
   }, [wrapper, setAmt]);
@@ -161,14 +162,14 @@ export function WithdrawSilver({
       !!(
         wrapper.value &&
         amt &&
-        wrapper.value.silver >= Math.ceil(wrapper.value.silverCap * 0.2) &&
-        amt >= Math.ceil(wrapper.value.silverCap * 0.2)
+        wrapper.value.silver >= Math.ceil(wrapper.value.silverCap / 10) &&
+        amt >= Math.ceil(wrapper.value.silverCap / 10)
       ),
     [wrapper, amt],
   );
 
   if (wrapper.value?.planetType === PlanetType.TRADING_POST) {
-    const minimum = Math.ceil(wrapper.value.silverCap * 0.2);
+    const minimum = Math.ceil(wrapper.value.silverCap / 10);
     const buttonLabel = enough
       ? direct
         ? t("换分")
@@ -176,6 +177,7 @@ export function WithdrawSilver({
       : `Need at least ${minimum} silver to withdraw`;
     return (
       <>
+        <ScoreStakeNotice />
         {error && (
           <Row>
             <Red>Error with amount entered.</Red>

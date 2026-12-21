@@ -19,6 +19,8 @@ import {
   TextAnchor,
 } from "@df/types";
 
+import { cannonRoute } from "./CannonRoute";
+import { drawBrackets } from "./planetFocus";
 import { engineConsts } from "./EngineConsts";
 import type { Renderer } from "./Renderer";
 import type { GameGLManager } from "./WebGL/GameGLManager";
@@ -27,7 +29,6 @@ const { orangeA, redA, white, purpleA, blueA, pinkA, sensaichaA } =
   engineConsts.colors;
 const ORIGIN = { x: 0, y: 0 };
 const SELECTION_COLOR: RGBAVec = [110, 236, 223, 245];
-const HOVER_COLOR: RGBAVec = [192, 218, 244, 215];
 
 export function getInnerCircleLabelPosition(
   center: CanvasCoords,
@@ -188,7 +189,7 @@ export class UIRenderer implements UIRendererType {
     if (reachRadius > 1) {
       cR.queueCircleWorld(from, reachRadius, pinkA, 1, 1, true);
       tR.queueTextWorld(
-        `Bomb ${Math.round(reachRadius)}`,
+        `Bomb ${Math.ceil(reachRadius) - 1}`,
         { x: from.x, y: from.y + reachRadius },
         pinkA,
         0,
@@ -216,8 +217,8 @@ export class UIRenderer implements UIRendererType {
       // 在线的中点标出距离，够不到时多写一个提示
       tR.queueTextWorld(
         target.inReach
-          ? `${Math.round(target.distance)}`
-          : `${Math.round(target.distance)} Too far`,
+          ? `${Math.floor(target.distance)}`
+          : `${Math.floor(target.distance)} Too far`,
         {
           x: (from.x + target.coords.x) / 2,
           y: (from.y + target.coords.y) / 2,
@@ -306,12 +307,15 @@ export class UIRenderer implements UIRendererType {
       } else {
         const myPlanet = uiManager.getPlanetWithCoords(from);
         if (myPlanet && isLocatable(myPlanet) && to !== from) {
-          this.queueLaunchVector(
-            from,
-            to,
-            uiManager.isAbandoning() ? orangeA : SELECTION_COLOR,
-            toPlanet,
-          );
+          if (uiManager.localVoyages?.cannons?.isArmed(myPlanet.locationId))
+            cannonRoute(this.renderer, from, to, SELECTION_COLOR, 0, "aim");
+          else
+            this.queueLaunchVector(
+              from,
+              to,
+              uiManager.isAbandoning() ? orangeA : SELECTION_COLOR,
+              toPlanet,
+            );
 
           let effectiveEnergy = myPlanet.energy;
 
@@ -360,12 +364,22 @@ export class UIRenderer implements UIRendererType {
         to.y === preview.to.y
       )
     ) {
-      this.queueLaunchVector(
-        preview.from,
-        preview.to,
-        SELECTION_COLOR,
-        uiManager.getPlanetWithCoords(preview.to),
-      );
+      if (preview.cannon)
+        cannonRoute(
+          this.renderer,
+          preview.from,
+          preview.to,
+          SELECTION_COLOR,
+          0,
+          "aim",
+        );
+      else
+        this.queueLaunchVector(
+          preview.from,
+          preview.to,
+          SELECTION_COLOR,
+          uiManager.getPlanetWithCoords(preview.to),
+        );
     }
   }
 
@@ -420,39 +434,11 @@ export class UIRenderer implements UIRendererType {
     );
   }
 
-  private queuePlanetBrackets(
-    planet: Planet,
-    coords: WorldCoords,
-    color: RGBAVec,
-  ) {
-    const { context, lineRenderer } = this.renderer;
-    const scale = this.renderer.getViewport().scale;
-    const radius = Math.max(
-      1.2 * context.getRadiusOfPlanetLevel(planet.planetLevel),
-      scale * 8,
-    );
-    const shoulder = Math.min(radius * 0.38, scale * 15);
-    for (const horizontal of [-1, 1]) {
-      for (const vertical of [-1, 1]) {
-        const corner = {
-          x: coords.x + horizontal * radius,
-          y: coords.y + vertical * radius,
-        };
-        lineRenderer.queueLineWorld(
-          corner,
-          { x: corner.x - horizontal * shoulder, y: corner.y },
-          color,
-          1,
-        );
-        lineRenderer.queueLineWorld(
-          corner,
-          { x: corner.x, y: corner.y - vertical * shoulder },
-          color,
-          1,
-        );
-      }
-    }
-  }
+  private readonly brackets: {
+    planet: Planet;
+    coords: WorldCoords;
+    selected: boolean;
+  }[] = [];
 
   queueSelectedRect() {
     const { context: uiManager } = this.renderer;
@@ -462,7 +448,11 @@ export class UIRenderer implements UIRendererType {
       return;
     }
 
-    this.queuePlanetBrackets(selectedPlanet, selectedCoords, SELECTION_COLOR);
+    this.brackets.push({
+      planet: selectedPlanet,
+      coords: selectedCoords,
+      selected: true,
+    });
   }
 
   queueHoveringRect() {
@@ -478,7 +468,11 @@ export class UIRenderer implements UIRendererType {
     } else if (
       hoverPlanet.locationId !== uiManager.getSelectedPlanet()?.locationId
     ) {
-      this.queuePlanetBrackets(hoverPlanet, hoverCoords, HOVER_COLOR);
+      this.brackets.push({
+        planet: hoverPlanet,
+        coords: hoverCoords,
+        selected: false,
+      });
     }
   }
 
@@ -502,5 +496,18 @@ export class UIRenderer implements UIRendererType {
       planetRenderManager.queueRangeRings(selectedPlanet);
   }
 
-  flush(): void {}
+  flush(): void {
+    for (const { planet, coords, selected } of this.brackets) {
+      const view = this.renderer.getViewport();
+      drawBrackets(
+        this.renderer.overlay2dRenderer.ctx,
+        view.worldToCanvasCoords(coords),
+        view.worldToCanvasDist(
+          this.renderer.context.getRadiusOfPlanetLevel(planet.planetLevel),
+        ),
+        selected,
+      );
+    }
+    this.brackets.length = 0;
+  }
 }

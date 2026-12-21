@@ -1,3 +1,4 @@
+import { t } from "@frontend/i18n/locale";
 import { biomeName, isLocatable } from "@df/gamelogic";
 import type {
   Artifact,
@@ -9,7 +10,6 @@ import type {
   TxIntent,
 } from "@df/types";
 import { Biome } from "@df/types";
-import { startCase } from "@df/utils/string";
 import EventEmitter from "events";
 import React from "react";
 
@@ -240,11 +240,15 @@ class NotificationManager extends EventEmitter {
     this.emit(NotificationManagerEvent.ClearNotification, id);
   }
 
-  notify(type: NotificationType, message: React.ReactNode): void {
+  notify(
+    type: NotificationType,
+    message: React.ReactNode,
+    id = getRandomActionId(),
+  ): void {
     this.emit(NotificationManagerEvent.Notify, {
       type,
       message,
-      id: getRandomActionId(),
+      id,
       icon: this.getIcon(type),
     });
   }
@@ -252,11 +256,7 @@ class NotificationManager extends EventEmitter {
   welcomePlayer(): void {
     this.notify(
       NotificationType.WelcomePlayer,
-      <span>
-        Welcome to the world to Dark Forest! These are your notifications.
-        <br />
-        Click a notification to dismiss it.
-      </span>,
+      <span>{t("欢迎进入游戏。点击星球名定位，点击 × 移除通知。")}</span>,
     );
   }
 
@@ -264,9 +264,7 @@ class NotificationManager extends EventEmitter {
     this.notify(
       NotificationType.FoundSpace,
       <span>
-        Congrats! You found space! Space has more valuable resources than <br />
-        the nebula where your home planet is located.{" "}
-        <CenterChunkLink chunk={chunk}>Click to view</CenterChunkLink>.
+        <CenterChunkLink chunk={chunk}>{t("发现太空区域")}</CenterChunkLink>
       </span>,
     );
   }
@@ -275,9 +273,7 @@ class NotificationManager extends EventEmitter {
     this.notify(
       NotificationType.FoundDeepSpace,
       <span>
-        Congrats! You found deep space! Deep space has more rare <br />
-        planets, but all planets in deep space have lowered defense!{" "}
-        <CenterChunkLink chunk={chunk}>Click to view</CenterChunkLink>.
+        <CenterChunkLink chunk={chunk}>{t("发现深空区域")}</CenterChunkLink>
       </span>,
     );
   }
@@ -286,9 +282,7 @@ class NotificationManager extends EventEmitter {
     this.notify(
       NotificationType.FoundDeadSpace,
       <span>
-        Congrats! You found dead space! Dead space is the most valuable <br />
-        and most dangerous part of the universe, where corrupted planets lie...{" "}
-        <CenterChunkLink chunk={chunk}>Click to view</CenterChunkLink>.
+        <CenterChunkLink chunk={chunk}>{t("发现死寂空间")}</CenterChunkLink>
       </span>,
     );
   }
@@ -297,8 +291,7 @@ class NotificationManager extends EventEmitter {
     this.notify(
       NotificationType.FoundSilver,
       <span>
-        You found a silver mine! Silver can be used to upgrade planets. <br />
-        Click to view <PlanetNameLink planet={planet} />.
+        <PlanetNameLink planet={planet} /> {t("发现银矿")}
       </span>,
     );
   }
@@ -307,9 +300,7 @@ class NotificationManager extends EventEmitter {
     this.notify(
       NotificationType.FoundSilverBank,
       <span>
-        You found a quasar! Quasars are weak, but can hold a lot of silver.{" "}
-        <br />
-        Click to view <PlanetNameLink planet={planet} />.
+        <PlanetNameLink planet={planet} /> {t("发现类星体")}
       </span>,
     );
   }
@@ -318,8 +309,7 @@ class NotificationManager extends EventEmitter {
     this.notify(
       NotificationType.FoundTradingPost,
       <span>
-        You found a spacetime rip! Now you can move artifacts in and out of the
-        universe. Click to view <PlanetNameLink planet={planet} />.
+        <PlanetNameLink planet={planet} /> {t("发现时空裂隙")}
       </span>,
     );
   }
@@ -328,9 +318,7 @@ class NotificationManager extends EventEmitter {
     this.notify(
       NotificationType.FoundPirates,
       <span>
-        You found space pirates! Unconquered planets must be defeated first.
-        <br />
-        Click to view <PlanetNameLink planet={planet} />.
+        <PlanetNameLink planet={planet} /> {t("发现太空海盗")}
       </span>,
     );
   }
@@ -339,8 +327,7 @@ class NotificationManager extends EventEmitter {
     this.notify(
       NotificationType.FoundComet,
       <span>
-        You found a comet! Planets with comets have a stat doubled! <br />
-        Click to view <PlanetNameLink planet={planet} />
+        <PlanetNameLink planet={planet} /> {t("发现彗星，星球的一项属性翻倍")}
       </span>,
     );
   }
@@ -349,8 +336,8 @@ class NotificationManager extends EventEmitter {
     this.notify(
       getNotificationTypeFromPlanetBiome(planet.biome),
       <span>
-        You have discovered the {biomeName(planet.biome)} biome! <br />
-        Click to view <PlanetNameLink planet={planet} />
+        <PlanetNameLink planet={planet} /> · {t("发现生态")}{" "}
+        {biomeName(planet.biome)}
       </span>,
     );
   }
@@ -359,9 +346,7 @@ class NotificationManager extends EventEmitter {
     this.notify(
       NotificationType.FoundFoundry,
       <span>
-        You have found a planet that can produce an artifact! Artifacts can be
-        used to power up your planets and moves! <br />
-        Click to view <PlanetNameLink planet={planet} />
+        <PlanetNameLink planet={planet} /> {t("发现铸造厂")}
       </span>,
     );
   }
@@ -369,9 +354,7 @@ class NotificationManager extends EventEmitter {
     this.notify(
       NotificationType.ArtifactProspected,
       <span>
-        You prospected a Foundry! <br />
-        What artifacts are waiting to be found on it? Click to view{" "}
-        <PlanetNameLink planet={planet} />
+        <PlanetNameLink planet={planet} /> {t("勘探完成")}
       </span>,
     );
   }
@@ -380,12 +363,11 @@ class NotificationManager extends EventEmitter {
     this.notify(
       NotificationType.ArtifactFound,
       <span>
-        You have found <ArtifactNameLink id={artifact.id} />, a{" "}
+        <PlanetNameLink planet={planet} /> · {t("发现神器")}{" "}
+        <ArtifactNameLink id={artifact.id} />{" "}
         <ArtifactRarityLabelAnim rarity={artifact.rarity} />{" "}
         <ArtifactBiomeText artifact={artifact} />{" "}
         <ArtifactTypeText artifact={artifact} />
-        {"!".repeat(artifact.rarity)} <br />
-        Click to view <PlanetNameLink planet={planet} />
       </span>,
     );
   }
@@ -393,8 +375,7 @@ class NotificationManager extends EventEmitter {
     this.notify(
       NotificationType.PlanetWon,
       <span>
-        You conquered <PlanetNameLink planet={planet}></PlanetNameLink>,
-        you&apos;re unstoppable!
+        <PlanetNameLink planet={planet} /> {t("已占领")}
       </span>,
     );
   }
@@ -402,7 +383,7 @@ class NotificationManager extends EventEmitter {
     this.notify(
       NotificationType.PlanetLost,
       <span>
-        You lost <PlanetNameLink planet={planet}></PlanetNameLink>, oh no!
+        <PlanetNameLink planet={planet} /> {t("已失守")}
       </span>,
     );
   }
@@ -410,8 +391,7 @@ class NotificationManager extends EventEmitter {
     this.notify(
       NotificationType.PlanetAttacked,
       <span>
-        Your Planet <PlanetNameLink planet={planet}></PlanetNameLink> has been
-        attacked!
+        <PlanetNameLink planet={planet} /> {t("遭到攻击")}
       </span>,
     );
   }
@@ -420,8 +400,7 @@ class NotificationManager extends EventEmitter {
     this.notify(
       NotificationType.PlanetSupportedByGuild,
       <span>
-        Your Planet <PlanetNameLink planet={planet}></PlanetNameLink> has been
-        supported by your guild!
+        <PlanetNameLink planet={planet} /> {t("收到公会增援")}
       </span>,
     );
   }
@@ -430,8 +409,9 @@ class NotificationManager extends EventEmitter {
     this.notify(
       NotificationType.CanUpgrade,
       <span>
-        Your planet <PlanetNameLink planet={planet} /> can upgrade! <br />
+        <PlanetNameLink planet={planet} /> {t("可以升级")}
       </span>,
+      "upgrade:" + planet.locationId,
     );
   }
 
@@ -439,9 +419,7 @@ class NotificationManager extends EventEmitter {
     this.notify(
       NotificationType.BalanceEmpty,
       <span>
-        Your account is out of balance!
-        <br />
-        Click <FAQ04Link>here</FAQ04Link> to learn how to get more.
+        {t("账户余额不足。")} <FAQ04Link>{t("查看帮助")}</FAQ04Link>
       </span>,
     );
   }
@@ -450,9 +428,8 @@ class NotificationManager extends EventEmitter {
     this.notify(
       NotificationType.ReceivedPlanet,
       <span>
-        Someone just sent you their planet: <PlanetNameLink planet={planet} />.{" "}
-        {!isLocatable(planet) &&
-          "You'll need to ask the person who sent it for its location."}
+        {t("收到星球")} <PlanetNameLink planet={planet} />{" "}
+        {!isLocatable(planet) && t("请向转让方询问坐标。")}
       </span>,
     );
   }
@@ -461,7 +438,7 @@ class NotificationManager extends EventEmitter {
     this.notify(
       NotificationType.TxInitError,
       <span>
-        {methodName} failed. Reason: {failureReason}
+        {methodName} {t("操作失败")} · {failureReason}
       </span>,
     );
   }

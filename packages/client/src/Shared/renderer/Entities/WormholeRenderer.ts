@@ -1,5 +1,6 @@
 import type { ArtifactId, WorldCoords } from "@df/types";
 
+import { openingProgress, drawOpening } from "./WormholeOpening";
 import { EngineUtils } from "../EngineUtils";
 import { WORMHOLE_PROGRAM } from "../Programs/WormholeProgram";
 import type { GameGLManager } from "../WebGL/GameGLManager";
@@ -21,6 +22,7 @@ export class WormholeRenderer extends GenericRenderer<
     focused: boolean,
     fromRadius: number,
     toRadius: number,
+    openingSeconds?: number,
   ) {
     const view = this.manager.renderer.getViewport();
     const a = view.worldToCanvasCoords(from);
@@ -51,7 +53,19 @@ export class WormholeRenderer extends GenericRenderer<
       view.worldToCanvasDist(toRadius),
     ];
     const phase = ((Number.parseInt(id.slice(-4), 16) || 0) * 0.61803399) % 1;
-    const props = [length, phase, focused ? 1 : 0, confirmed ? 1 : 0];
+    const progress =
+      openingSeconds === undefined ? 1 : openingProgress(openingSeconds);
+    if (confirmed && openingSeconds !== undefined) {
+      drawOpening(
+        this.manager.renderer.overlay2dRenderer.ctx,
+        a,
+        b,
+        labels[2],
+        labels[3],
+        openingSeconds,
+      );
+    }
+    const props = [length, phase, focused ? 1 : 0, confirmed ? progress : -1];
     const corner = (x: number, y: number, along: number, across: number) => {
       vertex.setVertex(
         [x + nx * across, y + ny * across, along, across],

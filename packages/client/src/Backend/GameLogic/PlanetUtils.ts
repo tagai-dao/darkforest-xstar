@@ -1,3 +1,4 @@
+import { captureStats } from "./captureStats";
 import { CONTRACT_PRECISION, EMPTY_ADDRESS } from "@df/constants";
 import { getBytesFromHex } from "@df/hexgen";
 import { TxCollection } from "@df/network";
@@ -118,6 +119,7 @@ export class PlanetUtils {
       silver: planet.silver,
       lastUpdated: planet.lastUpdated,
       upgradeState: planet.upgradeState,
+      postCaptureStats: planet.postCaptureStats,
       transactions: new TxCollection(),
       silverSpent: planet.silverSpent,
       isInContract: planet.isInContract,
@@ -393,25 +395,27 @@ export class PlanetUtils {
       }
     }
 
-    // Check for effect 0x060200 and apply multipliers, it's a BEFORE_MOVE type effect of cannon
-    if (planetEffects.length > 0) {
-      for (const effect of planetEffects) {
-        if (effect.artifactIndex === 0x06 && effect.effectType === 0x02) {
-          range *= 2;
-          if (effect.id === 0x00) {
-            speed *= 5;
-          } else if (effect.id === 0x01) {
-            speed *= 10;
-          } else if (effect.id === 0x02) {
-            speed *= 15;
-          } else if (effect.id === 0x03) {
-            speed *= 20;
-          } else if (effect.id === 0x04) {
-            speed *= 25;
-          }
-          break;
-        }
-      }
+    let postCaptureStats: Planet["postCaptureStats"];
+    if (upgradeState.some((level) => level > 0)) {
+      const meta = getComponentValue(
+        PlanetMetadata,
+        encodeEntity(PlanetMetadata.metadata.keySchema, {
+          spaceType,
+          planetType,
+          level: planetLevel,
+        }),
+      );
+      if (!meta) throw new Error("Missing original planet metadata");
+      postCaptureStats = captureStats(meta, bonus, planetEffects);
+    }
+
+    // Preview the cannon bonus applied on departure.
+    const cannon = planetEffects.find(
+      (e) => e.artifactIndex === 6 && e.effectType === 0x02 && e.id <= 4,
+    );
+    if (cannon) {
+      range *= 2;
+      speed *= (cannon.id + 1) * 5;
     }
 
     const junkOwnerData = getComponentValue(PlanetJunkOwner, planetEntity);
@@ -447,6 +451,7 @@ export class PlanetUtils {
       silverCap: silverCap / CONTRACT_PRECISION,
       silverGrowth: silverGrowth / CONTRACT_PRECISION,
       upgradeState,
+      postCaptureStats,
       lastUpdated: lastUpdateTick,
       isInContract,
       coordsRevealed,

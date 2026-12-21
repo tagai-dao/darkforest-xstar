@@ -19,6 +19,8 @@ export type OrderCopyResult = {
 export const enum UIEmitterEvent {
   GamePlanetSelected = "GamePlanetSelected",
   CenterPlanet = "CenterPlanet",
+  ShareMap = "ShareMap",
+  ImportMap = "ImportMap",
   OpenWalletSettings = "OpenWalletSettings",
   WindowResize = "WindowResize",
 

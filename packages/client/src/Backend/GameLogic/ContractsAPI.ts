@@ -11,10 +11,8 @@ import {
   address,
   address as toEthAddress,
   addressToHex,
-  artifactIdFromDecStr,
   artifactIdFromEthersBN,
   artifactIdFromHexStr,
-  artifactIdToDecStr,
   hexToEthAddress,
   locationIdFromDecStr,
   // artifactIdToDecStr,
@@ -79,7 +77,9 @@ import type { ContractFunction, Event, providers } from "ethers";
 import { BigNumber as EthersBN, Contract } from "ethers";
 import { EventEmitter } from "events";
 import type { Subscription } from "rxjs";
-import type { Hex } from "viem";
+import { createPublicClient, custom, getAddress, type Hex, type PublicClient } from "viem";
+import { getChain } from "@mud/getNetworkConfig";
+import { readCollection } from "./artifactReads";
 
 import type {
   ContractConstants,
@@ -209,6 +209,9 @@ export class ContractsAPI extends EventEmitter {
       this.beforeQueued.bind(this),
       this.beforeTransaction.bind(this),
       this.afterTransaction.bind(this),
+      undefined,
+      true,
+      () => this.isBlsSeason(),
     );
     this.components = components;
     this.contractConstants = this.getConstants();
@@ -1112,6 +1115,11 @@ export class ContractsAPI extends EventEmitter {
       });
   }
 
+  public isBlsSeason(): boolean {
+    const config = getComponentValue(this.components.SeasonProofConfig, singletonEntity);
+    return !!config?.verifier && config.verifier.toLowerCase() !== "0x0000000000000000000000000000000000000000";
+  }
+
   public getContractAddress(): EthAddress {
     return this.contractAddress;
   }
@@ -1795,6 +1803,15 @@ export class ContractsAPI extends EventEmitter {
     return planets;
   }
 
+  private async artifactClient(): Promise<PublicClient> {
+    const provider = this.ethConnection.getProvider();
+    const { chainId } = await provider.getNetwork();
+    return createPublicClient({
+      chain: getChain(chainId),
+      transport: custom({ request: ({ method, params }) => provider.send(method, params ?? []) }),
+    });
+  }
+
   public async getArtifactsInWallet(
     walletAddress: EthAddress,
   ): Promise<Map<ArtifactId, Artifact>> {
@@ -1803,18 +1820,10 @@ export class ContractsAPI extends EventEmitter {
     if (!nftAddress) {
       return new Map();
     }
-    const nftContract = this.ethConnection.getContract(nftAddress.addr);
-
-    const count = await nftContract.balanceOf(walletAddress);
-
+    const inventory = await readCollection(await this.artifactClient(), getAddress(nftAddress.addr), getAddress(walletAddress));
     const results: Map<ArtifactId, Artifact> = new Map();
-    for (let i = 0; i < count; i++) {
-      const artifactId: bigint = await nftContract.tokenOfOwnerByIndex(
-        walletAddress,
-        i,
-      );
-      const artifactData: { index: number; rarity: number; biome: number } =
-        await nftContract.getArtifact(artifactId);
+    for (const artifactData of inventory) {
+      const artifactId = artifactData.id;
       const artifact = this.artifactUtils.getArtifactByNFT(
         artifactId,
         walletAddress,
@@ -2282,29 +2291,9 @@ export class ContractsAPI extends EventEmitter {
     if (!result) {
       return;
     }
-    const nftAddress = result.addr;
-    console.log(nftAddress);
-    const nftContract = this.ethConnection.getContract(nftAddress);
-    const amount = await nftContract.totalSupply();
-    console.log("total supply", amount.toNumber());
-
-    for (let i = 0; i < amount; i++) {
-      const rawTokenId = await nftContract.tokenByIndex(i);
-      const tokenId = artifactIdFromDecStr(rawTokenId.toString());
-      const tokenIdStr = artifactIdToDecStr(tokenId);
-      console.log("cnt ", i);
-      console.log("tokenId", tokenId);
-      console.log("tokenIdStr", tokenIdStr);
-      const tokenURI = await nftContract.tokenURI(rawTokenId);
-      console.log("tokenURI", tokenURI);
-      const result = await nftContract.getArtifact(rawTokenId);
-      console.log("result", result);
-
-      // const artifact = await this.artifactUtils.getArtifactById(tokenId);
-
-      // console.log("artifact", artifact);
-      console.log("--------------------------------");
-    }
+    const inventory = await readCollection(await this.artifactClient(), getAddress(result.addr));
+    console.table(inventory);
+    return inventory;
   }
 }
 

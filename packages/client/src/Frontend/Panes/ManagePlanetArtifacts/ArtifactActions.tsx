@@ -1,16 +1,12 @@
 import {
-  canActivateArtifact,
   canDepositArtifact,
   canWithdrawArtifact,
-  durationUntilArtifactAvailable,
   getRange,
-  isActivated,
   isLocatable,
 } from "@df/gamelogic";
 import {
   isUnconfirmedActivateArtifactTx,
   isUnconfirmedChargeArtifactTx,
-  isUnconfirmedDeactivateArtifactTx,
   isUnconfirmedDepositArtifactTx,
   isUnconfirmedShutdownArtifactTx,
   isUnconfirmedWithdrawArtifactTx,
@@ -25,9 +21,14 @@ import {
   TooltipName,
 } from "@df/types";
 import NotificationManager from "@frontend/Game/NotificationManager";
-import React, { useCallback } from "react";
+import { t } from "@frontend/i18n/locale";
+import { useComponentValue } from "@latticexyz/react";
+import { singletonEntity } from "@latticexyz/store-sync/recs";
+import { useMUD } from "@mud/MUDContext";
+import { useCallback } from "react";
 import type { Hex } from "viem";
 
+import { artifactOrder } from "../../Components/artifactOrders";
 import { Btn } from "../../Components/Btn";
 import { Spacer } from "../../Components/CoreUI";
 import { ArtifactRarityLabelAnim } from "../../Components/Labels/ArtifactLabels";
@@ -38,9 +39,9 @@ import {
   useAccount,
   useArtifact,
   usePlanet,
-  usePlanetArtifacts,
   useUIManager,
 } from "../../Utils/AppHooks";
+import { copyWithNotice } from "../../Utils/copyNotice";
 import { DropBombPane } from "../DropBombPane";
 import type { TooltipTriggerProps } from "../Tooltip";
 import { TooltipTrigger } from "../Tooltip";
@@ -54,6 +55,13 @@ export function ArtifactActions({
 }) {
   const uiManager = useUIManager();
   const account = useAccount(uiManager);
+  const {
+    network: { publicClient, worldAddress },
+    components: { GameEnded },
+  } = useMUD();
+  const ended = useComponentValue(GameEnded, singletonEntity)?.ended;
+  const useAgent = uiManager.getGameManager().getContractAPI().isBlsSeason();
+  const chainId = publicClient.chain?.id;
   const artifactWrapper = useArtifact(uiManager, artifactId);
   const artifact = artifactWrapper.value;
 
@@ -63,7 +71,8 @@ export function ArtifactActions({
   const onPlanet = onPlanetWrapper.value;
   const artifactWithdrawalDisabled = uiManager.getArtifactWithdrawalDisabled();
 
-  const otherArtifactsOnPlanet = usePlanetArtifacts(onPlanetWrapper, uiManager);
+  const depositLabel = useAgent ? t("复制存入指令") : "Deposit";
+  const withdrawLabel = useAgent ? t("复制取回指令") : "Withdraw";
 
   // const currentBlockNumber = useEmitterValue(uiManager.getEthConnection().blockNumber$, undefined);
   // //active artifact
@@ -83,34 +92,31 @@ export function ArtifactActions({
   //   : 0;
 
   const withdraw = useCallback(
-    (artifact: Artifact) => {
-      onPlanet && uiManager.withdrawArtifact(onPlanet.locationId, artifact?.id);
+    (item: Artifact) => {
+      onPlanet && uiManager.withdrawArtifact(onPlanet.locationId, item?.id);
     },
     [onPlanet, uiManager],
   );
 
   const deposit = useCallback(
-    (artifact: Artifact) => {
-      artifact &&
+    (item: Artifact) => {
+      item &&
         depositPlanetWrapper.value &&
         uiManager.depositArtifact(
           depositPlanetWrapper.value.locationId,
-          artifact?.id,
+          item?.id,
         );
     },
     [uiManager, depositPlanetWrapper.value],
   );
 
   const charge = useCallback(
-    async (artifact: Artifact) => {
+    async (item: Artifact) => {
       if (onPlanet && isLocatable(onPlanet)) {
         let data: Hex = "0x";
 
-        if (artifact.artifactType === ArtifactType.Bomb) {
-          const targetPlanet = await uiManager.startLinkFrom(
-            onPlanet,
-            artifact,
-          );
+        if (item.artifactType === ArtifactType.Bomb) {
+          const targetPlanet = await uiManager.startLinkFrom(onPlanet, item);
           if (targetPlanet) {
             const targetPlanetId = targetPlanet?.locationId;
             const distance = uiManager.getDistCoords(
@@ -128,28 +134,25 @@ export function ArtifactActions({
           }
         }
 
-        uiManager.chargeArtifact(onPlanet.locationId, artifact.id, data);
+        uiManager.chargeArtifact(onPlanet.locationId, item.id, data);
       }
     },
     [onPlanet, uiManager],
   );
 
   const activate = useCallback(
-    async (artifact: Artifact) => {
+    async (item: Artifact) => {
       if (onPlanet && isLocatable(onPlanet)) {
         let targetPlanetId = undefined;
 
-        if (artifact.artifactType === ArtifactType.Wormhole) {
-          const targetPlanet = await uiManager.startLinkFrom(
-            onPlanet,
-            artifact,
-          );
+        if (item.artifactType === ArtifactType.Wormhole) {
+          const targetPlanet = await uiManager.startLinkFrom(onPlanet, item);
           targetPlanetId = targetPlanet?.locationId;
         }
 
         uiManager.activateArtifact(
           onPlanet.locationId,
-          artifact.id,
+          item.id,
           targetPlanetId,
         );
       }
@@ -158,8 +161,8 @@ export function ArtifactActions({
   );
 
   const shutdown = useCallback(
-    (artifact: Artifact) => {
-      onPlanet && uiManager.shutdownArtifact(onPlanet.locationId, artifact.id);
+    (item: Artifact) => {
+      onPlanet && uiManager.shutdownArtifact(onPlanet.locationId, item.id);
     },
     [onPlanet, uiManager],
   );
@@ -180,6 +183,8 @@ export function ArtifactActions({
     return null;
   }
 
+  if (ended)
+    return <span>{t("本局已结束，请在游戏信息的神器列表中取回。")}</span>;
   const actions: TooltipTriggerProps[] = [];
 
   const withdrawing = artifact.transactions?.hasTransaction(
@@ -192,8 +197,7 @@ export function ArtifactActions({
     isUnconfirmedActivateArtifactTx,
   );
   // const deactivating = artifact.transactions?.hasTransaction(
-  //   isUnconfirmedDeactivateArtifactTx,
-  // );
+  //   // );
   const charging = artifact.transactions?.hasTransaction(
     isUnconfirmedChargeArtifactTx,
   );
@@ -221,16 +225,31 @@ export function ArtifactActions({
       ),
       children: (
         <Btn
-          disabled={depositing}
+          disabled={
+            depositing ||
+            !canHandleDeposit ||
+            (useAgent && (!chainId || artifactWithdrawalDisabled))
+          }
           onClick={(e) => {
             e.stopPropagation();
+            if (useAgent) {
+              if (chainId && depositPlanet)
+                void copyWithNotice(
+                  artifactOrder("deposit", chainId, worldAddress, account, {
+                    id: artifact.id,
+                    planetId: depositPlanet.locationId,
+                  }),
+                  t("神器存入指令已复制"),
+                );
+              return;
+            }
             canHandleDeposit && deposit(artifact);
           }}
         >
           {depositing ? (
             <LoadingSpinner initialText={"Depositing..."} />
           ) : (
-            "Deposit"
+            depositLabel
           )}
         </Btn>
       ),
@@ -264,16 +283,27 @@ export function ArtifactActions({
       ),
       children: (
         <Btn
-          disabled={withdrawing}
+          disabled={withdrawing || !canHandleWithdraw || (useAgent && !chainId)}
           onClick={(e) => {
             e.stopPropagation();
+            if (useAgent) {
+              if (chainId)
+                void copyWithNotice(
+                  artifactOrder("withdraw", chainId, worldAddress, account, {
+                    id: artifact.id,
+                    planetId: onPlanet.locationId,
+                  }),
+                  t("神器取回指令已复制"),
+                );
+              return;
+            }
             canHandleWithdraw && withdraw(artifact);
           }}
         >
           {withdrawing ? (
             <LoadingSpinner initialText={"Withdrawing..."} />
           ) : (
-            "Withdraw"
+            withdrawLabel
           )}
         </Btn>
       ),

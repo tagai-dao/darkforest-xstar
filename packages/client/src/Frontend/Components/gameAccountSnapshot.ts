@@ -22,6 +22,7 @@ const STAKE_ABI = parseAbi([
   "function stakerOf(uint256 tokenId) view returns (address)",
 ]);
 const REWARD_ABI = parseAbi([
+  "function getUserStakedAmount(address user) view returns (uint256)",
   "function getPendingExternalRewards(address user) view returns (uint256)",
   "function getPendingCommunityRewards(address user) view returns (uint256)",
 ]);
@@ -36,6 +37,7 @@ export type GameAccountSnapshot = {
   reward?: {
     pool: Address;
     community?: Address;
+    stakedScore: bigint;
     game: bigint;
     communityPending?: bigint;
   };
@@ -124,13 +126,22 @@ export async function readGameAccountSnapshot(
     );
   }
   if (pool) {
-    reads.push({
-      field: "gameReward",
-      address: pool,
-      abi: REWARD_ABI,
-      functionName: "getPendingExternalRewards",
-      args: [account],
-    });
+    reads.push(
+      {
+        field: "stakedScore",
+        address: pool,
+        abi: REWARD_ABI,
+        functionName: "getUserStakedAmount",
+        args: [account],
+      },
+      {
+        field: "gameReward",
+        address: pool,
+        abi: REWARD_ABI,
+        functionName: "getPendingExternalRewards",
+        args: [account],
+      },
+    );
     if (community) {
       reads.push({
         field: "communityReward",
@@ -200,6 +211,7 @@ export async function readGameAccountSnapshot(
     snapshot.reward = {
       pool,
       community,
+      stakedScore: readUint("stakedScore"),
       game: readUint("gameReward"),
       communityPending: community ? readUint("communityReward") : undefined,
     };

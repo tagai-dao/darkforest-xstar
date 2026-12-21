@@ -1,3 +1,5 @@
+import { localGame, identity } from "@backend/BrowserWallet/tagai";
+import { explore, type GameFolder } from "@backend/Save/BrowserRound";
 import { PairBrowser } from "../Components/BrowserWallet";
 import {
   BLOCK_EXPLORER_URL,
@@ -241,6 +243,7 @@ export function RedPillLandingPage() {
   const [isMiniMapOn, setMiniMapOn] = useState(false);
   const [spectate, setSpectate] = useState(false);
   const [folderSave, setFolderSave] = useState<GameSaveFiles | undefined>();
+  const [browserGame, setBrowserGame] = useState<GameFolder>();
   const [watchToken, setWatchToken] = useState(0);
   const [homeReady, setHomeReady] = useState(false);
   const [actionLog, setActionLog] = useState<ActionRecord[]>([]);
@@ -1008,6 +1011,7 @@ export function RedPillLandingPage() {
   }, []);
 
   const leaveGame = useCallback(() => {
+    if (localGame) sessionStorage.setItem("df.lobby", getNetworkConfig().worldAddress);
     sessionRef.current += 1;
     try {
       gameUIManagerRef.current?.destroy();
@@ -1069,7 +1073,13 @@ export function RedPillLandingPage() {
       }
       setImportNotice(undefined);
       grantedFolderRef.current = result.directory;
-      await saveWalletDirectory(result.directory);
+      if (
+        localGame &&
+        result.save.agent.address.toLowerCase() !==
+          identity()?.address.toLowerCase()
+      )
+        throw Error("账号与存档不匹配");
+      if (!localGame) await saveWalletDirectory(result.directory);
       const card = await readFolderCard(result.directory);
       if (session !== sessionRef.current) return;
       setFolderCard(card);
@@ -1847,6 +1857,7 @@ export function RedPillLandingPage() {
 
   useEffect(() => {
     let stopped = false;
+    if (localGame) return;
     loadWalletDirectory()
       .then(async (handle) => {
         if (stopped || !handle) {
@@ -2001,6 +2012,35 @@ export function RedPillLandingPage() {
     }
   }, [gameManager, initRenderState, folderLoad]);
 
+  useEffect(() => {
+    if (!gameManager || !browserGame?.home) return;
+    const home = browserGame.home.coords;
+    let stop: (() => void) | undefined;
+    function start() {
+      stop?.();
+      const settings = JSON.parse(
+        localStorage.getItem("df.exploration") || "{}",
+      );
+      if (settings.paused) return;
+      stop = explore(
+        browserGame!,
+        settings.pattern === "宇宙中心" ? { x: 0, y: 0 } : home,
+        settings.cores ?? 4,
+        settings.pattern,
+        () => {},
+        (e) => {
+          console.error(e);
+          alert("地图写入失败，探索已暂停");
+        },
+      );
+    }
+    start();
+    window.addEventListener("df-explore", start);
+    return () => {
+      stop?.();
+      window.removeEventListener("df-explore", start);
+    };
+  }, [gameManager, browserGame]);
   if (!syncSign && gameManager) {
     return (
       <LoadingContent>
@@ -2069,6 +2109,11 @@ export function RedPillLandingPage() {
         )}
         {!gameManager && (
           <HomeLobby
+            enter={(game) => {
+              grantedFolderRef.current = game.dir;
+              setBrowserGame(game);
+              void openWalletFolder(false);
+            }}
             card={folderCard}
             assets={homeAssets}
             notice={importNotice}

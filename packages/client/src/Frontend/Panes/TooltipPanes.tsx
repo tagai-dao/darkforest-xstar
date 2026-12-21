@@ -1,7 +1,15 @@
+import { useBrowserMode } from "../Utils/useBrowserMode";
 import { BLOCKCHAIN_NAME } from "@df/constants";
 import { MaterialType, PlanetType, TooltipName } from "@df/types";
 import { t } from "@frontend/i18n/locale";
 import React from "react";
+import styled from "styled-components";
+import { PlanetSectionTitle, PlanetSection } from "../Styles/mapPanel";
+import {
+  bombLauncherLabel,
+  ownedArtifactRarity,
+} from "../Components/ownedArtifacts";
+import { bombBlastRadius } from "../Utils/bombPlan";
 
 import { getPlanetRank, isFullRank } from "../../Backend/Utils/Utils";
 import { ScoreLabel, SilverLabel } from "../Components/Labels/KeywordLabels";
@@ -82,142 +90,183 @@ export function ShutdownArtifactPane() {
   return <>Shutdown this artifact</>;
 }
 
-// 神器列表里的图标按钮说明（中文）
-export function ArtifactCopyChargePane() {
+function ArtifactActionPane({ label }: { label: string }) {
+  const direct = useBrowserMode();
   return (
     <>
-      <White>{t("复制充能单：")}</White>
-      {t("粘贴给 agent 即可充能。粉红炸弹充能时会揭示所选目标的坐标。")}
+      <White>{label}</White>
+      {" · "}
+      {direct
+        ? t("由已授权的浏览器代理钱包执行")
+        : t("点击复制命令，交给 Agent 执行")}
     </>
   );
 }
 
-export function ArtifactCopyActivatePane() {
-  return (
-    <>
-      <White>{t("复制激活单：")}</White>
-      {t(
-        "粘贴给 agent 即可激活。激活后按这件神器的效果生效，之后可能进入冷却或损坏。",
-      )}
-    </>
-  );
-}
+const TipTitle = styled(PlanetSectionTitle)`
+  margin-bottom: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #374364;
+  line-height: 1.4;
+`;
+const Guide = styled.div`
+  display: grid;
+  gap: 8px;
+  ${TipTitle} {
+    margin: 0;
+  }
+  p {
+    margin: 0;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+    line-height: 1.6;
+  }
+  th,
+  td {
+    text-align: right;
+    padding: 2px 4px;
+    font-variant-numeric: tabular-nums;
+  }
+  th:first-child,
+  td:first-child {
+    text-align: left;
+  }
+  th {
+    color: #84eadb;
+    font-weight: 600;
+  }
+  td {
+    border-top: 1px solid #2b4457;
+  }
+  td:last-child {
+    color: #ffb4db;
+  }
+  @media (max-height: 460px) {
+    gap: 4px;
+    th,
+    td {
+      padding: 0 4px;
+    }
+  }
+`;
 
-export function ArtifactCopyShutdownPane() {
-  return (
-    <>
-      <White>{t("复制关闭单：")}</White>
-      {t("粘贴给 agent 即可关闭这件神器。")}
-    </>
-  );
-}
+const BombSteps = styled(PlanetSection)`
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 10px;
+  align-items: baseline;
+`;
 
-export function ArtifactCopyLandPane() {
-  return (
-    <>
-      <White>{t("复制摧毁单：")}</White>
-      {t("要在到达之后的")} <White>300 tick</White>{" "}
-      {t("内粘贴，才能摧毁目标周围的星球。")}
-    </>
-  );
-}
-
-// 神器名称后面“？”的说明。内容来自游戏文档里对四种神器的规则，时间单位都是 tick。
 export function ArtifactHelpPinkBombPane() {
   return (
-    <>
-      <White>{t("粉红炸弹")}</White>
-      <br />
-      <White>{t("作用：")}</White>
-      {t("远程摧毁目标周围一定半径内的星球，用完即毁。")}
-      <br />
-      <White>{t("用法：")}</White>
-      <br />
-      {t("1. 选好目标，复制充能单，充能 14400 tick，会揭示目标坐标。")}
-      <br />
-      {t(
-        "2. 充能完成后复制激活单，发射并冷却 14400 tick；射程和速度暂时减半，发射耗能 = 能量上限 / 20 × 2^(距离/射程)。",
-      )}
-      <br />
-      {t("3. 到达后的 300 tick 内复制摧毁单粘贴，摧毁目标周围的星球。")}
-      <br />
-      {t(
-        "摧毁半径：普通 500 / 稀有 1000 / 史诗 1500 / 传说 2000 / 神话 2500。只能用在 4 级及以上的星球，稀有度越高上限越高。",
-      )}
-    </>
+    <Guide>
+      <TipTitle>{t("粉红炸弹")}</TipTitle>
+      <p>{t("远程摧毁目标周围一定半径内的星球，用完即毁。")}</p>
+      <BombSteps>
+        <White>{t("充能")}</White>
+        <p>{t("选定目标后充能 14,400 tick，目标坐标会公开。")}</p>
+        <White>{t("发射")}</White>
+        <p>{t("公开出发星球坐标，本次射程和速度减半。冷却 14,400 tick。")}</p>
+        <White>{t("耗能")}</White>
+        <p>{t("能量上限 ÷ 20 × 2^(距离 ÷ 射程)")}</p>
+        <White>{t("摧毁")}</White>
+        <p>
+          {t("抵达后 300 tick 内，在以目标为圆心的范围内选择星球执行摧毁。")}
+        </p>
+      </BombSteps>
+      <table>
+        <thead>
+          <tr>
+            <th>{t("稀有度")}</th>
+            <th>{t("发射星球等级")}</th>
+            <th>{t("摧毁半径")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {[1, 2, 3, 4, 5].map((rarity) => (
+            <tr key={rarity}>
+              <td>{ownedArtifactRarity(rarity)}</td>
+              <td>{bombLauncherLabel({ rarity })}</td>
+              <td>{bombBlastRadius(rarity).toLocaleString("en-US")}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Guide>
   );
 }
 
 export function ArtifactHelpBloomFilterPane() {
   return (
-    <>
-      <White>{t("布隆过滤器")}</White>
-      <br />
-      <White>{t("作用：")}</White>
-      {t("把这颗星球的能量直接补满到能量上限，然后神器损坏（一次性）。")}
-      <br />
-      <White>{t("用法：")}</White>
-      {t("不用充能，也不冷却，直接复制激活单粘贴给 agent。")}
-      <br />
-      {t(
-        "稀有度决定能用在哪些等级的星球：普通 0 到 2 级 / 稀有 3 到 4 级 / 史诗 5 到 6 级 / 传说 7 到 8 级 / 神话 9 级。等级不符时按钮会置灰。",
-      )}
-    </>
+    <Guide>
+      <TipTitle>{t("布隆过滤器")}</TipTitle>
+      <p>{t("把这颗星球的能量直接补满到能量上限，然后神器损坏（一次性）。")}</p>
+      <PlanetSection>
+        <p>{t("直接激活，无需充能或冷却。")}</p>
+        <p>
+          {t(
+            "稀有度决定能用在哪些等级的星球：普通 0 到 2 级 / 稀有 3 到 4 级 / 史诗 5 到 6 级 / 传说 7 到 8 级 / 神话 9 级。等级不符时按钮会置灰。",
+          )}
+        </p>
+      </PlanetSection>
+    </Guide>
   );
 }
 
 export function ArtifactHelpWormholePane() {
   return (
-    <>
-      <White>{t("虫洞")}</White>
-      <br />
-      <White>{t("作用：")}</White>
-      {t("把你自己的两颗星球连起来，缩短它们之间的航行距离，可以反复开关。")}
-      <br />
-      <White>{t("用法：")}</White>
-      <br />
-      {t(
-        "1. 在放着虫洞的星球上选另一颗自己的星球，复制激活单（两端必须是同一个拥有者，不能连自己）。",
-      )}
-      <br />
-      {t("2. 激活后冷却 14400 tick。不用时复制关闭单即可关掉。")}
-      <br />
-      {t(
-        "距离 = 原距离 × 系数 / 1000：普通 500 / 稀有 250 / 史诗 125 / 传说 62 / 神话 31。同一条连线上已有虫洞时，系数会相乘。",
-      )}
-    </>
+    <Guide>
+      <TipTitle>{t("虫洞")}</TipTitle>
+      <p>
+        {t("把你自己的两颗星球连起来，缩短它们之间的航行距离，可以反复开关。")}
+      </p>
+      <PlanetSection>
+        <p>{t("1. 选择另一颗自己的星球，激活虫洞连接。")}</p>
+        <p>{t("2. 激活后冷却 14400 tick。不用时可关闭连接。")}</p>
+      </PlanetSection>
+      <p>
+        {t(
+          "距离 = 原距离 × 系数 / 1000：普通 500 / 稀有 250 / 史诗 125 / 传说 62 / 神话 31。同一条连线上已有虫洞时，系数会相乘。",
+        )}
+      </p>
+    </Guide>
   );
 }
 
 export function ArtifactHelpCannonPane() {
   return (
-    <>
-      <White>{t("火炮")}</White>
-      <br />
-      <White>{t("作用：")}</White>
-      {t(
-        "让这颗星球的下一次移动射程变成 2 倍，速度按稀有度放大（普通 500% / 稀有 1000% / 史诗 1500% / 传说 2000% / 神话 2500%），用完即毁。没有等级限制。",
-      )}
-      <br />
-      <White>{t("用法：")}</White>
-      <br />
-      {t(
-        "1. 复制充能单，充能 14400 tick。充能期间这颗星球的防御会按稀有度缩小。",
-      )}
-      <br />
-      {t("2. 充能完成后复制激活单。")}
-      <br />
-      {t("3. 激活后发出下一次移动，加成随这次移动结算，防御削弱也一起去掉。")}
-      <br />
-      {t("一颗星球同时只能有一门火炮在充能或待发。")}
-    </>
+    <Guide>
+      <TipTitle>{t("加农炮")}</TipTitle>
+      <p>
+        {t(
+          "让这颗星球的下一次移动射程变成 2 倍，速度按稀有度放大（普通 500% / 稀有 1000% / 史诗 1500% / 传说 2000% / 神话 2500%），用完即毁。没有等级限制。",
+        )}
+      </p>
+      <PlanetSection>
+        <p>
+          {t(
+            "1. 充能 14400 tick。充能期间星球防御降低，降幅由加农炮稀有度决定。",
+          )}
+        </p>
+        <p>{t("2. 充满后激活加农炮。")}</p>
+        <p>
+          {t(
+            "3. 激活后发出下一次移动，加成随这次移动结算，防御削弱也一起去掉。",
+          )}
+        </p>
+      </PlanetSection>
+      <p>{t("一颗星球同时只能有一门加农炮在充能或待发。")}</p>
+    </Guide>
   );
 }
 
 export function ArtifactCarryPane() {
   return (
     <>
-      <White>{t("出发时携带：")}</White>
+      <TipTitle>{t("出发时携带")}</TipTitle>
       {t(
         "勾选后，按住这颗星球拖到目标星球出发，出发命令里会带上这件神器，和运银是同一次拖动。再点一次取消勾选；每次出发后会自动取消。",
       )}
@@ -305,7 +354,7 @@ export function BonusTooltipPane() {
 export function SilverTooltipPane() {
   return (
     <>
-      <White>{t("银：")}</White>
+      <TipTitle>{t("银")}</TipTitle>
       {t("宇宙中的货币，用来买升级。目前只有")}
       <White>{t("小行星带（Asteroid Field）")}</White>
       {t("会产银。")}
@@ -316,10 +365,10 @@ export function SilverTooltipPane() {
 export function EnergyTooltipPane() {
   return (
     <>
-      <White>{t("能量：")}</White>
-      {t("用来发起移动。能量沿")} <White>{t("S 形曲线")}</White>
-      {t("增长，在")}
-      <White>{t("上限的 50%")}</White> {t("时增长最快。")}
+      <TipTitle>{t("能量")}</TipTitle>
+      {t("舰队出航会消耗能量。能量沿 S 形曲线增长，达到上限的 ")}
+      <White>50%</White>
+      {t(" 时增长最快。")}
     </>
   );
 }
@@ -394,7 +443,7 @@ export function SelectedSilverTooltipPane() {
 export function RangeTooltipPane() {
   return (
     <>
-      <White>{t("射程：")}</White>
+      <TipTitle>{t("射程")}</TipTitle>
       {t("能派出兵力的距离。")}
       <White>{t("兵力会随距离衰减")}</White>
       {t("，射程越高，同样距离上的衰减越少。")}
@@ -432,7 +481,7 @@ export function Time90TooltipPane() {
 export function EnergyGrowthTooltipPane() {
   return (
     <>
-      <White>{t("能量成长：")}</White>
+      <TipTitle>{t("能量成长")}</TipTitle>
       {t("能量正好是上限一半时，每个 tick 增加的最大速度 （即")}{" "}
       <White>{t("S 形曲线")}</White>
       {t("的中点）。")}
@@ -443,7 +492,7 @@ export function EnergyGrowthTooltipPane() {
 export function SilverGrowthTooltipPane() {
   return (
     <>
-      <White>{t("银成长：")}</White>
+      <TipTitle>{t("银成长")}</TipTitle>
       {t("这颗星球的银每分钟线性增加的量，直到银上限。")}
     </>
   );
@@ -583,7 +632,7 @@ export function ClowntownTooltipPane() {
 function DefenseTooltipPane() {
   return (
     <>
-      <White>{t("防御：")}</White>
+      <TipTitle>{t("防御")}</TipTitle>
       {t("防御越高，越能抵消入侵的伤害。防御低于")} <White>100</White>{" "}
       {t("的星球很脆弱，会受到更多伤害。")}
     </>
@@ -600,7 +649,7 @@ function SpaceJunkTooltipPane() {
     //   your space junk and place it back on the planet.
     // </>
     <>
-      <White>{t("太空垃圾：")}</White>
+      <TipTitle>{t("太空垃圾")}</TipTitle>
       {t(
         "玩家操作星球前，必须先把这颗星球的垃圾登记到自己的 垃圾配额里。清除垃圾后，你会自动放弃这颗星球的所有权；即使别人占领了它，你仍然可以清除垃圾。",
       )}
@@ -632,7 +681,7 @@ function AbandonTooltipPane() {
 function SpeedTooltipPane() {
   return (
     <>
-      <White>{t("速度：")}</White>
+      <TipTitle>{t("速度")}</TipTitle>
       {t("能量在宇宙中传播的速度，")}
       <White>{t("越快越好")}</White>。
     </>
@@ -1045,16 +1094,16 @@ export function TooltipContent({ name }: { name: TooltipName | undefined }) {
     return <ShutdownArtifactPane />;
   }
   if (name === TooltipName.ArtifactCopyCharge) {
-    return <ArtifactCopyChargePane />;
+    return <ArtifactActionPane label={t("充能")} />;
   }
   if (name === TooltipName.ArtifactCopyActivate) {
-    return <ArtifactCopyActivatePane />;
+    return <ArtifactActionPane label={t("激活")} />;
   }
   if (name === TooltipName.ArtifactCopyShutdown) {
-    return <ArtifactCopyShutdownPane />;
+    return <ArtifactActionPane label={t("关闭")} />;
   }
   if (name === TooltipName.ArtifactCopyLand) {
-    return <ArtifactCopyLandPane />;
+    return <ArtifactActionPane label={t("摧毁")} />;
   }
   if (name === TooltipName.ArtifactCarry) {
     return <ArtifactCarryPane />;

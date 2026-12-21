@@ -153,6 +153,13 @@ export class GameObjects {
    * @see The same warning applys as the one on {@link GameObjects.planets}
    */
   private readonly myPlanets: Map<LocationId, Planet>;
+  // Includes every player, not just this wallet. Arrivals can mutate owner in place.
+  private readonly ownedPlanets = new Map<LocationId, Planet>();
+
+  private indexOwnership(planet: Planet) {
+    if (hasOwner(planet)) this.ownedPlanets.set(planet.locationId, planet);
+    else this.ownedPlanets.delete(planet.locationId);
+  }
 
   /**
    * Cached index of all known artifact data.
@@ -285,6 +292,7 @@ export class GameObjects {
 
     this.address = address;
     this.planets = touchedPlanets;
+    for (const planet of touchedPlanets.values()) this.indexOwnership(planet);
     this.myPlanets = new Map();
     this.touchedPlanetIds = allTouchedPlanetIds;
     this.revealedLocations = revealedLocations;
@@ -788,14 +796,8 @@ export class GameObjects {
    * @see Warning in {@link GameObjects.getAllPlanets()}
    */
   public getAllOwnedPlanets(): Planet[] {
-    const ownedPlanet = [];
-    for (const planet of this.planets.values()) {
-      if (hasOwner(planet)) {
-        // 合计不依赖这颗星球正在画面上。没画到的也按当前 tick 补能量。
-        this.updatePlanetIfStale(planet);
-        ownedPlanet.push(planet);
-      }
-    }
+    const ownedPlanet = Array.from(this.ownedPlanets.values());
+    for (const planet of ownedPlanet) this.updatePlanetIfStale(planet);
     return ownedPlanet;
   }
 
@@ -1343,9 +1345,10 @@ export class GameObjects {
   public getPlanetsInWorldCircle(
     coords: WorldCoords,
     radius: number,
+    updateIfStale = true,
   ): LocatablePlanet[] {
     const locationIds = this.layeredMap.getPlanetsInCircle(coords, radius);
-    return this.getPlanetsWithIds(locationIds) as LocatablePlanet[];
+    return this.getPlanetsWithIds(locationIds, updateIfStale) as LocatablePlanet[];
   }
 
   /**
@@ -1400,6 +1403,7 @@ export class GameObjects {
       ? Boolean(this.planets.get(planet.locationId)?.destroyed)
       : undefined;
 
+    this.indexOwnership(planet);
     setObjectSyncState<Planet, LocationId>(
       this.planets,
       this.myPlanets,
@@ -1601,6 +1605,7 @@ export class GameObjects {
     );
 
     this.removeArrival(planetId, update.arrival.eventId);
+    this.indexOwnership(update.current);
     this.emitArrivalNotifications(update);
     this.arrivalResolved$.publish(update);
   }
@@ -1641,6 +1646,7 @@ export class GameObjects {
 
           this.removeArrival(planetId, update.arrival.eventId);
 
+          this.indexOwnership(update.current);
           this.emitArrivalNotifications(update);
           if (tracked?.has(arrival.eventId))
             this.arrivalResolved$.publish(update);
@@ -1972,6 +1978,7 @@ export class GameObjects {
       }
 
       // 4. Remove from planets map
+      this.ownedPlanets.delete(planetId);
       this.planets.delete(planetId);
       // 5. Notify subscribers
       this.planetUpdated$.publish(planetId);

@@ -1,3 +1,4 @@
+import { cannonFrame } from "../Game/Cinematics/cannonCamera";
 import { OrderSpinner } from "@frontend/Components/OrderSpinner";
 import { useBrowserMode, useBrowserPending } from "../Utils/useBrowserMode";
 import { isLocatable } from "@df/gamelogic";
@@ -28,6 +29,8 @@ import {
 import { copyArtifactOrder, copyDisabledReason } from "./copyArtifactOrder";
 import {
   artifactLevelFits,
+  bombLauncherLabel,
+  bombLevelWarning,
   artifactProgress,
   type ArtifactUseAction,
   artifactUseChoices,
@@ -149,24 +152,43 @@ export function BombUseActions({
   };
 
   const blast = bombBlastRadius(artifact.rarity);
+  const reach = bombReachRadius(planet);
+  const distance = target
+    ? Math.floor(
+        uiManager.getDistCoords(planet.location.coords, target.location.coords),
+      )
+    : undefined;
+  const beforeLaunch = !launched && phase !== "broken";
+  const levelReason = levelOk
+    ? undefined
+    : bombLevelWarning(artifact, planet.planetLevel);
+  const disabledReason = (missing: boolean) =>
+    junkOk && levelReason
+      ? levelReason
+      : copyDisabledReason(junkOk, levelOk, missing);
   // 发射后的两段倒计时：先是飞到落点，到达后才是 300 tick 的摧毁窗口
   const arrivalLeft = launched ? flight.arrivalTick - (clock?.tick ?? 0) : 0;
   const windowLeft = arrivalLeft + BOMB_DESTROY_WINDOW;
 
   // 摧毁：只能摧毁目标周围半径内、还没被摧毁的已知星球。
   // 按坐标（先 x 后 y）排序，方便对照地图；默认选目标本身。
-  const victims = target
-    ? sortByCoords(
-        planetsInBlast(
-          Array.from(uiManager.getGameManager().getAllPlanets()).filter(
-            (item): item is LocatablePlanet =>
-              isLocatable(item) && !item.destroyed,
+  const victims =
+    target && phase === "destroy"
+      ? sortByCoords(
+          planetsInBlast(
+            uiManager
+              .getGameManager()
+              .getGameObjects()
+              .getPlanetsInWorldCircle(target.location.coords, blast + 1, false)
+              .filter(
+                (item): item is LocatablePlanet =>
+                  isLocatable(item) && !item.destroyed,
+              ),
+            target.location.coords,
+            blast,
           ),
-          target.location.coords,
-          blast,
-        ),
-      )
-    : [];
+        )
+      : [];
   const victim =
     victims.find((item) => item.locationId === myVictimPick?.victimId) ??
     victims.find((item) => item.locationId === target?.locationId) ??
@@ -198,6 +220,32 @@ export function BombUseActions({
   return (
     <Card>
       <StepBar steps={bombSteps(phase)} />
+      {beforeLaunch && (
+        <>
+          <Limits>
+            <div>
+              {t("发射星球要求")}
+              <b>{bombLauncherLabel(artifact)}</b>
+            </div>
+            <div>
+              {t("当前射程")}
+              <b>{formatCoord(Math.max(0, Math.ceil(reach) - 1))}</b>
+            </div>
+            <div>
+              {t("摧毁半径")}
+              <b>{formatCoord(blast)}</b>
+            </div>
+          </Limits>
+          {levelReason && (
+            <Note $warn role="status">
+              {levelReason}
+            </Note>
+          )}
+          {reach === 0 && (
+            <Note $warn>{t("能量不足，超过上限的 5% 才能发射。")}</Note>
+          )}
+        </>
+      )}
 
       {(phase === "pick" || phase === "charge") && (
         <>
@@ -208,6 +256,7 @@ export function BombUseActions({
               onClick={togglePicking}
             />
             <Select
+              aria-label={t("目标星球")}
               value={target?.locationId ?? ""}
               onChange={(event) => chooseFromList(event.target.value)}
             >
@@ -226,21 +275,39 @@ export function BombUseActions({
           )}
           {!picking && !target && (
             <Note>
-              {t(
-                "地图上的虚线圈是当前能量能到的最远距离。点“使用神器”，再到地图上点目标。",
-              )}
+              {t("虚线圈表示发射射程，选中目标后实线圈表示摧毁范围。")}
             </Note>
           )}
         </>
       )}
 
-      {target && phase !== "pick" && (
-        <TargetInfo
-          planet={planet}
-          target={target}
-          blast={blast}
-          showReach={phase === "charge" || phase === "launch"}
-        />
+      {target && distance !== undefined && phase !== "pick" && (
+        <Info>
+          <div>
+            {t("目标")} {formatCoord(target.location.coords.x)},{" "}
+            {formatCoord(target.location.coords.y)} {getPlanetName(target)}
+          </div>
+          <div>
+            {t("目标距离")} {formatCoord(distance)}
+            {beforeLaunch ? (
+              distance < reach ? (
+                <span style={{ color: "#77f4dc" }}> · {t("在射程内")}</span>
+              ) : (
+                <Note as="span" $warn>
+                  {" "}
+                  · {t("超出射程")}
+                </Note>
+              )
+            ) : (
+              t(" · 摧毁半径 {0}", formatCoord(blast))
+            )}
+          </div>
+          {beforeLaunch && distance >= reach && reach > 0 && (
+            <Note $warn>
+              {t("按当前能量打不到。等能量涨起来，或换一个更近的目标。")}
+            </Note>
+          )}
+        </Info>
       )}
 
       {phase === "charge" && (
@@ -248,14 +315,15 @@ export function BombUseActions({
           <ActionButton
             label={direct ? t("充能") : t("复制充能")}
             primary
-            reason={copyDisabledReason(junkOk, levelOk, !target)}
+            reason={disabledReason(!target)}
+            reasonShown={beforeLaunch && !!levelReason && junkOk}
             pending={!!pending}
             loading={pending === `artifact:${artifact.id}:charge`}
             onClick={() => copy("charge", target)}
           />
           {(artifact.charge ?? 0) > 0 && (
             <Note>
-              {t("充能约需")} {artifact.charge} tick
+              {t("充能约需")} {artifact.charge} tick · {t("充能会公开目标坐标")}
             </Note>
           )}
         </Row>
@@ -266,18 +334,21 @@ export function BombUseActions({
           {progress && clock && (
             <ArtifactProgressMeter progress={progress} clock={clock} />
           )}
-          <Note>{t("充能完成后，这里会出现“复制激活”。")}</Note>
+          <Note>{t("充能完成后可激活并发射。")}</Note>
         </>
       )}
 
       {phase === "launch" && (
         <>
-          <Note>{t("已充满。激活后炸弹起飞，射程和速度减半。")}</Note>
+          <Note>
+            {t("激活后公开发射星球坐标，炸弹起飞，射程和速度暂时减半。")}
+          </Note>
           <Row>
             <ActionButton
               label={direct ? t("激活") : t("复制激活")}
               primary
-              reason={copyDisabledReason(junkOk, levelOk, false)}
+              reason={disabledReason(false)}
+              reasonShown={beforeLaunch && !!levelReason && junkOk}
               pending={!!pending}
               loading={pending === `artifact:${artifact.id}:activate`}
               onClick={() => copy("activate", planet)}
@@ -295,11 +366,27 @@ export function BombUseActions({
               label={t("飞行")}
             />
           )}
-          <Countdown $urgent={false}>
-            {t("到达倒计时：")}
-            {Math.max(0, arrivalLeft)} tick
-            {clock ? `，${remainText(arrivalLeft, clock)}` : ""}
-          </Countdown>
+          <Row>
+            <Countdown $urgent={false}>
+              {t("距抵达还剩 {0} tick", Math.max(0, arrivalLeft))}
+            </Countdown>
+            {target && (
+              <ActionButton
+                label={t("查看航线")}
+                onClick={() => {
+                  const view = uiManager.getViewport();
+                  const frame = cannonFrame(
+                    planet.location.coords,
+                    target.location.coords,
+                    uiManager.getRadiusOfPlanetLevel(planet.planetLevel),
+                    view.viewportWidth,
+                    view.viewportHeight,
+                  );
+                  view.focus(frame.center, frame.width);
+                }}
+              />
+            )}
+          </Row>
           <Note>
             {t("到达后")} {BOMB_DESTROY_WINDOW}{" "}
             {t("tick 内必须发起摧毁，过了就作废。")}
@@ -323,6 +410,7 @@ export function BombUseActions({
               onClick={toggleVictimPicking}
             />
             <Select
+              aria-label={t("摧毁目标")}
               value={victim?.locationId ?? ""}
               onChange={(event) => chooseVictimFromList(event.target.value)}
             >
@@ -335,9 +423,12 @@ export function BombUseActions({
               ))}
             </Select>
             <ActionButton
-              label={t("复制摧毁")}
+              label={direct ? t("摧毁") : t("复制摧毁")}
+              pending={!!pending}
+              loading={pending === `artifact:${artifact.id}:land`}
               primary
-              reason={copyDisabledReason(junkOk, levelOk, !victim)}
+              reason={disabledReason(!victim)}
+              reasonShown={beforeLaunch && !!levelReason && junkOk}
               onClick={() => copy("land", victim)}
             />
           </Row>
@@ -378,7 +469,8 @@ export function BombUseActions({
           hasChoice("shutdown") && (
             <ActionButton
               label={direct ? t("关闭") : t("复制关闭")}
-              reason={copyDisabledReason(junkOk, levelOk, false)}
+              reason={disabledReason(false)}
+              reasonShown={beforeLaunch && !!levelReason && junkOk}
               pending={!!pending}
               loading={pending === `artifact:${artifact.id}:shutdown`}
               onClick={() => copy("shutdown")}
@@ -393,7 +485,7 @@ export function BombUseActions({
 /** 选目标那个开关按钮的文字：点选中可以取消，选过目标后是重选。 */
 function pickButtonLabel(picking: boolean, hasTarget: boolean): string {
   if (picking) return t("取消使用");
-  return hasTarget ? t("重选目标") : t("使用神器");
+  return hasTarget ? t("重选目标") : t("地图选点");
 }
 
 /** 四步条：已完成打勾，进行中高亮，没轮到的置灰。 */
@@ -401,50 +493,15 @@ function StepBar({ steps }: { steps: BombStep[] }) {
   return (
     <Steps>
       {steps.map((step, index) => (
-        <StepChip key={step.key} $state={step.state}>
-          {step.state === "done" ? "✓ " : ""}
-          {index + 1} {step.label}
+        <StepChip
+          key={step.key}
+          $state={step.state}
+          aria-current={step.state === "active" ? "step" : undefined}
+        >
+          {step.state === "done" ? "✓" : index + 1} {step.label}
         </StepChip>
       ))}
     </Steps>
-  );
-}
-
-/** 目标是谁、距离多远；充能前和激活前再给出当前能量能不能打到。 */
-function TargetInfo({
-  planet,
-  target,
-  blast,
-  showReach,
-}: {
-  planet: LocatablePlanet;
-  target: LocatablePlanet;
-  blast: number;
-  showReach: boolean;
-}) {
-  const uiManager = useUIManager();
-  const distance = uiManager.getDistCoords(
-    planet.location.coords,
-    target.location.coords,
-  );
-  const reach = bombReachRadius(planet);
-  const tooFar = showReach && distance > reach;
-  return (
-    <Info>
-      <div>
-        {t("目标")} {formatCoord(target.location.coords.x)},{" "}
-        {formatCoord(target.location.coords.y)} {getPlanetName(target)}
-      </div>
-      <div>
-        {t("距离")} {Math.round(distance)} {t("· 摧毁半径")} {blast}
-        {showReach ? t(" · 当前能量最远 {0}", Math.round(reach)) : ""}
-      </div>
-      {tooFar && (
-        <Note $warn>
-          {t("按当前能量打不到。等能量涨起来，或换一个更近的目标。")}
-        </Note>
-      )}
-    </Info>
   );
 }
 
@@ -454,12 +511,14 @@ function ActionButton({
   pending,
   label,
   reason,
+  reasonShown = false,
   primary = false,
   onClick,
 }: {
   label: string;
   /** 不可用的原因；没有则可点 */
   reason?: string;
+  reasonShown?: boolean;
   primary?: boolean;
   loading?: boolean;
   pending?: boolean;
@@ -482,7 +541,7 @@ function ActionButton({
       >
         {loading ? <OrderSpinner /> : label}
       </Button>
-      {disabled && <Note>{reason}</Note>}
+      {disabled && !reasonShown && <Note $warn>{reason}</Note>}
     </>
   );
 }
@@ -495,22 +554,25 @@ const Card = styled.div`
 `;
 
 const Steps = styled.div`
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(60px, 1fr));
   gap: 4px;
 `;
 
 const STEP_COLOR = {
-  done: { color: "#6fcf97", border: "#2f6b4a", background: "transparent" },
-  active: { color: "#0b1620", border: "#7eb6ff", background: "#7eb6ff" },
-  todo: { color: "#6d7b8c", border: "#2a3748", background: "transparent" },
-  expired: { color: "#ff6b6b", border: "#7a2f2f", background: "transparent" },
+  done: { color: "#87e5cb", border: "#32645e", background: "#123a3b" },
+  active: { color: "#092329", border: "#77f4dc", background: "#77f4dc" },
+  todo: { color: "#a4bfcb", border: "#2c4c5c", background: "#0b1927" },
+  expired: { color: "#ffab94", border: "#904749", background: "#391e29" },
 };
 
 const StepChip = styled.span<{ $state: BombStep["state"] }>`
-  padding: 1px 6px;
-  font-size: 12px;
-  white-space: nowrap;
+  padding: 4px 1px;
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+  border-radius: 5px;
+  overflow-wrap: anywhere;
   color: ${({ $state }) => STEP_COLOR[$state].color};
   background: ${({ $state }) => STEP_COLOR[$state].background};
   border: 1px solid ${({ $state }) => STEP_COLOR[$state].border};
@@ -525,30 +587,59 @@ const Row = styled.div`
 `;
 
 const Select = styled.select`
-  flex: 1 1 160px;
-  min-width: 120px;
-  max-width: 240px;
+  flex: 1 1 110px;
+  min-width: 0;
+  max-width: 100%;
   height: 28px;
-  color: #e8eef7;
-  background: #101820;
-  border: 1px solid #3d4d63;
+  padding: 0 5px;
+  font: inherit;
+  text-overflow: ellipsis;
+  color: #dceafa;
+  background: #09142a;
+  border: 1px solid #466583;
+  border-radius: 5px;
 `;
 
 const Button = styled.button<{ $disabled: boolean; $primary: boolean }>`
   flex-shrink: 0;
   height: 28px;
-  padding: 0 10px;
+  padding: 0 8px;
+  border-radius: 5px;
   font-size: 12px;
   color: ${({ $disabled, $primary }) => {
     if ($disabled) return "#6d7b8c";
-    return $primary ? "#0b1620" : "#e8eef7";
+    return $primary ? "#89f8e8" : "#dceafa";
   }};
   background: ${({ $disabled, $primary }) =>
-    $primary && !$disabled ? "#7eb6ff" : "transparent"};
+    $primary && !$disabled ? "#1c3952" : "transparent"};
   border: 1px solid
     ${({ $disabled, $primary }) =>
-      $primary && !$disabled ? "#7eb6ff" : "#3d4d63"};
+      $primary && !$disabled ? "#47827f" : "#3d4d63"};
   cursor: ${({ $disabled }) => ($disabled ? "default" : "pointer")};
+`;
+
+const Limits = styled.div`
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 1fr;
+  gap: 4px;
+  font-size: 11px;
+  color: #afc8d8;
+  text-align: center;
+  > div {
+    background: #102e3b;
+    border: 1px solid #29505d;
+    border-radius: 6px;
+    padding: 4px 1px;
+  }
+  b {
+    display: block;
+    color: #80f6df;
+    font-size: 13px;
+    font-weight: 650;
+  }
+  > div:last-child b {
+    color: #ffadd4;
+  }
 `;
 
 const Info = styled.div`
@@ -557,8 +648,9 @@ const Info = styled.div`
 `;
 
 const Note = styled.div<{ $warn?: boolean }>`
-  color: ${({ $warn }) => ($warn ? "#ff6b6b" : "#9aabbe")};
-  font-size: 12px;
+  color: ${({ $warn }) => ($warn ? "#ffab94" : "#a4bfcb")};
+  font-size: 11px;
+  line-height: 1.5;
 `;
 
 // 摧毁倒计时：快到点时变红

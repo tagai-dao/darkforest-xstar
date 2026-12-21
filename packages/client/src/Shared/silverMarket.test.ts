@@ -35,3 +35,16 @@ describe("silver market quote", () => {
     expect(quoteSilverPurchase(5, 4, 5)).toBeUndefined();
   });
 });
+
+it("combines both factors before rounding and enforces the multiplier range", () => {
+  expect(quoteSilverPurchase(3, 1, 4, 20000)?.priceWhole).toBe(28125);
+  expect(quoteSilverPurchase(5, 0, 5, 8000)).toMatchObject({
+    priceWhole: 27200,
+    silverDisplay: 10000,
+  });
+  expect(quoteSilverPurchase(5, 0, 5, 15000)?.priceWhole).toBe(51000);
+  expect(quoteSilverPurchase(1, 0, 9, 1000)?.priceWhole).toBe(20);
+  expect(quoteSilverPurchase(9, 3, 9, 100000)?.priceWhole).toBe(8250000);
+  for (const invalid of [0, 999, 100001, 1234.5])
+    expect(quoteSilverPurchase(1, 0, 1, invalid)).toBeUndefined();
+});

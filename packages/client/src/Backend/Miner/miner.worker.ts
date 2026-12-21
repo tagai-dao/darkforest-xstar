@@ -1,11 +1,10 @@
-import { mimcHash, perlin } from "@df/hashing";
+import { mimcHash, perlin, planetField } from "@df/hashing";
 import { locationIdFromBigInt } from "@df/serde";
 import type { Chunk, PerlinConfig, Rectangle, WorldLocation } from "@df/types";
 import type { BigInteger } from "big-integer";
 import bigInt from "big-integer";
 
 import type { MinerWorkerMessage } from "../../_types/global/GlobalTypes";
-import { LOCATION_ID_UB } from "../../Frontend/Utils/constants";
 import { getPlanetLocations } from "./permutation";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -25,14 +24,16 @@ const exploreChunk = (
   perlinLengthScale: number,
   perlinMirrorX: boolean,
   perlinMirrorY: boolean,
+  bls = false,
 ) => {
-  const planetHashFn = mimcHash(planetHashKey);
+  const planetHashFn = mimcHash(planetHashKey, bls);
   const spaceTypePerlinOpts: PerlinConfig = {
     key: spaceTypeKey,
     scale: perlinLengthScale,
     mirrorX: perlinMirrorX,
     mirrorY: perlinMirrorY,
     floor: true,
+    bls,
   };
   const biomebasePerlinOpts: PerlinConfig = {
     key: biomebaseKey,
@@ -40,6 +41,7 @@ const exploreChunk = (
     mirrorX: perlinMirrorX,
     mirrorY: perlinMirrorY,
     floor: true,
+    bls,
   };
 
   let planetLocations: WorldLocation[] = [];
@@ -55,7 +57,7 @@ const exploreChunk = (
             perlinMirrorY,
           )(chunkFootprint, planetRarity);
   } else {
-    const planetRarityBI: BigInteger = bigInt(planetRarity);
+    const planetLimit = planetField(bls).divide(bigInt(planetRarity));
     let count = 0;
     const { x: bottomLeftX, y: bottomLeftY } = chunkFootprint.bottomLeft;
     const { sideLength } = chunkFootprint;
@@ -63,7 +65,7 @@ const exploreChunk = (
       for (let y = bottomLeftY; y < bottomLeftY + sideLength; y++) {
         if (count % totalWorkers === workerIndex) {
           const hash: BigInteger = planetHashFn(x, y);
-          if (hash.lesser(LOCATION_ID_UB.divide(planetRarityBI))) {
+          if (hash.lesser(planetLimit)) {
             planetLocations.push({
               coords: { x, y },
               hash: locationIdFromBigInt(hash),
@@ -106,5 +108,6 @@ ctx.addEventListener("message", (e: MessageEvent) => {
     exploreMessage.perlinLengthScale,
     exploreMessage.perlinMirrorX,
     exploreMessage.perlinMirrorY,
+    exploreMessage.bls,
   );
 });

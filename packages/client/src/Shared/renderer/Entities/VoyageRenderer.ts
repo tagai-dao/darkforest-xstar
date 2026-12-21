@@ -18,6 +18,12 @@ import {
 } from "@df/types";
 import { getMaterialColor } from "@frontend/Panes/PlanetMaterialsPane";
 
+import {
+  cannonRoute,
+  cannonBolt,
+  cannonLabel,
+  cannonBoltRadius,
+} from "../CannonRoute";
 import { engineConsts } from "../EngineConsts";
 import { EngineUtils } from "../EngineUtils";
 import { fleetRoutes, type FleetTier, getFleetTier } from "../FleetSprites";
@@ -140,7 +146,23 @@ export class VoyageRenderer implements VoyageRendererType {
       }
 
       const tier = getFleetTier(departureEnergy ?? voyage.energyArriving);
-      this.drawVoyagePath(fromLoc.coords, toLoc.coords, color, tier, emphasis);
+      const cannon = !!gameUIManager.localVoyages?.cannons?.rarity(voyage);
+      if (cannon)
+        cannonRoute(
+          this.renderer,
+          fromLoc.coords,
+          toLoc.coords,
+          color,
+          emphasis,
+        );
+      else
+        this.drawVoyagePath(
+          fromLoc.coords,
+          toLoc.coords,
+          color,
+          tier,
+          emphasis,
+        );
 
       const marker = this.drawFleetMarkerAt(
         fromLoc.coords,
@@ -149,6 +171,7 @@ export class VoyageRenderer implements VoyageRendererType {
         color,
         tier,
         emphasized,
+        cannon,
       );
       if (!marker) return;
       const { position, fleetRadius } = marker;
@@ -161,7 +184,7 @@ export class VoyageRenderer implements VoyageRendererType {
           // const viewport = this.renderer.getViewport();
           const distanceFromCenterOfFleet =
             fleetRadius * 1.5 + artifactSizePixels;
-          const x = distanceFromCenterOfFleet + position.x;
+          const x = (cannon ? -1 : 1) * distanceFromCenterOfFleet + position.x;
           const y = position.y;
 
           const k = 40;
@@ -249,8 +272,9 @@ export class VoyageRenderer implements VoyageRendererType {
     color: RGBAVec,
     tier: FleetTier,
     emphasized: boolean,
+    cannon = false,
   ) {
-    const { circleRenderer, overlay2dRenderer } = this.renderer;
+    const { overlay2dRenderer } = this.renderer;
     const viewport = this.renderer.getViewport();
     const location = this.getFleetPosition(from, to, progress);
     const position = viewport.worldToCanvasCoords(location);
@@ -266,8 +290,35 @@ export class VoyageRenderer implements VoyageRendererType {
 
     const origin = viewport.worldToCanvasCoords(from);
     const destination = viewport.worldToCanvasCoords(to);
+    if (cannon) {
+      const fleetRadius = cannonBoltRadius(emphasized);
+      overlay2dRenderer.queueFlight(() => {
+        cannonBolt(
+          overlay2dRenderer.ctx,
+          position,
+          Math.atan2(destination.y - origin.y, destination.x - origin.x),
+          Math.hypot(position.x - origin.x, position.y - origin.y),
+          EngineUtils.getNow(),
+          emphasized,
+          this.highPerf,
+        );
+        cannonLabel(overlay2dRenderer.ctx, position, fleetRadius);
+      });
+      return { position, fleetRadius };
+    }
     if (Math.hypot(destination.x - origin.x, destination.y - origin.y) < 8) {
-      circleRenderer.queueCircleWorldCenterOnly(location, 4, color);
+      overlay2dRenderer.queueFlight(() => {
+        const c = overlay2dRenderer.ctx;
+        c.save();
+        c.beginPath();
+        c.arc(position.x, position.y, 4, 0, Math.PI * 2);
+        c.lineWidth = 2;
+        c.strokeStyle = "#080f28";
+        c.fillStyle = `rgb(${color[0]},${color[1]},${color[2]})`;
+        c.fill();
+        c.stroke();
+        c.restore();
+      });
       return { position, fleetRadius: 4 };
     }
     const fleetRadius =
@@ -324,7 +375,9 @@ export class VoyageRenderer implements VoyageRendererType {
       this.renderer.now,
     ) ?? []) {
       const tier = getFleetTier(voyage.energy);
-      this.drawVoyagePath(voyage.from, voyage.to, mineA, tier, 0, false);
+      if (voyage.cannon)
+        cannonRoute(this.renderer, voyage.from, voyage.to, mineA, 0, "aim");
+      else this.drawVoyagePath(voyage.from, voyage.to, mineA, tier, 0, false);
       this.drawFleetMarkerAt(
         voyage.from,
         voyage.to,
@@ -332,9 +385,30 @@ export class VoyageRenderer implements VoyageRendererType {
         mineA,
         tier,
         false,
+        voyage.cannon,
       );
     }
 
+    const tracker = gameUIManager.localVoyages?.cannons;
+    const wake = tracker?.wake;
+    if (tracker && wake) {
+      const age = (this.renderer.now - wake.started) / 1000;
+      if (age >= 2.35) tracker.wake = undefined;
+      else if (currentTick >= wake.arrivalTick) {
+        const a = gameUIManager.getLocationOfPlanet(wake.from);
+        const b = gameUIManager.getLocationOfPlanet(wake.to);
+        if (a && b)
+          cannonRoute(
+            this.renderer,
+            a.coords,
+            b.coords,
+            mineA,
+            0,
+            "wake",
+            Math.min(1, (2.35 - age) / 0.8),
+          );
+      }
+    }
     const voyages = gameUIManager.getAllVoyages();
     const account = gameUIManager.getAccount();
     const playerAddress = gameUIManager.getPlayer()?.address;
@@ -403,6 +477,17 @@ export class VoyageRenderer implements VoyageRendererType {
       const origin = gameUIManager.getLocationOfPlanet(intent.from);
       const destination = gameUIManager.getLocationOfPlanet(intent.to);
       if (!origin || !destination) continue;
+      if (tracker?.isArmed(origin.hash)) {
+        cannonRoute(
+          this.renderer,
+          origin.coords,
+          destination.coords,
+          mineA,
+          0,
+          "aim",
+        );
+        continue;
+      }
 
       this.drawVoyagePath(
         origin.coords,
