@@ -6636,33 +6636,47 @@ export class GameManager extends EventEmitter {
     return this;
   }
 
-  /**
-   * 观看页读到一块新文件时调用。同一块被重写过，就先丢掉旧的再画新的。
-   */
   ingestWatchedChunk(chunk: Chunk): GameManager {
-    const existing = this.persistentChunkStore.getChunkByFootprint(
-      chunk.chunkFootprint,
-    );
-    const sameFootprint =
-      existing &&
-      existing.chunkFootprint.bottomLeft.x ===
-        chunk.chunkFootprint.bottomLeft.x &&
-      existing.chunkFootprint.bottomLeft.y ===
-        chunk.chunkFootprint.bottomLeft.y &&
-      existing.chunkFootprint.sideLength === chunk.chunkFootprint.sideLength;
-    if (existing && sameFootprint) {
-      this.deleteChunk(existing);
+    this.persistentChunkStore.addChunk(chunk);
+    for (const location of chunk.planetLocations) {
+      const previous = this.entityStore.getLocationOfPlanet(location.hash);
+      if (
+        previous?.coords.x === location.coords.x &&
+        previous.coords.y === location.coords.y &&
+        previous.perlin === location.perlin &&
+        previous.biomebase === location.biomebase
+      ) {
+        continue;
+      }
+      this.entityStore.addPlanetLocation(location);
+      if (this.entityStore.isPlanetInContract(location.hash)) {
+        this.hardRefreshPlanet(location.hash);
+      }
     }
-    return this.addNewChunk(chunk);
+    return this;
   }
 
   public replaceWatchedChunks(chunks: Chunk[]): void {
-    for (const previous of [...this.getExploredChunks()])
-      this.deleteChunk(previous);
-    for (const chunk of chunks) this.ingestWatchedChunk(chunk);
     const shared = this.watchedSharedMap?.chunks ?? [];
+    const incomingLocations = new Set<LocationId>();
+    for (const source of [chunks, shared]) {
+      for (const chunk of source) {
+        for (const location of chunk.planetLocations) {
+          incomingLocations.add(location.hash);
+        }
+      }
+    }
+    for (const previous of this.getExploredChunks()) {
+      this.persistentChunkStore.deleteChunk(previous);
+      for (const location of previous.planetLocations) {
+        if (!incomingLocations.has(location.hash)) {
+          this.entityStore.deletePlanetLocation(location);
+        }
+      }
+    }
+    for (const chunk of chunks) this.ingestWatchedChunk(chunk);
     for (const chunk of missingSharedChunks(this.getExploredChunks(), shared)) {
-      this.addNewChunk(chunk);
+      this.ingestWatchedChunk(chunk);
     }
   }
 

@@ -5,6 +5,7 @@
 import { cpSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { build } from "vite";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const clientRoot = join(here, "..");
@@ -14,13 +15,34 @@ const dest = join(clientRoot, "public/skills/darkforest-punk-player");
 mkdirSync(dest, { recursive: true });
 cpSync(src, dest, { recursive: true });
 
+// The distributed explorer runs with Node alone and uses the game's actual hashing and patterns.
+await build({
+  configFile: false,
+  publicDir: false,
+  logLevel: "warn",
+  build: {
+    target: "node22",
+    minify: "esbuild",
+    emptyOutDir: false,
+    outDir: dest,
+    lib: {
+      entry: join(src, "explore.mjs"),
+      formats: ["es"],
+      fileName: () => "explore.mjs",
+    },
+    rollupOptions: {
+      external: (id) => id.startsWith("node:") || id === "./board-writer.mjs",
+    },
+  },
+});
+
 const publishedFiles = readdirSync(src)
-  .filter((name) => name.endsWith(".md") || name === "check-buy-silver.mjs")
+  .filter((name) => name.endsWith(".md") || name.endsWith(".mjs"))
   .sort();
 
 const manifest = {
   name: "darkforest-punk-player",
-  version: "1.1.3",
+  version: "1.1.4",
   description:
     "BSC Dark Forest player skill. Entry is SKILL.md; fetch every path in files.",
   basePath: "/skills/darkforest-punk-player/",
@@ -28,7 +50,10 @@ const manifest = {
   files: publishedFiles,
 };
 
-writeFileSync(join(dest, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+writeFileSync(
+  join(dest, "manifest.json"),
+  `${JSON.stringify(manifest, null, 2)}\n`,
+);
 
 const links = [
   ["manifest.json", "manifest.json"],

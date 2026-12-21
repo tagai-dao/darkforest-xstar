@@ -1,9 +1,16 @@
 import type { PersistedChunk } from "../../_types/darkforest/api/ChunkStoreTypes";
 
-/** 钱包目录里的地图。一块一行，只往后追加。 */
+/** 钱包目录里的地图。一块一行，平时追加，合并时原子替换。 */
 export const BOARD_LOG_NAME = "knownBoard.ndjson";
 
-const encoder = new TextEncoder();
+const prefixBytes = 96;
+
+export type BoardPosition = {
+  offset: number;
+  boardPrefix?: string;
+  boardModified?: number;
+  boardSize?: number;
+};
 
 function isChunk(value: unknown): value is PersistedChunk {
   if (!value || typeof value !== "object") {
@@ -19,20 +26,7 @@ function isChunk(value: unknown): value is PersistedChunk {
   );
 }
 
-/**
- * 读追加日志里已经写完的行。最后一行没有换行，说明还在写，这次不收。
- * byteLength 是按字节计的，下一轮从这个位置接着读。
- */
-export function parseBoardLog(text: string): {
-  chunks: PersistedChunk[];
-  byteLength: number;
-} {
-  const end = text.lastIndexOf("\n");
-  if (end < 0) {
-    return { chunks: [], byteLength: 0 };
-  }
-  const complete = text.slice(0, end + 1);
-  const chunks: PersistedChunk[] = [];
+function collectChunks(complete: string, chunks: PersistedChunk[]): void {
   for (const line of complete.split("\n")) {
     if (line === "") {
       continue;
@@ -46,9 +40,63 @@ export function parseBoardLog(text: string): {
       // 坏行跳过。偏移仍前进，避免下一轮卡在同一行。
     }
   }
-  return { chunks, byteLength: encoder.encode(complete).byteLength };
 }
 
-export function boardLine(chunk: PersistedChunk): string {
-  return `${JSON.stringify(chunk)}\n`;
+/** Streams complete rows and advances the cursor to the last newline in bytes. */
+export async function readBoardFile(
+  file: File,
+  position: BoardPosition,
+): Promise<{ chunks: PersistedChunk[]; replace: boolean }> {
+  const chunks: PersistedChunk[] = [];
+  if (
+    file.lastModified === position.boardModified &&
+    file.size === position.boardSize
+  )
+    return { chunks, replace: false };
+
+  // A checkpoint can shrink and then grow past the old offset before the next poll.
+  // A compacted first record carries a new revision, even if its footprint stays the same.
+  const prefix = await file
+    .slice(0, Math.min(prefixBytes, position.offset))
+    .text();
+  const replace =
+    file.size < position.offset ||
+    (position.boardPrefix !== undefined && position.boardPrefix !== prefix);
+  let offset = replace ? 0 : position.offset;
+  const reader = file.slice(offset).stream().getReader();
+  const decoder = new TextDecoder();
+  let bytesRead = offset;
+  const unfinished: string[] = [];
+  try {
+    for (
+      let read = await reader.read();
+      !read.done;
+      read = await reader.read()
+    ) {
+      const bytes = read.value;
+      const lastNewline = bytes.lastIndexOf(10);
+      if (lastNewline === -1) {
+        unfinished.push(decoder.decode(bytes, { stream: true }));
+      } else {
+        unfinished.push(decoder.decode(bytes.subarray(0, lastNewline + 1)));
+        collectChunks(unfinished.join(""), chunks);
+        unfinished.length = 0;
+        unfinished.push(
+          decoder.decode(bytes.subarray(lastNewline + 1), { stream: true }),
+        );
+        offset = bytesRead + lastNewline + 1;
+      }
+      bytesRead += bytes.byteLength;
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const nextPrefix = await file.slice(0, Math.min(prefixBytes, offset)).text();
+  Object.assign(position, {
+    offset,
+    boardPrefix: nextPrefix,
+    boardModified: file.lastModified,
+    boardSize: file.size,
+  });
+  return { chunks, replace };
 }
