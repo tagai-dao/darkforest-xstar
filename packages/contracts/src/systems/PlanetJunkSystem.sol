@@ -33,7 +33,20 @@ contract PlanetJunkSystem is BaseSystem {
     uint256 planetHash,
     uint256 biomeBase,
     Proof memory proof
-  ) public requireGamePass entryFee requireSpaceJunkEnabled {
+  ) public {
+    _addJunk(planetHash, biomeBase, abi.encode(proof));
+  }
+
+  function addJunkBls(uint256 planetHash, uint256 biomeBase, bytes calldata proof) public {
+    require(proof.length == 512, "Wrong BLS proof length");
+    _addJunk(planetHash, biomeBase, proof);
+  }
+
+  function _addJunk(
+    uint256 planetHash,
+    uint256 biomeBase,
+    bytes memory proof
+  ) internal whileGameOpen entryFee requireSpaceJunkEnabled {
     _updateStats();
     _processAddJunk(planetHash, biomeBase, proof);
   }
@@ -43,7 +56,7 @@ contract PlanetJunkSystem is BaseSystem {
     PlayerStats.setAddJunkCount(_msgSender(), PlayerStats.getAddJunkCount(_msgSender()) + 1);
   }
 
-  function _processAddJunk(uint256 planetHash, uint256 biomeBase, Proof memory proof) internal {
+  function _processAddJunk(uint256 planetHash, uint256 biomeBase, bytes memory proof) internal {
     address worldAddress = _world();
     DFUtils.tick(worldAddress);
 
@@ -64,7 +77,7 @@ contract PlanetJunkSystem is BaseSystem {
     if (playerJunk + planetJunk > playerJunkLimit) revert JunkLimitExceeded();
   }
 
-  function _executeAddJunk(Planet memory planet, address executor, uint256 biomeBase, Proof memory proof) internal {
+  function _executeAddJunk(Planet memory planet, address executor, uint256 biomeBase, bytes memory proof) internal {
     bool isFirstTime = planet.addJunkTick == 0;
     _updateJunkOwnership(planet, executor);
     _verifyBiomeProof(planet, biomeBase, proof);
@@ -85,12 +98,14 @@ contract PlanetJunkSystem is BaseSystem {
     }
 
     planet.junkOwner = executor;
-    planet.addJunkTick = DFUtils.getCurrentTick();
+    // Zero is reserved for unregistered planets, including at the launch block.
+    uint256 tick = DFUtils.getCurrentTick();
+    planet.addJunkTick = tick == 0 ? 1 : tick;
     uint256 playerJunk = PlayerJunk.get(executor);
     PlayerJunk.set(executor, playerJunk + planetJunk);
   }
 
-  function _verifyBiomeProof(Planet memory planet, uint256 biomeBase, Proof memory proof) internal {
+  function _verifyBiomeProof(Planet memory planet, uint256 biomeBase, bytes memory proof) internal {
     BiomebaseInput memory input;
     input.planetHash = planet.planetHash;
     input.biomebase = biomeBase;
@@ -119,7 +134,7 @@ contract PlanetJunkSystem is BaseSystem {
    * @notice clear junk
    * @param planetHash Planet hash
    */
-  function clearJunk(uint256 planetHash) public requireGamePass entryFee requireSpaceJunkEnabled {
+  function clearJunk(uint256 planetHash) public whileGameOpen entryFee requireSpaceJunkEnabled {
     GlobalStats.setClearJunkCount(GlobalStats.getClearJunkCount() + 1);
     PlayerStats.setClearJunkCount(_msgSender(), PlayerStats.getClearJunkCount(_msgSender()) + 1);
 
@@ -140,7 +155,8 @@ contract PlanetJunkSystem is BaseSystem {
     planet.junkOwner = address(0);
 
     if (planet.owner == executor) {
-      planet.changeOwner(address(0));
+      if (!planet.artifactStorage.IsEmpty()) revert ExistingArtifact();
+      planet = DFUtils.abandonPlanet(planet);
     }
 
     planet.writeToStore();
@@ -172,7 +188,7 @@ contract PlanetJunkSystem is BaseSystem {
     return fee;
   }
 
-  function buyJunk(uint256 amount) public payable requireGamePass requireSpaceJunkEnabled {
+  function buyJunk(uint256 amount) public payable whenPlaying requireSpaceJunkEnabled {
     address worldAddress = _world();
     DFUtils.tick(worldAddress);
     address executor = _msgSender();

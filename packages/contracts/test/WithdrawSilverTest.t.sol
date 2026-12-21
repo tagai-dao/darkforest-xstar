@@ -75,9 +75,10 @@ contract WithdrawSilverTest is BaseTest {
     vm.prank(user1);
     vm.expectRevert(Errors.InsufficientSilverOnPlanet.selector);
     IWorld(worldAddress).df__withdrawSilver(planetHash, 900000000);
+    uint256 minimum = (IWorld(worldAddress).df__readPlanet(planetHash).silverCap + 9) / 10;
     vm.prank(user1);
     vm.expectRevert(Errors.WithdrawAmountTooLow.selector);
-    IWorld(worldAddress).df__withdrawSilver(planetHash, 100000000);
+    IWorld(worldAddress).df__withdrawSilver(planetHash, minimum - 1);
     vm.prank(user1);
     IWorld(worldAddress).df__withdrawSilver(planetHash, 300000000);
     Planet memory planet = IWorld(worldAddress).df__readPlanet(planetHash);

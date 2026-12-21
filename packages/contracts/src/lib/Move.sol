@@ -191,8 +191,9 @@ library MoveLib {
       if (population > (arrivedPopulation * 100) / defense) {
         population -= (arrivedPopulation * 100) / defense;
       } else {
-        to.changeOwner(move.captain);
         population = arrivedPopulation - ((population * defense) / 100);
+        if (to.owner != address(0)) to.resetUpgrades();
+        to.changeOwner(move.captain);
         if (population == 0) {
           population = 1;
         }

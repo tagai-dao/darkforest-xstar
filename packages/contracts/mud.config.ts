@@ -87,7 +87,9 @@ export default defineWorld({
     InitializeSystem: {
       openAccess: false,
     },
+    // Registered only by the isolated local test bootstrap.
     TestOnlySystem: {
+      deploy: { disabled: true },
       openAccess: false,
     },
     PlanetWriteSystem: {
@@ -108,6 +110,10 @@ export default defineWorld({
     "StakeScoreSystem",
   ],
   tables: {
+    SeasonProofConfig: {
+      schema: { verifier: "address" },
+      key: [],
+    },
     Round: {
       schema: {
         num: "uint8",
@@ -142,6 +148,14 @@ export default defineWorld({
       key: ["owner"],
     },
     BurnerToPlayer: "address",
+    BurnerConsent: {
+      schema: { burner: "address", player: "address", expires: "uint64" },
+      key: ["burner"],
+    },
+    ArtifactExit: {
+      schema: { artifact: "uint32", recipient: "address" },
+      key: ["artifact"],
+    },
     NameToPlayer: "address",
     PlayerWithdrawSilver: {
       schema: {
@@ -243,6 +257,7 @@ export default defineWorld({
       },
       key: [],
     },
+    GameEnded: { schema: { ended: "bool" }, key: [] },
     GamePassNFT: {
       schema: {
         addr: "address",
@@ -758,7 +773,12 @@ export default defineWorld({
       },
       key: [],
     },
-    // 购银进度：有人第一次占领更高等级的星球后只升不降。名字不超过 16 字节。
+    // 全局售价倍率，10,000 基点为原价。
+    SilverPrice: {
+      schema: { silverPriceBps: "uint32" },
+      key: [],
+    },
+    // 购银进度随全局最高占领等级推进。
     SilverFrontier: {
       schema: {
         level: "uint8",

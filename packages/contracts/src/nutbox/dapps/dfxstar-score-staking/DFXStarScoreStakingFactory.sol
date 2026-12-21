@@ -8,6 +8,7 @@ import "nutbox/CommunityFactory.sol";
 import "@openzeppelin/contracts/access/Ownable2Step.sol";
 
 contract DFXStarScoreStakingFactory is IPoolFactory, Ownable2Step {
+  uint256 public constant stakeLifecycleVersion = 2;
   address public immutable communityFactory;
   address public immutable poolTemplate;
 

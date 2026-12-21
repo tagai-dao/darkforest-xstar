@@ -11,8 +11,8 @@ import { FeeRecipient } from "codegen/tables/FeeRecipient.sol";
 import { Errors } from "interfaces/errors.sol";
 import { RevenueStats } from "codegen/tables/RevenueStats.sol";
 import { ResourceId } from "@latticexyz/store/src/ResourceId.sol";
-import { GamePassNFT } from "codegen/tables/GamePassNFT.sol";
-import { IGamePassNFT } from "tokens/IGamePassNFT.sol";
+import { Ticker } from "codegen/tables/Ticker.sol";
+import { GameEnded } from "codegen/tables/GameEnded.sol";
 
 contract BaseSystem is System, Errors {
   /**
@@ -60,17 +60,18 @@ contract BaseSystem is System, Errors {
     _;
   }
 
-  modifier requireGamePass() {
-    _requireGamePass(_msgSender());
+  error GameAlreadyEnded();
+
+  modifier whileGameOpen() {
+    if (GameEnded.get()) revert GameAlreadyEnded();
     _;
   }
 
-  function _requireGamePass(address player) internal view {
-    _checkGamePass(GamePassNFT.get(), player);
-  }
-
-  function _checkGamePass(address pass, address player) internal view {
-    if (pass != address(0) && !IGamePassNFT(pass).isPlayerInActiveSeason(player)) revert GamePassRequired();
+  // For actions that do not already advance the world clock with tick().
+  modifier whenPlaying() {
+    if (GameEnded.get()) revert GameAlreadyEnded();
+    if (Ticker.getPaused()) revert Paused();
+    _;
   }
 
   // TODO: move planet and artifact read/write to here as internal functions

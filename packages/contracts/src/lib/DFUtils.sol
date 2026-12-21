@@ -12,6 +12,8 @@ import { Proof } from "libraries/SnarkProof.sol";
 import { MoveInput, SpawnInput, RevealInput, BiomebaseInput } from "libraries/VerificationInput.sol";
 import { Planet } from "libraries/Planet.sol";
 import { Ticker, TickerData } from "codegen/tables/Ticker.sol";
+import { GlobalStats } from "codegen/tables/GlobalStats.sol";
+import { PlayerStats } from "codegen/tables/PlayerStats.sol";
 import { JunkConfig } from "codegen/tables/JunkConfig.sol";
 import { PlanetStatus } from "codegen/common.sol";
 import { Errors } from "interfaces/errors.sol";
@@ -32,10 +34,18 @@ bytes16 constant WITHDRAW_MATERIAL_SYSTEM_NAME = "WithdrawMaterial";
 bytes16 constant PLANET_EMOJI_SYSTEM_NAME = "PlanetEmojiSyste";
 
 library DFUtils {
+  /// Shared library call keeps the metadata and effect rebuild out of PlanetJunkSystem.
+  function abandonPlanet(Planet memory planet) public view returns (Planet memory) {
+    planet.resetUpgrades();
+    planet.changeOwner(address(0));
+    return planet;
+  }
+
+
   /**
    * Used to save gas.
    */
-  function tick(address worldAddress) internal {
+  function tick(address worldAddress) public {
     IBaseWorld(worldAddress).call(
       WorldResourceIdLib.encode({ typeId: RESOURCE_SYSTEM, namespace: DF_NAMESPACE, name: TICK_SYSMTEM_NAME }),
       abi.encodeWithSelector(TickSystem.tick.selector)
@@ -45,50 +55,71 @@ library DFUtils {
   /**
    * Used to save gas.
    */
-  function verify(address worldAddress, Proof memory proof, MoveInput memory input) internal {
-    bytes memory data = IBaseWorld(worldAddress).call(
-      WorldResourceIdLib.encode({ typeId: RESOURCE_SYSTEM, namespace: DF_NAMESPACE, name: VERIFY_SYSTEM_NAME }),
-      abi.encodeWithSelector(VerifySystem.verifyMoveProof.selector, proof, input)
+  function verify(address worldAddress, bytes memory proof, MoveInput memory input) public {
+    bytes memory callData = proof.length == 256
+      ? abi.encodeCall(VerifySystem.verifyMoveProof, (abi.decode(proof, (Proof)), input))
+      : abi.encodeCall(VerifySystem.verifyMoveProofBls, (proof, input));
+    bytes memory result = IBaseWorld(worldAddress).call(
+      WorldResourceIdLib.encode(RESOURCE_SYSTEM, DF_NAMESPACE, VERIFY_SYSTEM_NAME),
+      callData
     );
-    if (abi.decode(data, (bool)) == false) {
-      revert Errors.InvalidMoveProof();
-    }
+    if (!abi.decode(result, (bool))) revert Errors.InvalidMoveProof();
   }
 
-  function verify(address worldAddress, Proof memory proof, SpawnInput memory input) internal {
-    bytes memory data = IBaseWorld(worldAddress).call(
-      WorldResourceIdLib.encode({ typeId: RESOURCE_SYSTEM, namespace: DF_NAMESPACE, name: VERIFY_SYSTEM_NAME }),
-      abi.encodeWithSelector(VerifySystem.verifySpawnProof.selector, proof, input)
+  function verify(address worldAddress, bytes memory proof, SpawnInput memory input) public {
+    bytes memory callData = proof.length == 256
+      ? abi.encodeCall(VerifySystem.verifySpawnProof, (abi.decode(proof, (Proof)), input))
+      : abi.encodeCall(VerifySystem.verifySpawnProofBls, (proof, input));
+    bytes memory result = IBaseWorld(worldAddress).call(
+      WorldResourceIdLib.encode(RESOURCE_SYSTEM, DF_NAMESPACE, VERIFY_SYSTEM_NAME),
+      callData
     );
-    if (abi.decode(data, (bool)) == false) {
-      revert Errors.InvalidSpawnProof();
-    }
+    if (!abi.decode(result, (bool))) revert Errors.InvalidSpawnProof();
   }
 
-  function verify(address worldAddress, Proof memory proof, RevealInput memory input) internal {
-    bytes memory data = IBaseWorld(worldAddress).call(
-      WorldResourceIdLib.encode({ typeId: RESOURCE_SYSTEM, namespace: DF_NAMESPACE, name: VERIFY_SYSTEM_NAME }),
-      abi.encodeWithSelector(VerifySystem.verifyRevealProof.selector, proof, input)
+  function verify(address worldAddress, bytes memory proof, RevealInput memory input) public {
+    bytes memory callData = proof.length == 256
+      ? abi.encodeCall(VerifySystem.verifyRevealProof, (abi.decode(proof, (Proof)), input))
+      : abi.encodeCall(VerifySystem.verifyRevealProofBls, (proof, input));
+    bytes memory result = IBaseWorld(worldAddress).call(
+      WorldResourceIdLib.encode(RESOURCE_SYSTEM, DF_NAMESPACE, VERIFY_SYSTEM_NAME),
+      callData
     );
-    if (abi.decode(data, (bool)) == false) {
-      revert Errors.InvalidRevealProof();
-    }
+    if (!abi.decode(result, (bool))) revert Errors.InvalidRevealProof();
   }
 
-  function verify(address worldAddress, Proof memory proof, BiomebaseInput memory input) internal {
-    bytes memory data = IBaseWorld(worldAddress).call(
-      WorldResourceIdLib.encode({ typeId: RESOURCE_SYSTEM, namespace: DF_NAMESPACE, name: VERIFY_SYSTEM_NAME }),
-      abi.encodeWithSelector(VerifySystem.verifyBiomebaseProof.selector, proof, input)
+  function verify(address worldAddress, bytes memory proof, BiomebaseInput memory input) public {
+    bytes memory callData = proof.length == 256
+      ? abi.encodeCall(VerifySystem.verifyBiomebaseProof, (abi.decode(proof, (Proof)), input))
+      : abi.encodeCall(VerifySystem.verifyBiomebaseProofBls, (proof, input));
+    bytes memory result = IBaseWorld(worldAddress).call(
+      WorldResourceIdLib.encode(RESOURCE_SYSTEM, DF_NAMESPACE, VERIFY_SYSTEM_NAME),
+      callData
     );
-    if (abi.decode(data, (bool)) == false) {
-      revert Errors.InvalidBiomebaseProof();
+    if (!abi.decode(result, (bool))) revert Errors.InvalidBiomebaseProof();
+  }
+
+  function readMovePlanets(
+    address w,
+    MoveInput memory input,
+    address player
+  ) public returns (Planet memory fromP, Planet memory toP) {
+    fromP = readInitedPlanet(w, input.fromPlanetHash);
+    if (input.toPlanetHash == input.fromPlanetHash) revert Errors.MoveToSamePlanet();
+    if (JunkConfig.getSPACE_JUNK_ENABLED() && fromP.owner != fromP.junkOwner) revert Errors.PlanetOwnershipMismatch();
+
+    toP = readAnyPlanet(w, input.toPlanetHash, input.toPerlin, input.toRadiusSquare);
+
+    if (fromP.owner != toP.owner && toP.owner != address(0)) {
+      GlobalStats.setAttackCount(GlobalStats.getAttackCount() + 1);
+      PlayerStats.setAttackCount(player, PlayerStats.getAttackCount(player) + 1);
     }
   }
 
   /**
    * Used to add global checks based on planet reading system.
    */
-  function readInitedPlanet(address worldAddress, uint256 planetHash) internal returns (Planet memory planet) {
+  function readInitedPlanet(address worldAddress, uint256 planetHash) public returns (Planet memory planet) {
     // Note.
     // Use World.call would cost more gas due to manually decoding the returned planet data.
     planet = IPlanetReadSystem(worldAddress).df__readPlanetWithKillStats(planetHash);
@@ -101,7 +132,7 @@ library DFUtils {
   }
 
   /// @dev Resolve pending arrivals before checking the owner used by the operation.
-  function readJunkCheckedPlanet(address worldAddress, uint256 planetHash) internal returns (Planet memory planet) {
+  function readJunkCheckedPlanet(address worldAddress, uint256 planetHash) public returns (Planet memory planet) {
     planet = readInitedPlanet(worldAddress, planetHash);
     if (JunkConfig.getSPACE_JUNK_ENABLED() && planet.owner != planet.junkOwner) {
       revert Errors.NotSameOwnerAndJunkOwner();
@@ -116,7 +147,7 @@ library DFUtils {
     uint256 planetHash,
     uint256 perlin,
     uint256 distanceSquare
-  ) internal returns (Planet memory planet) {
+  ) public returns (Planet memory planet) {
     planet = IPlanetReadSystem(worldAddress).df__readPlanetWithKillStats(planetHash, perlin, distanceSquare);
     if (planet.status != PlanetStatus.DEFAULT) {
       revert Errors.PlanetNotAvailable();
@@ -126,7 +157,7 @@ library DFUtils {
   /**
    * Used to write a planet to storage.
    */
-  function writePlanet(address worldAddress, Planet memory planet) internal {
+  function writePlanet(address worldAddress, Planet memory planet) public {
     IPlanetWriteSystem(worldAddress).df__writePlanet(planet);
   }
 

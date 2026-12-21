@@ -14,7 +14,7 @@ contract PlanetEmojiSystem is BaseSystem {
    * @param planetHash Planet hash
    * @param emoji Emoji you like
    */
-  function setPlanetEmoji(uint256 planetHash, string memory emoji) public requireGamePass {
+  function setPlanetEmoji(uint256 planetHash, string memory emoji) public whileGameOpen {
     GlobalStats.setSetPlanetEmojiCount(GlobalStats.getSetPlanetEmojiCount() + 1);
     PlayerStats.setSetPlanetEmojiCount(_msgSender(), PlayerStats.getSetPlanetEmojiCount(_msgSender()) + 1);
 

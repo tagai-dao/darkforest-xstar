@@ -158,7 +158,7 @@ contract TestOnlySystem is BaseSystem {
     address worldAddress = _world();
     DFUtils.tick(worldAddress);
 
-    DFUtils.verify(worldAddress, proof, input);
+    DFUtils.verify(worldAddress, abi.encode(proof), input);
 
     // new planet instances in memory
     Planet memory planet = DFUtils.readAnyPlanet(worldAddress, input.planetHash, input.perlin, input.radiusSquare);

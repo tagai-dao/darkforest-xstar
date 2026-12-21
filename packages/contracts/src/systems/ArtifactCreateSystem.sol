@@ -12,7 +12,7 @@ import { GlobalStats } from "codegen/tables/GlobalStats.sol";
 import { PlayerStats } from "codegen/tables/PlayerStats.sol";
 
 contract ArtifactCreateSystem is BaseSystem {
-  function prospectPlanet(uint256 planetHash) public requireGamePass entryFee {
+  function prospectPlanet(uint256 planetHash) public whileGameOpen entryFee {
     GlobalStats.setProspectPlanetCount(GlobalStats.getProspectPlanetCount() + 1);
     PlayerStats.setProspectPlanetCount(_msgSender(), PlayerStats.getProspectPlanetCount(_msgSender()) + 1);
 
@@ -24,7 +24,18 @@ contract ArtifactCreateSystem is BaseSystem {
     planet.writeToStore();
   }
 
-  function findingArtifact(Proof memory proof, BiomebaseInput memory input) public requireGamePass entryFee {
+  function findingArtifact(Proof memory proof, BiomebaseInput memory input) public {
+    _findingArtifact(abi.encode(proof), input);
+  }
+
+  function findArtifactBls(bytes calldata proof, uint256[7] memory signals) public {
+    require(proof.length == 512, "Wrong BLS proof length");
+    BiomebaseInput memory input;
+    input.genFrom(signals);
+    _findingArtifact(proof, input);
+  }
+
+  function _findingArtifact(bytes memory proof, BiomebaseInput memory input) internal whileGameOpen entryFee {
     GlobalStats.setFindArtifactCount(GlobalStats.getFindArtifactCount() + 1);
     PlayerStats.setFindArtifactCount(_msgSender(), PlayerStats.getFindArtifactCount(_msgSender()) + 1);
 
@@ -49,7 +60,7 @@ contract ArtifactCreateSystem is BaseSystem {
     uint256[2][2] memory _b,
     uint256[2] memory _c,
     uint256[7] memory _input
-  ) public requireGamePass {
+  ) public whileGameOpen {
     Proof memory proof;
     proof.genFrom(_a, _b, _c);
     BiomebaseInput memory input;

@@ -6,6 +6,8 @@ import { ResourceId } from "@latticexyz/world/src/WorldResourceId.sol";
 import { Player } from "codegen/tables/Player.sol";
 import { BurnerToPlayer } from "codegen/tables/BurnerToPlayer.sol";
 import { GuildUtils } from "libraries/GuildUtils.sol";
+import { PlayerSystem } from "systems/PlayerSystem.sol";
+import { PlanetJunkSystem } from "systems/PlanetJunkSystem.sol";
 import { DFUtils } from "libraries/DFUtils.sol";
 
 contract DfDelegationControlSystem is DelegationControl {
@@ -15,10 +17,22 @@ contract DfDelegationControlSystem is DelegationControl {
    * 1. The sender is the burner address of the delegator, OR
    * 2. The sender's main address and delegator are in the same guild
    */
-  function verify(address delegator, ResourceId resourceId, bytes memory) public view returns (bool) {
-    // Check if sender is the burner address
+  function verify(address delegator, ResourceId resourceId, bytes calldata data) public view returns (bool) {
+    // A gameplay signer cannot change ownership, mint/withdraw NFTs, approve spending or rebind itself.
     if (Player.getBurner(delegator) == _msgSender()) {
-      return true;
+      if (data.length < 4) return false;
+      bytes4 method = bytes4(data[:4]);
+      if (ResourceId.unwrap(resourceId) == ResourceId.unwrap(DFUtils.getSystemResourceId("PlayerSystem"))) {
+        return method == PlayerSystem.spawnPlayer.selector || method == PlayerSystem.spawnPlayerBls.selector ||
+          method == PlayerSystem.initializePlayer.selector;
+      }
+      if (ResourceId.unwrap(resourceId) == ResourceId.unwrap(DFUtils.getSystemResourceId("PlanetJunkSystem"))) {
+        return method == PlanetJunkSystem.addJunk.selector || method == PlanetJunkSystem.addJunkBls.selector ||
+          method == PlanetJunkSystem.clearJunk.selector;
+      }
+      return DFUtils.isValidSystemResourceId(resourceId) ||
+        ResourceId.unwrap(resourceId) == ResourceId.unwrap(DFUtils.getSystemResourceId("WithdrawMaterial")) ||
+        ResourceId.unwrap(resourceId) == ResourceId.unwrap(DFUtils.getSystemResourceId("PlanetRevealSyst"));
     }
 
     address playerAddress = BurnerToPlayer.get(bytes32(uint256(uint160(_msgSender()))));

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0
 pragma solidity >=0.8.24;
 
+import { Ticker } from "codegen/tables/Ticker.sol";
 import { BaseSystem } from "systems/internal/BaseSystem.sol";
 import { PlanetMetadata, PlanetMetadataData } from "codegen/tables/PlanetMetadata.sol";
 import { PlanetInitialResource, PlanetInitialResourceData } from "codegen/tables/PlanetInitialResource.sol";
@@ -12,6 +13,7 @@ contract InitializeSystem is BaseSystem {
     PlanetMetadataData memory metadata,
     uint256 initialPopulationPercentage
   ) public {
+    require(Ticker.getTickRate() == 0, "Metadata already initialized");
     PlanetMetadataData memory md;
     // NEBULA
     md.range = metadata.range;

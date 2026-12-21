@@ -3,6 +3,8 @@ pragma solidity >=0.8.24;
 
 interface IDFXStarScoreStaking {
   function world() external view returns (address);
+  function clearStakeFromGame(address user) external;
+
   function depositFromGame(address user, uint256 amount) external payable;
   function injectRewards(uint256 amount) external payable;
   function claimExternalRewards() external payable;

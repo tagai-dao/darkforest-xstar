@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0
 pragma solidity >=0.8.24;
 
+import { SeasonProof } from "libraries/SeasonProof.sol";
 import { IBaseWorld } from "@latticexyz/world/src/codegen/interfaces/IBaseWorld.sol";
 import { Errors } from "interfaces/errors.sol";
 import { PlanetType, SpaceType, Biome, ArtifactStatus, PlanetStatus, PlanetFlagType, ArtifactGenre, MaterialType } from "codegen/common.sol";
@@ -31,7 +32,8 @@ import { PendingMoveQueue } from "libraries/Move.sol";
 import { SilverMarket } from "libraries/SilverMarket.sol";
 import { Artifact, ArtifactLib, ArtifactStorage, ArtifactStorageLib } from "libraries/Artifact.sol";
 import { MaterialStorage } from "libraries/Material.sol";
-import { Effect, EffectLib } from "libraries/Effect.sol";
+import { EffectType } from "codegen/common.sol";
+import { Effect, EffectData, EffectLib } from "libraries/Effect.sol";
 
 import { _artifactProxySystemId, _artifactIndexToNamespace } from "modules/atfs/utils.sol";
 import { IArtifactProxySystem } from "modules/atfs/IArtifactProxySystem.sol";
@@ -287,6 +289,26 @@ library PlanetLib {
     planet.ownerChanged = true;
   }
 
+  /// Reset only purchased upgrades. Rebuild from metadata rather than dividing
+  /// rounded upgraded stats. Later arrivals in this queue must see the reset.
+  function resetUpgrades(Planet memory planet) internal view {
+    if ((planet.rangeUpgrades | planet.speedUpgrades | planet.defenseUpgrades) == 0) return;
+    planet.rangeUpgrades = 0;
+    planet.speedUpgrades = 0;
+    planet.defenseUpgrades = 0;
+    _readMetadata(planet);
+    _luckilyDouble(planet);
+    for (uint256 i; i < planet.effectNumber; ++i) {
+      if (planet.effects[i].effectType != EffectType.STAT) continue;
+      EffectData memory data = EffectLib.getData(planet.effects[i]);
+      for (uint256 j; j < data.modifierNumber; ++j) {
+        EffectLib.applyStatModifier(planet, data.modifiers[j]);
+      }
+    }
+    // Overwrite cached PlanetProps when the transition is committed.
+    planet.updateProps = true;
+  }
+
   function upgrade(
     Planet memory planet,
     address executor,
@@ -357,7 +379,7 @@ library PlanetLib {
   function _validateHash(Planet memory planet) internal view {
     if (
       planet.planetHash >=
-      (21888242871839275222246405745257275088548364400416034343698204186575808495617 / UniverseConfig.getSparsity())
+      (SeasonProof.field() / UniverseConfig.getSparsity())
     ) {
       revert Errors.InvalidPlanetHash();
     }

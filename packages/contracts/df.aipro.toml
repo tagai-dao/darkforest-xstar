@@ -1,14 +1,22 @@
-# AIPRO 主网 Nutbox 接线。PostDeploy 不读这个文件。
+# AIPRO 主网 Nutbox 接线。DF_AIPRO=true 时由 PostDeploy 使用。
 # 新池由社区 owner 稍后执行 AddAIPRODFXStarPool，在 ready = true 且 ratios 正确之后。
 [aipro]
+nft = "0xe86c2E52A5Ebaf4afd18020834D5c771Aff59cDE"
 token = "0xfa81c13f979f0dff4a40b68c4aba147fa0723333"
 community = "0x67DdB10B8F15a1D87a2237d9b51b97fc00e1FC7F"
-factory = "0x77Fb65140B746e639bB512c2C25604d1924aE774"
+# 开局前替换为已获社区许可、stakeLifecycleVersion() 返回 2 的新版工厂。
+factory = "0xC3C8180A675E9Fd83Cb0deB15b4af3e95613820F"
 # 这个社区专属的 World。创建时写入池子，之后不能改。填 0 会失败。
 world = "0x0000000000000000000000000000000000000000"
-# 前三项必须等于链上现有三个池的比例，最后一项是新建的 DFXStar 池。
-# 总和必须是 10000。新池建议为 0，不分流 AIPRO 现有的每小时释放。
-# 池子已在分叉上创建：0x62370EF15176ffdB0187b37F18eb31Da76Df29ff
-# 比例 3150 / 1350 / 5500 / 0，新池不占社区释放。
+# 区块 139652634 的活跃池顺序。正式提案须核对当前顺序和费用，变动时脚本会停止。
+active_pools = [
+  "0x8588eCE8046377981851caf379bb7C6129CdEd43",
+  "0x04654F23d10116063C04a731f049140c915f5016",
+  "0x551Dfc54289f72fD8Abc422f8827BAd4DF01368d",
+  "0xe86c2E52A5Ebaf4afd18020834D5c771Aff59cDE",
+  "0x4706431CB8255771B57dA6a88cBb03ad1A73A1b3",
+]
+settings_fee_wei = 0
+# 按当前活跃池顺序设置权重，最后追加本局权重。总和 10000。
 ready = false
-ratios = [3150, 1350, 5500, 0]
+ratios = []

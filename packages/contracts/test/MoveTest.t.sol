@@ -18,6 +18,8 @@ import { MaterialMove } from "../src/lib/Material.sol";
 import { PlanetMaterial } from "../src/codegen/tables/PlanetMaterial.sol";
 import { PlanetMaterialStorage } from "../src/codegen/tables/PlanetMaterialStorage.sol";
 
+import { PlanetEffects, JunkConfig } from "../src/codegen/index.sol";
+import { COMMON_CHARGE } from "../src/modules/atfs/PhotoidCannon/constant.sol";
 import { PlanetArtifact } from "../src/codegen/tables/PlanetArtifact.sol";
 
 contract MoveTest is BaseTest {
@@ -45,6 +47,122 @@ contract MoveTest is BaseTest {
     // set tick rate to 1
     Ticker.setTickRate(1);
     vm.stopPrank();
+  }
+
+  function _upgradedTarget() internal returns (Planet memory base) {
+    IWorld world = IWorld(worldAddress);
+    vm.startPrank(admin);
+    JunkConfig.setSPACE_JUNK_ENABLED(true);
+    PlanetTable.setSilver(bytes32(uint256(2)), 100_000);
+    vm.stopPrank();
+    base = world.df__readPlanet(2);
+    vm.prank(user2);
+    world.df__upgradePlanet(2, 0, 1, 1);
+    assertGt(world.df__readPlanet(2).defense, base.defense);
+  }
+
+  function _assertReset(Planet memory p, Planet memory base) internal pure {
+    assertEq(p.rangeUpgrades + p.speedUpgrades + p.defenseUpgrades, 0);
+    assertEq(p.level, base.level);
+    assertEq(p.defense, base.defense);
+    assertEq(p.range, base.range);
+    assertEq(p.speed, base.speed);
+    assertEq(p.populationCap, base.populationCap);
+    assertEq(p.populationGrowth, base.populationGrowth);
+  }
+
+  function testCaptureUsesOldDefenseAndPersistsBaseStats() public {
+    IWorld world = IWorld(worldAddress);
+    Planet memory base = _upgradedTarget();
+    Planet memory upgraded = world.df__readPlanet(2);
+    _sendFleet(user1, 1, 2, 80);
+    MoveData memory fleet = _queuedMove(2, 0);
+    bytes32 key = bytes32(uint256(2));
+    vm.startPrank(admin);
+    PlanetTable.setPopulation(key, 1000);
+    PlanetTable.setLastUpdateTick(key, fleet.arrivalTick);
+    PlanetArtifact.set(key, 77);
+    world.df__addMaterial(2, MaterialType(1), 123);
+    vm.stopPrank();
+    Planet memory preview = world.df__readPlanetAt(2, fleet.arrivalTick);
+    assertEq(preview.owner, user1);
+    assertEq(preview.population, fleet.population - 1000 * upgraded.defense / 100);
+    assertEq(preview.silver, upgraded.silver + fleet.silver);
+    _assertReset(preview, base);
+    assertGt(PlanetTable.getUpgrades(key), 0);
+    vm.warp(_getTimestampAtTick(fleet.arrivalTick));
+    // The previous owner's registration can be cleared without abandoning the new owner's planet.
+    vm.prank(user2);
+    world.df__clearJunk(2);
+    Planet memory stored = world.df__readPlanet(2);
+    _assertReset(stored, base);
+    assertEq(stored.owner, user1);
+    assertEq(stored.junkOwner, address(0));
+    assertEq(stored.silver, preview.silver);
+    assertEq(PlanetArtifact.get(key), 77);
+    assertEq(PlanetMaterial.get(key, 1), 123);
+    assertEq(PlayerKillStats.get(user1), 1000);
+    vm.prank(admin);
+    world.df__setPlanetJunkOwner(2, user1, 1);
+    vm.prank(user1);
+    world.df__upgradePlanet(2, 1, 0, 0);
+    assertEq(PlanetTable.getSilver(key), stored.silver - base.silverCap / 5);
+  }
+
+  function testAbandonResetsOnlyOwnUpgrades() public {
+    Planet memory base = _upgradedTarget();
+    IWorld world = IWorld(worldAddress);
+    Planet memory upgraded = world.df__readPlanet(2);
+    vm.prank(user2);
+    world.df__clearJunk(2);
+    Planet memory p = world.df__readPlanet(2);
+    assertEq(p.owner, address(0));
+    assertEq(p.silver, upgraded.silver);
+    assertEq(p.population, upgraded.population);
+    _assertReset(p, base);
+  }
+
+  function testDefendedAttackAndReinforcementKeepUpgrades() public {
+    _upgradedTarget();
+    IWorld world = IWorld(worldAddress);
+    Planet memory upgraded = world.df__readPlanet(2);
+    _sendFleet(user1, 1, 2, 80);
+    MoveData memory fleet = _queuedMove(2, 0);
+    Planet memory p = world.df__readPlanetAt(2, fleet.arrivalTick);
+    assertEq(p.owner, user2);
+    assertEq(p.defense, upgraded.defense);
+    assertEq(p.speedUpgrades, 1);
+    vm.prank(admin);
+    world.df__createPlanet(3, user2, 0, 1, PlanetType.PLANET, SpaceType.NEBULA, 300000, 10000, 0);
+    _sendFleet(user2, 3, 2, 160);
+    p = world.df__readPlanetAt(2, _queuedMove(2, 1).arrivalTick);
+    assertEq(p.defenseUpgrades, 1);
+    assertEq(p.owner, user2);
+  }
+
+  function testSecondEnemyInSameTickSeesResetAndCannonPenalty() public {
+    IWorld world = IWorld(worldAddress);
+    Planet memory base = _upgradedTarget();
+    address third = address(42);
+    vm.prank(admin);
+    world.df__createPlanet(3, third, 0, 1, PlanetType.PLANET, SpaceType.NEBULA, 300000, 10000, 0);
+    _sendFleet(user1, 1, 2, 80);
+    _sendFleet(third, 3, 2, 80);
+    MoveData memory first = _queuedMove(2, 0);
+    MoveData memory second = _queuedMove(2, 1);
+    assertEq(first.arrivalTick, second.arrivalTick);
+    bytes32 key = bytes32(uint256(2));
+    vm.startPrank(admin);
+    PlanetTable.setPopulation(key, 1000);
+    PlanetTable.setLastUpdateTick(key, first.arrivalTick);
+    PlanetEffects.set(key, 1, COMMON_CHARGE);
+    vm.stopPrank();
+    Planet memory p = world.df__readPlanetAt(2, second.arrivalTick);
+    assertEq(p.owner, first.captain);
+    assertEq(p.defense, base.defense / 2);
+    assertEq(p.effectNumber, 1);
+    assertEq(p.rangeUpgrades + p.speedUpgrades + p.defenseUpgrades, 0);
+    assertEq(p.population, first.population - 1000 * world.df__readPlanet(2).defense / 100 - second.population * 100 / p.defense);
   }
 
   function testMove() public {
@@ -411,6 +529,18 @@ contract MoveTest is BaseTest {
     vm.prank(user1);
     IWorld(worldAddress).df__revertMove(outbound.id, destination);
     assertEq(_queuedMove(1, 0).artifact, 9);
+  }
+
+  function testRecallImmediatelyAfterLaunch() public {
+    _sendFleet(user1, 1, 2, 80);
+    MoveData memory outbound = _queuedMove(2, 0);
+    vm.warp(_getTimestampAtTick(outbound.departureTick + 1));
+    vm.prank(user1);
+    IWorld(worldAddress).df__revertMove(outbound.id, bytes32(uint256(2)));
+    MoveData memory returning = _queuedMove(1, 0);
+    assertEq(returning.departureTick, outbound.departureTick + 1);
+    assertEq(returning.arrivalTick, outbound.departureTick + 2);
+    assertEq(returning.population, outbound.population / 2);
   }
 
   function testRevertMovePreservesOtherFlightsAndReusesFreedSlot() public {

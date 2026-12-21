@@ -7,6 +7,13 @@ import { SilverFrontier } from "codegen/tables/SilverFrontier.sol";
 /// @notice 购银报价。数量和原价只看星球等级，对应星云行星的基础银上限。
 /// @dev 客户端 packages/client/src/Shared/silverMarket.ts 必须使用同一张表和同一种舍入。
 library SilverMarket {
+  uint32 internal constant DEFAULT_BPS = 10_000;
+  error SilverPriceBpsOutOfRange(uint32 bps);
+
+  function validateBps(uint32 bps) internal pure {
+    if (bps < 1_000 || bps > 100_000) revert SilverPriceBpsOutOfRange(bps);
+  }
+
   /// @dev 有人第一次拿到更高等级的星球时推进。0 级出生星、空拥有者、放弃和清垃圾都不改。
   function noteCapture(uint256 level) internal {
     if (level == 0 || level > 9) return;
@@ -18,7 +25,7 @@ library SilverMarket {
 
   /// @return price 扣过进度折扣后的代币数量，单位 wei
   /// @return silver 加到星球上的银，链上单位（页面数量 × 1000）
-  function quote(uint8 level, uint8 tier) internal view returns (uint256 price, uint256 silver) {
+  function quote(uint8 level, uint8 tier, uint32 bps) internal view returns (uint256 price, uint256 silver) {
     if (tier > 3) revert Errors.InvalidSilverPurchaseTier();
     if (level == 0 || level > 9) revert Errors.InvalidSilverPurchaseLevel();
 
@@ -29,8 +36,9 @@ library SilverMarket {
       percent = 100 - uint256(frontier - level) * 10;
     }
 
-    // 半个代币进一。(价格 × 百分比 + 50) / 100，和客户端整数算法一致。
-    price = ((_basePrice(level, tier) * percent + 50) / 100) * 1 ether;
+    validateBps(bps);
+    // Apply both factors before rounding once to whole tokens, half up.
+    price = ((_basePrice(level, tier) * percent * bps + 500_000) / 1_000_000) * 1 ether;
     silver = _baseSilver(level, tier) * 1000;
   }
 

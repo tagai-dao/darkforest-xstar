@@ -7,6 +7,7 @@ import { IDFXStarScoreStaking } from "interfaces/nutbox/IDFXStarScoreStaking.sol
 contract MockDFXStarScoreStaking is IDFXStarScoreStaking {
   address public override world;
   uint256 public totalStaked;
+  mapping(address => uint256) private stakes;
   address public lastDepositUser;
   address public lastDepositSender;
   uint256 public lastDepositAmount;
@@ -20,7 +21,14 @@ contract MockDFXStarScoreStaking is IDFXStarScoreStaking {
     lastDepositSender = msg.sender;
     lastDepositUser = user;
     lastDepositAmount = amount;
+    stakes[user] += amount;
     totalStaked += amount;
+  }
+
+  function clearStakeFromGame(address user) external {
+    require(msg.sender == world);
+    totalStaked -= stakes[user];
+    delete stakes[user];
   }
 
   function injectRewards(uint256 amount) external payable {
@@ -33,8 +41,8 @@ contract MockDFXStarScoreStaking is IDFXStarScoreStaking {
     return totalStaked;
   }
 
-  function getUserStakedAmount(address) external pure returns (uint256) {
-    return 0;
+  function getUserStakedAmount(address user) external view returns (uint256) {
+    return stakes[user];
   }
 
   function getPendingExternalRewards(address) external pure returns (uint256) {

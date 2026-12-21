@@ -9,7 +9,11 @@ import { Strings } from "@openzeppelin/contracts/utils/Strings.sol";
 import { ResourceId, WorldResourceIdLib } from "@latticexyz/world/src/WorldResourceId.sol";
 import { Systems } from "@latticexyz/world/src/codegen/tables/Systems.sol";
 import { ArtifactPortalSystem } from "../src/systems/ArtifactPortalSystem.sol";
+import { SilverPrice } from "codegen/tables/SilverPrice.sol";
 import { BuySilverSystem } from "../src/systems/BuySilverSystem.sol";
+import { BlsSeasonVerifier } from "libraries/BlsSeasonVerifier.sol";
+import { SeasonProofConfig } from "codegen/tables/SeasonProofConfig.sol";
+import { TestOnlySystem } from "systems/TestOnlySystem.sol";
 import { StakeScoreSystem } from "../src/systems/StakeScoreSystem.sol";
 import { DFXStarStakingLib } from "../src/lib/DFXStarStakingLib.sol";
 
@@ -52,9 +56,16 @@ import { HourlyTickCalculator } from "nutbox/calculators/HourlyTickCalculator.so
 import { DFXStarScoreStakingFactory } from "nutbox/dapps/dfxstar-score-staking/DFXStarScoreStakingFactory.sol";
 import { MintableERC20Factory } from "nutbox/community-token/MintableERC20Factory.sol";
 import { MintableERC20 } from "nutbox/community-token/MintableERC20.sol";
+import { RoundReads } from "./RoundReads.sol";
+import { IMulticall3 } from "forge-std/interfaces/IMulticall3.sol";
 import { Community } from "nutbox/Community.sol";
 
-contract PostDeploy is Script {
+interface IGameCollection {
+  function community() external view returns (address);
+  function communityToken() external view returns (address);
+}
+
+contract PostDeploy is Script, RoundReads {
   using stdToml for string;
   using Strings for uint256;
 
@@ -65,6 +76,23 @@ contract PostDeploy is Script {
     // Load the private key from the `PRIVATE_KEY` environment variable (in .env)
     uint256 deployerPrivateKey = vm.envUint("PRIVATE_KEY");
 
+    if (block.chainid == 56) {
+      require(vm.envOr("DF_AIPRO", false) && !vm.envOr("DF_FORK", false), "BSC requires the AIPRO release profile");
+    }
+    if (block.chainid == 56 || vm.envOr("DF_AIPRO", false)) {
+      string memory settings = vm.readFile("df.config.toml");
+      require(!settings.readBool(".temp.b_skip_proof_check") && !settings.readBool(".test.set_planets"), "Test settings");
+      require(settings.readUint(".snark.perlin_length_scale") == 8192, "Unexpected BLS map scale");
+      require(settings.readUint(".snark.perlin_mirror_x") == 0 && settings.readUint(".snark.perlin_mirror_y") == 0, "Unexpected BLS map mirrors");
+      require(settings.readAddress(".artifact_nft.address") == address(0) && settings.readBool(".artifact_nft.set_current_round"), "New artifact collection required");
+      _verifyAssets(worldAddress);
+    }
+    if (bytes(vm.envOr("DF_BLS_VERIFIER_KEYS", string(""))).length > 0) {
+      _checkNewMap(worldAddress);
+    } else {
+      require(SnarkConfig.getPlanetHashKey() == 0, "World map already initialized");
+    }
+    _checkRoundInterface(worldAddress);
     // Start broadcasting transactions from the deployer account
     vm.startBroadcast(deployerPrivateKey);
 
@@ -86,8 +114,11 @@ contract PostDeploy is Script {
         PlanetTypeConfig.set(SpaceType(uint8(i)), uint8(j), abi.decode(toml.parseRaw(key), (uint16[])));
       }
     }
-    SnarkConfig.set(abi.decode(toml.parseRaw(".snark"), (SnarkConfigData)));
-    Ticker.set(0, uint64(toml.readUint(".ticker.rate")), 0, true);
+    _configureSeasonProofs(toml);
+    _initializeMap(toml, worldAddress);
+    uint256 rate = toml.readUint(".ticker.rate");
+    require(rate > 0 && rate <= type(uint32).max, "Invalid tick rate");
+    Ticker.set(0, uint64(rate), 0, true);
     InnerCircle.set(abi.decode(toml.parseRaw(".inner_circle"), (InnerCircleData)));
     UpgradeConfig.set(abi.decode(toml.parseRaw(".upgrade_config"), (UpgradeConfigData)));
     GuildConfig.set(abi.decode(toml.parseRaw(".guild_config"), (GuildConfigData)));
@@ -99,6 +130,7 @@ contract PostDeploy is Script {
     JunkConfig.set(abi.decode(toml.parseRaw(".junk_config"), (JunkConfigData)));
     uint8 roundNum = abi.decode(toml.parseRaw(".round.number"), (uint8));
     Round.set(roundNum);
+    _registerArtifactPortal(IWorld(worldAddress));
     address artifactNftAddress = abi.decode(toml.parseRaw(".artifact_nft.address"), (address));
     if (artifactNftAddress == address(0)) {
       artifactNftAddress = address(new ArtifactNFT());
@@ -109,11 +141,17 @@ contract PostDeploy is Script {
       IArtifactNFT(artifactNftAddress).setDF(roundNum, worldAddress);
     }
     _setSilverPurchaseConfig(toml);
-    _registerArtifactPortal(IWorld(worldAddress));
+    if (block.chainid == 31337 && !vm.envOr("DF_AIPRO", false) && !vm.envOr("DF_FORK", false)) {
+      _registerLocalFixtures(IWorld(worldAddress));
+    }
     _registerBuySilverSystem(worldAddress);
     // 付费铸造要扣本地 AIPRO，所以先建社区代币，再部署 NFT。
     _setDFXStarConfig(toml, worldAddress);
-    _setGamePassConfig(toml);
+    if (toml.readAddress(".artifact_nft.address") == address(0)) {
+      ArtifactNFT(artifactNftAddress).createMarket(DFXStarConfig.getPaymentToken());
+      console.log("Artifact market:", address(ArtifactNFT(artifactNftAddress).market()));
+    }
+    _setGamePassConfig(toml, worldAddress);
 
     // set entry fee
     uint256 entryFee = toml.readUint(".entry_fee.value");
@@ -240,20 +278,125 @@ contract PostDeploy is Script {
     console.log("Installed pinkbomb with index", index);
   }
 
+  function _registerLocalFixtures(IWorld world) private {
+    ResourceId id = WorldResourceIdLib.encode("sy", "df", "TestOnlySystem");
+    world.registerSystem(id, new TestOnlySystem(), false);
+    world.registerFunctionSelector(id, "createPlanet(uint256,address,uint8,uint8,uint8,uint8,uint64,uint64,uint24)");
+    world.registerFunctionSelector(id, "setPlanetJunkOwner(uint256,address,uint256)");
+    world.registerFunctionSelector(id, "revealPlanetByAdmin(uint256,int256,int256)");
+    world.registerFunctionSelector(id, "safeSetOwner(address,uint256[2],uint256[2][2],uint256[2],uint256[9])");
+    world.registerFunctionSelector(id, "addGPTTokens(address,uint256)");
+    world.registerFunctionSelector(id, "setDFXStarConfig(address,address,address,address,address)");
+    world.registerFunctionSelector(id, "addMaterial(uint256,uint8,uint256)");
+  }
+
   function _registerArtifactPortal(IWorld world) internal {
     ResourceId id = WorldResourceIdLib.encode("sy", "df", "ArtifactPortalSy");
     world.registerSystem(id, new ArtifactPortalSystem(address(world)), true);
     world.registerFunctionSelector(id, "depositArtifact(uint256,uint256)");
     world.registerFunctionSelector(id, "withdrawArtifact(uint256,uint256)");
+    world.registerFunctionSelector(id, "finalArtifactOwner(uint256,uint256)");
   }
 
   function _registerBuySilverSystem(address worldAddress) internal {
     IWorld world = IWorld(worldAddress);
     ResourceId systemId = WorldResourceIdLib.encode("sy", "df", "BuySilverSystem");
     world.registerSystem(systemId, new BuySilverSystem(worldAddress), true);
-    world.registerFunctionSelector(systemId, "buySilver(uint256,uint8)");
+    world.registerFunctionSelector(systemId, "buySilver(uint256,uint8,uint256,uint256)");
+    world.registerFunctionSelector(systemId, "updateSilverPriceBps(uint32)");
+    SilverPrice.set(SilverMarket.DEFAULT_BPS);
     world.registerFunctionSelector(systemId, "quoteBuySilver(uint256,uint8)");
     world.registerFunctionSelector(systemId, "trustedWorld()");
+  }
+
+  function _configureSeasonProofs(string memory toml) internal {
+    string memory path = vm.envOr("DF_BLS_VERIFIER_KEYS", string(""));
+    uint256 roundNumber = toml.readUint(".round.number");
+    if (bytes(path).length == 0) {
+      require(!vm.envOr("DF_AIPRO", false) && block.chainid != 56, "New BSC season requires BLS keys");
+      return;
+    }
+    require(block.chainid == 31337 || roundNumber > 1, "BLS is only for a new season");
+    require(toml.readUint(".universe.a_sparsity") == 16384, "Unexpected BLS planet rarity");
+    require(!toml.readBool(".temp.b_skip_proof_check"), "BLS needs proof verification");
+    require(!toml.readBool(".test.set_planets"), "Do not seed BLS from the old map");
+
+    string memory manifest = vm.readFile(path);
+    require(!vm.parseJsonBool(manifest, ".benchmarkOnly") || block.chainid == 31337, "Benchmark keys are local only");
+    bytes[4] memory keys = [
+      vm.parseJsonBytes(manifest, ".init"),
+      vm.parseJsonBytes(manifest, ".move"),
+      vm.parseJsonBytes(manifest, ".reveal"),
+      vm.parseJsonBytes(manifest, ".biomebase")
+    ];
+    SeasonProofConfig.set(address(new BlsSeasonVerifier(keys)));
+  }
+
+  function _checkNewMap(address world) internal {
+    IMulticall3.Call3[] memory calls = new IMulticall3.Call3[](3);
+    calls[1] = _row(world, Ticker._tableId, new bytes32[](0));
+    calls[2] = _row(world, SnarkConfig._tableId, new bytes32[](0));
+    IMulticall3.Result[] memory state = _read(calls);
+    require(keccak256(_data(state[1], 25)) == keccak256(new bytes(25)), "BLS is only for a fresh World");
+    require(keccak256(_data(state[2], 34)) == keccak256(new bytes(34)), "World map already initialized");
+  }
+
+  function _initializeMap(string memory toml, address world) internal {
+    uint256 scale = toml.readUint(".snark.perlin_length_scale");
+    require(scale > 0 && scale <= 8192 && (scale & (scale - 1)) == 0, "Invalid Perlin scale");
+    uint256 mirrorX = toml.readUint(".snark.perlin_mirror_x");
+    uint256 mirrorY = toml.readUint(".snark.perlin_mirror_y");
+    require(mirrorX <= 1 && mirrorY <= 1, "Invalid mirror flags");
+
+    // Randomness is generated once in the deployment script, before the map is published.
+    // Use three disjoint 48-bit slices with distinct prefixes, all safe JS integers.
+    uint256 seed = uint256(keccak256(abi.encode(block.chainid, world, vm.randomUint())));
+    SnarkConfigData memory config = SnarkConfigData({
+      planetHashKey: uint64(1 << 48) | uint48(seed),
+      spaceTypeKey: uint64(2 << 48) | uint48(seed >> 48),
+      biomeBaseKey: uint64(3 << 48) | uint48(seed >> 96),
+      perlinLengthScale: uint64(scale),
+      perlinMirrorX: uint8(mirrorX),
+      perlinMirrorY: uint8(mirrorY)
+    });
+    SnarkConfig.set(config);
+    console.log("planetHashKey", config.planetHashKey);
+    console.log("spaceTypeKey", config.spaceTypeKey);
+    console.log("biomeBaseKey", config.biomeBaseKey);
+    console.log("perlinLengthScale", scale);
+  }
+
+  function _checkRoundInterface(address world) internal {
+    IMulticall3.Call3[] memory calls = new IMulticall3.Call3[](3);
+    calls[1] = IMulticall3.Call3(world, false, abi.encodeWithSignature("df__gameEnded()"));
+    calls[2] = _row(world, GamePassNFTTable._tableId, new bytes32[](0));
+    IMulticall3.Result[] memory rows = _read(calls);
+    require(!abi.decode(rows[1].returnData, (bool)), "Round already ended");
+    require(address(bytes20(_data(rows[2], 20))) == address(0), "Locker already installed");
+  }
+
+  function _verifyAssets(address world) internal {
+    bool live = vm.envOr("DF_AIPRO", false);
+    string memory cfg = vm.readFile(live ? "df.aipro.toml" : "df.config.toml");
+    address nft = cfg.readAddress(live ? ".aipro.nft" : ".game_pass.nft_address");
+    address community = cfg.readAddress(live ? ".aipro.community" : ".dfxstar.community");
+    address token = cfg.readAddress(live ? ".aipro.token" : ".dfxstar.payment_token");
+    address factory = vm.envOr("DF_STAKE_FACTORY",cfg.readAddress(live ? ".aipro.factory" : ".dfxstar.staking_factory"));
+    require(factory.code.length > 0, "World-aware factory required");
+    IMulticall3.Call3[] memory calls = new IMulticall3.Call3[](7);
+    calls[1] = IMulticall3.Call3(nft, false, abi.encodeCall(IGameCollection.community, ()));
+    calls[2] = IMulticall3.Call3(nft, false, abi.encodeCall(IGameCollection.communityToken, ()));
+    calls[3] = IMulticall3.Call3(factory, false, abi.encodeWithSignature("poolOfWorld(address)", world));
+    calls[4] = IMulticall3.Call3(community, false, abi.encodeCall(Community.getCommunityToken, ()));
+    calls[5] = IMulticall3.Call3(token, false, abi.encodeWithSignature("decimals()"));
+    calls[6] = IMulticall3.Call3(factory, false, abi.encodeWithSignature("stakeLifecycleVersion()"));
+    IMulticall3.Result[] memory results = _read(calls);
+    require(abi.decode(results[6].returnData, (uint256)) == 2, "Upgrade DFX factory before opening");
+    require(abi.decode(results[5].returnData, (uint8)) == 18, "Unexpected token precision");
+    require(abi.decode(results[1].returnData, (address)) == community, "NFT community mismatch");
+    require(abi.decode(results[2].returnData, (address)) == token, "NFT token mismatch");
+    require(abi.decode(results[3].returnData, (address)) == address(0), "World already bound");
+    require(abi.decode(results[4].returnData, (address)) == token, "community token mismatch");
   }
 
   function _setDFXStarConfig(string memory toml, address worldAddress) internal {
@@ -261,12 +404,20 @@ contract PostDeploy is Script {
     address paymentToken = toml.readAddress(".dfxstar.payment_token");
     address stakingFactory = toml.readAddress(".dfxstar.staking_factory");
     address community = toml.readAddress(".dfxstar.community");
+    if (vm.envOr("DF_AIPRO", false)) {
+      string memory live = vm.readFile("df.aipro.toml");
+      paymentToken = live.readAddress(".aipro.token");
+      community = live.readAddress(".aipro.community");
+      stakingFactory = vm.envOr("DF_STAKE_FACTORY",live.readAddress(".aipro.factory"));
+      scoreStakingPool = address(0);
+    }
     // df 命名空间的系统是普通 call，扣款的是系统合约，不是 World。
     address buySilverSystem = Systems.getSystem(WorldResourceIdLib.encode("sy", "df", "BuySilverSystem"));
 
     // 配置里写的是主网地址。这条链上没有代码时，部署本地的 AIPRO 社区，不能把空地址写进表。
     // 分叉上这些合约已经有代码，就沿用，不另建社区。
     bool configuredLive = paymentToken.code.length > 0 && community.code.length > 0 && stakingFactory.code.length > 0;
+    if (block.chainid == 56 || vm.envOr("DF_AIPRO", false)) require(configuredLive, "Missing Nutbox deployment");
     if (!configuredLive) {
       console.log("DFXStar: configured AIPRO stack has no code, bootstrapping local Nutbox...");
       uint256 deployerPrivateKey = vm.envUint("PRIVATE_KEY");
@@ -283,8 +434,13 @@ contract PostDeploy is Script {
     }
 
     if (scoreStakingPool != address(0) || paymentToken != address(0)) {
-      // 5000 是默认销毁一半。管理员之后用 updateSilverBurnBps 改。
-      DFXStarConfigLib.set(scoreStakingPool, paymentToken, stakingFactory, community, buySilverSystem, 5000);
+      // 有质押时默认销毁 20%。管理员之后用 updateSilverBurnBps 改。
+      if (block.chainid == 56 || vm.envOr("DF_AIPRO", false)) {
+        require(scoreStakingPool == address(0), "Each round needs a new pool");
+        DFXStarConfig.set(address(0), paymentToken, stakingFactory, community, buySilverSystem, 2000);
+      } else {
+        DFXStarConfigLib.set(scoreStakingPool, paymentToken, stakingFactory, community, buySilverSystem, 2000);
+      }
       console.log("DFXStar: config set");
       console.log("  BuySilverSystem:", buySilverSystem);
     }
@@ -354,12 +510,8 @@ contract PostDeploy is Script {
     uint16[] memory ratios = new uint16[](1);
     ratios[0] = 10000;
     // meta 里的 World 会写进池子，之后不能改。记分只认这个地址。
-    Community(payable(communityAddr)).adminAddPool(
-      "DFXStar Score Staking",
-      ratios,
-      address(dfxFactory),
-      abi.encode(worldAddress)
-    );
+    Community(payable(communityAddr))
+      .adminAddPool("DFXStar Score Staking", ratios, address(dfxFactory), abi.encode(worldAddress));
 
     // 9. Get pool address
     addrs.pool = Community(payable(communityAddr)).activedPools(0);
@@ -409,10 +561,16 @@ contract PostDeploy is Script {
     SilverPurchaseConfig.setTierSilverAmounts(tierSilverAmounts);
   }
 
-  function _setGamePassConfig(string memory toml) internal {
+  function _setGamePassConfig(string memory toml, address worldAddress) internal {
     address nftAddress = toml.readAddress(".game_pass.nft_address");
     address handleRegistry = toml.readAddress(".game_pass.handle_registry");
 
+    if (vm.envOr("DF_AIPRO", false)) {
+      nftAddress = vm.readFile("df.aipro.toml").readAddress(".aipro.nft");
+    }
+    if (block.chainid == 56 || vm.envOr("DF_AIPRO", false)) {
+      require(nftAddress.code.length > 0 && handleRegistry.code.length > 0, "Missing NFT deployment");
+    }
     // 本地 anvil 上没有主网合约。登记处要先于 NFT，因为铸造时要读 handle。
     if (handleRegistry == address(0) || handleRegistry.code.length == 0) {
       handleRegistry = address(new LocalHandleRegistry());
@@ -425,7 +583,7 @@ contract PostDeploy is Script {
       console.log("Local AIPRO NFT:", nftAddress);
     }
 
-    AiproNftStake locker = new AiproNftStake(nftAddress, handleRegistry);
+    AiproNftStake locker = new AiproNftStake(nftAddress, handleRegistry, worldAddress);
     GamePassNFTTable.set(address(locker));
     console.log("Game pass locker:", address(locker));
   }

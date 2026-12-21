@@ -5,7 +5,9 @@ import { BaseSystem } from "systems/internal/BaseSystem.sol";
 import { Planet } from "libraries/Planet.sol";
 import { PlanetType, MaterialType, Biome } from "codegen/common.sol";
 import { PlayerWithdrawMaterial } from "codegen/tables/PlayerWithdrawMaterial.sol";
+import { PlayerWithdrawSilver } from "codegen/tables/PlayerWithdrawSilver.sol";
 import { PlayerScore } from "codegen/tables/PlayerScore.sol";
+import { RipWithdrawal } from "libraries/RipWithdrawal.sol";
 import { DFUtils } from "libraries/DFUtils.sol";
 import { GuildUtils } from "libraries/GuildUtils.sol";
 import { Guild } from "codegen/tables/Guild.sol";
@@ -25,76 +27,68 @@ contract WithdrawMaterialSystem is BaseSystem {
     uint256 planetHash,
     MaterialType materialType,
     uint256 materialToWithdraw
-  ) public requireGamePass entryFee {
-    _updateStats();
-    _processWithdrawal(planetHash, materialType, materialToWithdraw);
+  ) public whileGameOpen entryFee {
+    Planet memory planet = _rip(planetHash);
+    address player = _msgSender();
+    uint256 score = _takeMaterial(planet, player, materialType, materialToWithdraw);
+    _settle(planet, player, score);
   }
 
-  function _updateStats() internal {
-    GlobalStats.setWithdrawMaterialCount(GlobalStats.getWithdrawMaterialCount() + 1);
-    PlayerStats.setWithdrawMaterialCount(_msgSender(), PlayerStats.getWithdrawMaterialCount(_msgSender()) + 1);
-  }
+  error EmptyWithdrawal();
+  event ResourcesWithdrawn(address indexed player, uint256 indexed planetHash, uint256 silver, uint256[11] materials, uint256 points);
 
-  function _processWithdrawal(uint256 planetHash, MaterialType materialType, uint256 materialToWithdraw) internal {
-    address worldAddress = _world();
-    DFUtils.tick(worldAddress);
-
-    Planet memory planet = DFUtils.readJunkCheckedPlanet(worldAddress, planetHash);
-    address executor = _msgSender();
-
-    _validateWithdrawal(planet, executor, materialType, materialToWithdraw);
-    _executeWithdrawal(planet, executor, materialType, materialToWithdraw);
-  }
-
-  function _validateWithdrawal(
-    Planet memory planet,
-    address executor,
-    MaterialType materialType,
-    uint256 materialToWithdraw
-  ) internal view {
-    if (planet.owner != executor) revert Errors.NotPlanetOwner();
-    if (planet.planetType != PlanetType.SPACETIME_RIP) revert Errors.InvalidPlanetType();
-
-    uint256 currentMaterial = planet.getMaterial(materialType);
-    if (currentMaterial < materialToWithdraw) revert Errors.InsufficientMaterialOnPlanet();
-
-    uint256 materialCap = planet.getMaterialCap(materialType);
-    if (materialCap > materialToWithdraw * 5) revert Errors.WithdrawAmountTooLow();
-  }
-
-  function _executeWithdrawal(
-    Planet memory planet,
-    address executor,
-    MaterialType materialType,
-    uint256 materialToWithdraw
-  ) internal {
-    uint256 currentMaterial = planet.getMaterial(materialType);
-    uint256 playerWithdrawMaterialAmount = PlayerWithdrawMaterial.get(executor, uint8(materialType));
-
-    // 分数 = 提现数量 × 材料乘数，不再除。银提现是 1:1，见 getBiomeScoreMultiplier。
-    uint256 scoreMultiplier = getBiomeScoreMultiplier(materialType);
-    uint256 scorePoints = materialToWithdraw * scoreMultiplier;
-
-    // Remove material from planet
-    planet.setMaterial(materialType, currentMaterial - materialToWithdraw);
-
-    // Add to player's withdrawn material amount
-    playerWithdrawMaterialAmount += materialToWithdraw;
-
-    // Add score points to player's score
-    uint256 currentPlayerScore = PlayerScore.get(executor);
-    PlayerScore.set(executor, currentPlayerScore + scorePoints);
-    DFXStarStakingLib.stakeScoreDelta(executor, scorePoints);
-
-    // Add score points to guild if player is in a guild
-    uint8 guildId = GuildUtils.getCurrentGuildId(executor);
-    if (guildId != 0) {
-      uint256 currentGuildSilver = Guild.getSilver(guildId);
-      Guild.setSilver(guildId, currentGuildSilver + scorePoints);
+  /// @notice Index i means MaterialType(i+1). A zero slot skips the resource.
+  function withdrawResources(
+    uint256 planetHash,
+    uint256 silver,
+    uint256[11] calldata amounts
+  ) public whileGameOpen entryFee {
+    Planet memory planet = _rip(planetHash);
+    address player = _msgSender();
+    if (silver != 0) {
+      if (silver > planet.silver) revert InsufficientSilverOnPlanet();
+      RipWithdrawal.checkMinimum(silver, planet.silverCap);
+      planet.silver -= silver;
+      PlayerWithdrawSilver.set(player, PlayerWithdrawSilver.get(player) + silver);
+      GlobalStats.setWithdrawSilverCount(GlobalStats.getWithdrawSilverCount() + 1);
+      PlayerStats.setWithdrawSilverCount(player, PlayerStats.getWithdrawSilverCount(player) + 1);
     }
+    uint256 score = silver;
+    for (uint256 i; i < amounts.length; ++i) {
+      if (amounts[i] != 0) score += _takeMaterial(planet, player, MaterialType(i + 1), amounts[i]);
+    }
+    if (score == 0) revert EmptyWithdrawal();
+    _settle(planet, player, score);
+    emit ResourcesWithdrawn(player, planetHash, silver, amounts, score);
+  }
 
+  function _rip(uint256 planetHash) private returns (Planet memory planet) {
+    address world = _world();
+    DFUtils.tick(world);
+    planet = DFUtils.readJunkCheckedPlanet(world, planetHash);
+    if (planet.owner != _msgSender()) revert NotPlanetOwner();
+    if (planet.planetType != PlanetType.SPACETIME_RIP) revert InvalidPlanetType();
+  }
+
+  function _takeMaterial(
+    Planet memory planet, address player, MaterialType kind, uint256 amount
+  ) private returns (uint256) {
+    uint256 current = planet.getMaterial(kind);
+    if (amount > current) revert InsufficientMaterialOnPlanet();
+    RipWithdrawal.checkMinimum(amount, planet.getMaterialCap(kind));
+    planet.setMaterial(kind, current - amount);
+    PlayerWithdrawMaterial.set(player, uint8(kind), PlayerWithdrawMaterial.get(player, uint8(kind)) + amount);
+    GlobalStats.setWithdrawMaterialCount(GlobalStats.getWithdrawMaterialCount() + 1);
+    PlayerStats.setWithdrawMaterialCount(player, PlayerStats.getWithdrawMaterialCount(player) + 1);
+    return amount * getBiomeScoreMultiplier(kind);
+  }
+
+  function _settle(Planet memory planet, address player, uint256 score) private {
+    PlayerScore.set(player, PlayerScore.get(player) + score);
+    uint8 guildId = GuildUtils.getCurrentGuildId(player);
+    if (guildId != 0) Guild.setSilver(guildId, Guild.getSilver(guildId) + score);
     planet.writeToStore();
-    PlayerWithdrawMaterial.set(executor, uint8(materialType), playerWithdrawMaterialAmount);
+    DFXStarStakingLib.stakeScoreDelta(player, score);
   }
 
   /**

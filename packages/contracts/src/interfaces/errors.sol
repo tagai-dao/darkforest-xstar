@@ -15,7 +15,6 @@ interface Errors {
   error AlreadySpawned(); // 0xb7298922
   error InvalidSpawnPlanet(); // 0x486b36b3
   error InvalidSpawnProof(); // 0x7cbbb34f
-  error GamePassRequired();
 
   // verify system
   error InvalidMoveProof(); // 0x217623c0
@@ -99,7 +98,6 @@ interface Errors {
   error InvalidSilverPurchaseTier();
   error InvalidSilverPurchaseLevel();
   error InsufficientPlanetSilverCapacity();
-  error NoStakersForBuySilver();
   error DFXStarPoolNotConfigured();
   error PaymentTokenNotConfigured();
   error DFXStarCommunityNotConfigured();

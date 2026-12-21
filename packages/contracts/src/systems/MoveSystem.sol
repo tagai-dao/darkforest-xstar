@@ -32,23 +32,6 @@ contract MoveSystem is BaseSystem {
   // Track which moves have been reverted (persistent across all blocks)
   mapping(uint64 => bool) private revertedMoves;
 
-  // Small, view-only helper to keep codegen tight
-  function _readAndCheckPlanets(
-    address w,
-    MoveInput memory input
-  ) private returns (Planet memory fromP, Planet memory toP) {
-    fromP = DFUtils.readInitedPlanet(w, input.fromPlanetHash);
-    if (input.toPlanetHash == input.fromPlanetHash) revert MoveToSamePlanet();
-    if (JunkConfig.getSPACE_JUNK_ENABLED() && fromP.owner != fromP.junkOwner) revert PlanetOwnershipMismatch();
-
-    toP = DFUtils.readAnyPlanet(w, input.toPlanetHash, input.toPerlin, input.toRadiusSquare);
-
-    if (fromP.owner != toP.owner && toP.owner != address(0)) {
-      GlobalStats.setAttackCount(GlobalStats.getAttackCount() + 1);
-      PlayerStats.setAttackCount(_msgSender(), PlayerStats.getAttackCount(_msgSender()) + 1);
-    }
-  }
-
   function move(
     Proof memory _proof,
     MoveInput memory _input,
@@ -56,12 +39,27 @@ contract MoveSystem is BaseSystem {
     uint256 _silver,
     uint256 _artifact,
     MaterialMove[] calldata _materials
-  ) public requireGamePass {
-    _move(_proof, _input, _population, _silver, _artifact, _materials);
+  ) public whileGameOpen {
+    _move(abi.encode(_proof), _input, _population, _silver, _artifact, _materials);
+  }
+
+  function moveBls(
+    bytes calldata proof,
+    uint256[11] memory signals,
+    uint256 population,
+    uint256 silver,
+    uint256 artifact,
+    uint256,
+    bytes calldata materials
+  ) public whileGameOpen {
+    MoveInput memory input;
+    input.genFrom(signals);
+    require(proof.length == 512, "Wrong BLS proof length");
+    _move(proof, input, population, silver, artifact, abi.decode(materials, (MaterialMove[])));
   }
 
   function _move(
-    Proof memory _proof,
+    bytes memory _proof,
     MoveInput memory _input,
     uint256 _population,
     uint256 _silver,
@@ -75,7 +73,7 @@ contract MoveSystem is BaseSystem {
     DFUtils.tick(w);
     DFUtils.verify(w, _proof, _input);
 
-    (Planet memory fromPlanet, Planet memory toPlanet) = _readAndCheckPlanets(w, _input);
+    (Planet memory fromPlanet, Planet memory toPlanet) = DFUtils.readMovePlanets(w, _input, _msgSender());
 
     fromPlanet = IEffectSystem(w).df__beforeMove(fromPlanet);
 
@@ -132,7 +130,7 @@ contract MoveSystem is BaseSystem {
     uint256 movedArtifactId,
     uint256, // isAbandoning
     bytes calldata movedMaterials
-  ) public requireGamePass {
+  ) public whileGameOpen {
     Proof memory proof;
     proof.genFrom(_a, _b, _c);
     MoveInput memory input;
@@ -140,7 +138,7 @@ contract MoveSystem is BaseSystem {
 
     MaterialMove[] memory mats = abi.decode(movedMaterials, (MaterialMove[]));
 
-    _move(proof, input, popMoved, silverMoved, movedArtifactId, mats);
+    _move(abi.encode(proof), input, popMoved, silverMoved, movedArtifactId, mats);
   }
 
   /**
@@ -148,7 +146,7 @@ contract MoveSystem is BaseSystem {
    * @param moveId The ID of the move to revert
    * @param toPlanetHash The destination planet hash of the move
    */
-  function revertMove(uint64 moveId, bytes32 toPlanetHash) public requireGamePass entryFee {
+  function revertMove(uint64 moveId, bytes32 toPlanetHash) public whileGameOpen entryFee {
     address w = _world();
     DFUtils.tick(w);
 
@@ -176,7 +174,7 @@ contract MoveSystem is BaseSystem {
     uint256 elapsedTime = currentTick - moveData.departureTick;
 
     // Allow revert only if less than half the journey is completed
-    if (elapsedTime >= (moveData.arrivalTick - moveData.departureTick) / 2) {
+    if (elapsedTime * 2 >= moveData.arrivalTick - moveData.departureTick) {
       revert Errors.MoveTooFarToRevert();
     }
 
@@ -203,7 +201,7 @@ contract MoveSystem is BaseSystem {
         from: toPlanetHash,
         id: moveData.id,
         captain: moveData.captain,
-        departureTick: uint64(2 * currentTick - moveData.arrivalTick),
+        departureTick: uint64(currentTick),
         arrivalTick: uint64(currentTick + elapsedTime),
         population: moveData.population / 2,
         silver: moveData.silver / 2,

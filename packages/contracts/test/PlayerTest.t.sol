@@ -24,8 +24,38 @@ contract PlayerTest is BaseTest {
     vm.startPrank(admin);
     // skip snark check
     TempConfigSet.setSkipProofCheck(true);
-
+    IWorld(worldAddress).df__unpause();
     vm.stopPrank();
+    _consent(user1, address(this));
+  }
+
+  function _consent(address burner, address player) private {
+    vm.prank(burner);
+    IWorld(worldAddress).df__authorizeBurnerFor(player);
+  }
+
+  function testBurnerConsentIsBoundExpiringAndRevocable() public {
+    IWorld world = IWorld(worldAddress);
+    _consent(user2, address(123));
+    vm.expectRevert(PlayerSystem.MissingBurnerConsent.selector);
+    world.df__registerPlayer("pilot", user2);
+    _consent(user2, address(this));
+    _consent(user2, address(0));
+    vm.expectRevert(PlayerSystem.MissingBurnerConsent.selector);
+    world.df__registerPlayer("pilot", user2);
+    _consent(user2, address(this));
+    vm.warp(block.timestamp + 1 hours);
+    vm.expectRevert(PlayerSystem.MissingBurnerConsent.selector);
+    world.df__registerPlayer("pilot", user2);
+    _consent(user2, address(this));
+    world.df__registerPlayer("pilot", user2);
+    vm.prank(user2);
+    vm.expectRevert(abi.encodeWithSelector(IWorldErrors.World_DelegationNotFound.selector, address(this), user2));
+    world.callFrom(address(this), WorldResourceIdLib.encode("sy","df","PlayerSystem"),
+      abi.encodeCall(PlayerSystem.changeBurnerWallet, (user1)));
+    world.df__changeBurnerWallet(address(this));
+    vm.expectRevert(PlayerSystem.MissingBurnerConsent.selector);
+    world.df__changeBurnerWallet(user2);
   }
 
   function testRegisterPlayer() public {
@@ -41,6 +71,7 @@ contract PlayerTest is BaseTest {
     IWorld(worldAddress).df__registerPlayer("test", address(2));
 
     uint32 playerLimit = uint32(TempConfigSet.getPlayerLimit());
+    assertEq(playerLimit, type(uint32).max);
 
     vm.prank(admin);
     vm.warp(timestamp + 1000);
@@ -54,6 +85,7 @@ contract PlayerTest is BaseTest {
     vm.prank(address(1));
     vm.expectRevert(Errors.AlreadyRegisteredAsBurner.selector);
     IWorld(worldAddress).df__registerPlayer("test1", address(3));
+    _consent(address(2), address(11));
     vm.prank(address(11));
     IWorld(worldAddress).df__registerPlayer("test1", address(2));
     player = Player.get(address(11));
@@ -64,7 +96,7 @@ contract PlayerTest is BaseTest {
 
     vm.expectRevert(Errors.PlayerLimitReached.selector);
     vm.prank(address(22));
-    IWorld(worldAddress).df__registerPlayer("test2", address(3));
+    IWorld(worldAddress).df__registerPlayer("test2", address(22));
   }
 
   function testChangePlayerName() public {
@@ -84,12 +116,14 @@ contract PlayerTest is BaseTest {
 
   function testRegressionRotationClearsPreviousBinding() public {
     IWorld(worldAddress).df__registerPlayer("rotation", user1);
+    _consent(user2, address(this));
     IWorld(worldAddress).df__changeBurnerWallet(user2);
     assertEq(BurnerToPlayer.get(bytes32(uint256(uint160(user1)))), address(0));
   }
 
   function testRegressionHistoricalBurnerCannotDelegate() public {
     IWorld world = IWorld(worldAddress);
+    _consent(user2, address(this));
     world.df__registerPlayer("rotation", user2);
     vm.prank(admin);
     BurnerToPlayer.set(bytes32(uint256(uint160(user1))), address(this));
@@ -113,15 +147,13 @@ contract PlayerTest is BaseTest {
 
     vm.expectRevert(Errors.BurnerAlreadyTaken.selector);
     IWorld(worldAddress).df__changeBurnerWallet(address(1));
+    _consent(address(2), address(this));
     IWorld(worldAddress).df__changeBurnerWallet(address(2));
     player = Player.get(address(this));
     assertEq(player.burner, address(2));
   }
 
   function testSpawnPlayer() public {
-    vm.prank(admin);
-    // unpause the universe
-    IWorld(worldAddress).df__unpause();
     Proof memory proof;
     SpawnInput memory input;
     input.planetHash = 4194292 + 1; // in order to get a planet of lvl 0
@@ -143,7 +175,7 @@ contract PlayerTest is BaseTest {
     IWorld(worldAddress).df__spawnPlayer(proof, input);
 
     vm.prank(address(3));
-    IWorld(worldAddress).df__registerPlayer("outer", address(4));
+    IWorld(worldAddress).df__registerPlayer("outer", address(3));
     input.planetHash = 4194292 + 2;
     input.radiusSquare = 90000 ** 2;
     vm.prank(address(3));
@@ -153,9 +185,6 @@ contract PlayerTest is BaseTest {
 
   function testSpawnPlayerFromBurner() public {
     IWorld(worldAddress).df__registerPlayer("test", address(1));
-    vm.prank(admin);
-    // unpause the universe
-    IWorld(worldAddress).df__unpause();
     Proof memory proof;
     SpawnInput memory input;
     input.planetHash = 4194292 + 1; // in order to get a planet of lvl 0

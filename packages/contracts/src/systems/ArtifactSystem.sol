@@ -21,7 +21,7 @@ contract ArtifactSystem is BaseSystem {
     ArtifactRegistry.set(bytes32(artifactId), true);
   }
 
-  function chargeArtifact(uint256 planetHash, uint256 artifactId, bytes memory data) public requireGamePass entryFee {
+  function chargeArtifact(uint256 planetHash, uint256 artifactId, bytes memory data) public whileGameOpen entryFee {
     GlobalStats.setChargeArtifactCount(GlobalStats.getChargeArtifactCount() + 1);
     PlayerStats.setChargeArtifactCount(_msgSender(), PlayerStats.getChargeArtifactCount(_msgSender()) + 1);
 
@@ -33,7 +33,7 @@ contract ArtifactSystem is BaseSystem {
     planet.writeToStore();
   }
 
-  function shutdownArtifact(uint256 planetHash, uint256 artifactId) public requireGamePass entryFee {
+  function shutdownArtifact(uint256 planetHash, uint256 artifactId) public whileGameOpen entryFee {
     GlobalStats.setShutdownArtifactCount(GlobalStats.getShutdownArtifactCount() + 1);
     PlayerStats.setShutdownArtifactCount(_msgSender(), PlayerStats.getShutdownArtifactCount(_msgSender()) + 1);
 
@@ -45,7 +45,7 @@ contract ArtifactSystem is BaseSystem {
     planet.writeToStore();
   }
 
-  function activateArtifact(uint256 planetHash, uint256 artifactId, bytes memory data) public requireGamePass entryFee {
+  function activateArtifact(uint256 planetHash, uint256 artifactId, bytes memory data) public whileGameOpen entryFee {
     GlobalStats.setActivateArtifactCount(GlobalStats.getActivateArtifactCount() + 1);
     PlayerStats.setActivateArtifactCount(_msgSender(), PlayerStats.getActivateArtifactCount(_msgSender()) + 1);
 

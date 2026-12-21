@@ -273,6 +273,8 @@ library CommonLib {
     if (mimcHashKey != config.planetHashKey) {
       return false;
     }
+    // Each proof includes either the space key or the biome key. Reject an omitted active key.
+    if (spaceTypeKey == 0 && biomebaseKey == 0) return false;
     if (spaceTypeKey != 0 && spaceTypeKey != config.spaceTypeKey) {
       return false;
     }

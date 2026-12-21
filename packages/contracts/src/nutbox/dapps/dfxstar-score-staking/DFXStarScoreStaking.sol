@@ -12,6 +12,7 @@ import "nutbox/interfaces/IDFXStarScoreStaking.sol";
 import "nutbox/dapps/dfxstar-score-staking/DFXStarScoreStakingFactory.sol";
 
 contract DFXStarScoreStaking is IPool, IDFXStarScoreStaking, ERC20Helper, ReentrancyGuard, Initializable {
+  uint256 public constant stakeLifecycleVersion = 2;
   uint256 private constant PRECISION = 1e12;
 
   address public factory;
@@ -27,6 +28,7 @@ contract DFXStarScoreStaking is IPool, IDFXStarScoreStaking, ERC20Helper, Reentr
 
   string public constant name = "DFXStar Score Staking";
 
+  event StakeCleared(address indexed user, uint256 amount);
   event Deposited(address indexed user, uint256 amount, address indexed admin);
   event InjectedRewards(address indexed injector, uint256 amount, uint256 totalStaked);
   event ClaimedExternalRewards(address indexed user, uint256 amount);
@@ -49,21 +51,36 @@ contract DFXStarScoreStaking is IPool, IDFXStarScoreStaking, ERC20Helper, Reentr
     // 工厂管理员名单不再开门。只有创建时绑上的那个 World 能记分。
     require(msg.sender == world, "Not world");
 
+    _setStake(user, userStakes[user] + amount);
+    _refundEthToUser();
+    emit Deposited(user, amount, msg.sender);
+  }
+
+  function clearStakeFromGame(address user) external override nonReentrant {
+    require(msg.sender == world, "Not world");
+    uint256 amount = userStakes[user];
+    if (amount == 0) return;
+    _setStake(user, 0);
+    emit StakeCleared(user, amount);
+  }
+
+  function _setStake(address user, uint256 nextStake) private {
     _updateExternalRewards(user);
 
-    userStakes[user] += amount;
-    totalStaked += amount;
+    // Match the 19.3 pool. Settle the previous interval at the previous weights.
+    ICommunity distributor = ICommunity(community);
+    distributor.updatePools();
+    uint256 accumulator = distributor.getShareAcc(address(this));
+    uint256 oldStake = userStakes[user];
+    if (oldStake > 0) {
+      uint256 earned = (oldStake * accumulator) / PRECISION - distributor.getUserDebt(address(this), user);
+      if (earned > 0) distributor.appendUserReward(user, earned);
+    }
 
-    userExternalDebt[user] = (userStakes[user] * externalAccPerShare) / PRECISION;
-
-    ICommunity(community).updatePools();
-
-    uint256 communityShareAcc = ICommunity(community).getShareAcc(address(this));
-    ICommunity(community).setUserDebt(user, (userStakes[user] * communityShareAcc) / PRECISION);
-
-    _refundEthToUser();
-
-    emit Deposited(user, amount, msg.sender);
+    userStakes[user] = nextStake;
+    totalStaked = totalStaked - oldStake + nextStake;
+    userExternalDebt[user] = (nextStake * externalAccPerShare) / PRECISION;
+    distributor.setUserDebt(user, (nextStake * accumulator) / PRECISION);
   }
 
   function injectRewards(uint256 amount) external payable override nonReentrant {

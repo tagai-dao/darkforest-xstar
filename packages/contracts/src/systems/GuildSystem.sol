@@ -200,7 +200,7 @@ contract GuildSystem is BaseSystem {
     GuildMember.setRole(uint24(newOwnerMemberId), GuildRole.LEADER);
   }
 
-  function createGuild(string memory name) public payable requireGamePass {
+  function createGuild(string memory name) public payable whenPlaying {
     address owner = _msgSender();
 
     GlobalStats.setCreateGuildCount(GlobalStats.getCreateGuildCount() + 1);
@@ -236,7 +236,7 @@ contract GuildSystem is BaseSystem {
     _collectNativeFee(payment, true);
   }
 
-  function inviteToGuild(address invitee) public requireGamePass {
+  function inviteToGuild(address invitee) public whenPlaying {
     address inviter = _msgSender();
 
     // Check if the inviter is registered
@@ -265,7 +265,7 @@ contract GuildSystem is BaseSystem {
     GuildCandidate.pushInvitations(invitee, uint8(inviterMemberId >> 16));
   }
 
-  function acceptInvitation(uint8 guildId) public requireGamePass {
+  function acceptInvitation(uint8 guildId) public whenPlaying {
     address player = _msgSender();
 
     // Check if the player is registered
@@ -299,7 +299,7 @@ contract GuildSystem is BaseSystem {
     _joinGuild(guildId, player);
   }
 
-  function applyToGuild(uint8 guildId) public requireGamePass {
+  function applyToGuild(uint8 guildId) public whenPlaying {
     address player = _msgSender();
 
     // Check if the player is registered
@@ -323,7 +323,7 @@ contract GuildSystem is BaseSystem {
     GuildCandidate.pushApplications(player, guildId);
   }
 
-  function approveApplication(address player) public requireGamePass {
+  function approveApplication(address player) public whenPlaying {
     address operator = _msgSender();
 
     if (!_isPlayerRegistered(operator)) {
@@ -367,7 +367,7 @@ contract GuildSystem is BaseSystem {
     _joinGuild(guildId, player);
   }
 
-  function leaveGuild() public requireGamePass {
+  function leaveGuild() public whenPlaying {
     address player = _msgSender();
 
     if (!_isPlayerRegistered(player)) {
@@ -384,7 +384,7 @@ contract GuildSystem is BaseSystem {
     _leaveGuild(uint8(memberId >> 16), memberId, player);
   }
 
-  function transferGuildLeadership(address newOwner) public requireGamePass {
+  function transferGuildLeadership(address newOwner) public whenPlaying {
     address player = _msgSender();
 
     if (!_isPlayerRegistered(player)) {
@@ -415,7 +415,7 @@ contract GuildSystem is BaseSystem {
     _transferOwnership(guildId, newOwnerMemberId);
   }
 
-  function disbandGuild() public requireGamePass {
+  function disbandGuild() public whenPlaying {
     address player = _msgSender();
 
     if (!_isPlayerRegistered(player)) {
@@ -441,7 +441,7 @@ contract GuildSystem is BaseSystem {
     _leaveGuild(uint8(memberId >> 16), memberId, player);
   }
 
-  function setGrant(GuildRole newGrant) public requireGamePass {
+  function setGrant(GuildRole newGrant) public whenPlaying {
     address player = _msgSender();
 
     // Check if player is registered
@@ -468,7 +468,7 @@ contract GuildSystem is BaseSystem {
     }
   }
 
-  function setMemberRole(address member, GuildRole newRole) public requireGamePass {
+  function setMemberRole(address member, GuildRole newRole) public whenPlaying {
     address operator = _msgSender();
 
     // Check if operator is registered
@@ -512,7 +512,7 @@ contract GuildSystem is BaseSystem {
     GuildMember.setRole(uint24(memberMemberId), newRole);
   }
 
-  function kickMember(address member) public requireGamePass {
+  function kickMember(address member) public whenPlaying {
     address operator = _msgSender();
 
     // Check if operator is registered

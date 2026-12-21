@@ -72,6 +72,16 @@ library EffectLib {
   }
 
   function applyModifier(Planet memory planet, Modifier memory modif) internal view {
+    if (modif.modifierType == ModifierType.APPLY_EFFECT) {
+      planet.applyEffect(modif.value);
+    } else if (modif.modifierType == ModifierType.REMOVE_EFFECT) {
+      planet.removeEffect(modif.value);
+    } else {
+      applyStatModifier(planet, modif);
+    }
+  }
+
+  function applyStatModifier(Planet memory planet, Modifier memory modif) internal pure {
     bool propsUpdated = false;
     if (modif.modifierType == ModifierType.MULTIPLY_DEFENSE) {
       planet.defense = (planet.defense * uint256(modif.value)) / 100;
@@ -88,10 +98,6 @@ library EffectLib {
     } else if (modif.modifierType == ModifierType.MULTIPLY_SILVER_GROWTH) {
       planet.silverGrowth = (planet.silverGrowth * uint256(modif.value)) / 100;
       propsUpdated = true;
-    } else if (modif.modifierType == ModifierType.APPLY_EFFECT) {
-      planet.applyEffect(modif.value);
-    } else if (modif.modifierType == ModifierType.REMOVE_EFFECT) {
-      planet.removeEffect(modif.value);
     }
     if (propsUpdated) {
       planet.updateProps = true;

@@ -7,6 +7,7 @@ import { BaseTest } from "./BaseTest.t.sol";
 import { IWorld } from "../src/codegen/world/IWorld.sol";
 import { PlanetType, SpaceType } from "../src/codegen/common.sol";
 import { DFXStarConfig } from "../src/codegen/tables/DFXStarConfig.sol";
+import { SilverBurnStats } from "../src/codegen/tables/SilverBurnStats.sol";
 import { SilverPurchaseConfig } from "../src/codegen/tables/SilverPurchaseConfig.sol";
 import { PlanetAddJunkTick } from "../src/codegen/tables/PlanetAddJunkTick.sol";
 import { Planet } from "../src/codegen/tables/Planet.sol";
@@ -14,7 +15,8 @@ import { Ticker } from "../src/codegen/tables/Ticker.sol";
 import { Committee } from "nutbox/Committee.sol";
 import { CommunityFactory } from "nutbox/CommunityFactory.sol";
 import { Community } from "nutbox/Community.sol";
-import { LinearTimeCalculator } from "nutbox/calculators/LinearTimeCalculator.sol";
+import { HourlyTickCalculator } from "nutbox/calculators/HourlyTickCalculator.sol";
+import { IMulticall3 } from "forge-std/interfaces/IMulticall3.sol";
 import { DFXStarScoreStakingFactory } from "nutbox/dapps/dfxstar-score-staking/DFXStarScoreStakingFactory.sol";
 import { DFXStarScoreStaking } from "nutbox/dapps/dfxstar-score-staking/DFXStarScoreStaking.sol";
 import { ERC20 } from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
@@ -49,7 +51,7 @@ contract E2E_DFStar_Flow is BaseTest {
   // Nutbox contracts
   Committee committee;
   CommunityFactory communityFactory;
-  LinearTimeCalculator calculator;
+  HourlyTickCalculator calculator;
   DFXStarScoreStakingFactory dfxFactory;
   Community community;
   DFXStarScoreStaking pool;
@@ -71,8 +73,8 @@ contract E2E_DFStar_Flow is BaseTest {
     // 2. CommunityFactory
     communityFactory = new CommunityFactory(address(committee));
 
-    // 3. LinearTimeCalculator + whitelist
-    calculator = new LinearTimeCalculator(address(communityFactory));
+    // 3. HourlyTickCalculator + whitelist
+    calculator = new HourlyTickCalculator(address(communityFactory));
     vm.prank(admin);
     committee.adminAddContract(address(calculator));
 
@@ -86,7 +88,7 @@ contract E2E_DFStar_Flow is BaseTest {
 
     // 6. Create DFS community with existing token
     //    policy: 1 era, start=now+10, stop=now+365d, amount=1000/s
-    bytes memory policy = _encodePolicy(block.timestamp + 10, block.timestamp + 10 + 365 days, 1000);
+    bytes memory policy = "";
     address communityAddr = communityFactory.createCommunity(
       false, // isMintable (existing token, not mintable)
       address(dfsToken), // use our TestDFS
@@ -200,7 +202,7 @@ contract E2E_DFStar_Flow is BaseTest {
     NutboxNonWorldCaller caller = new NutboxNonWorldCaller();
     address spender = _buySilverSystem();
     assertGt(spender.code.length, 0);
-    bytes memory callData = abi.encodeCall(BuySilverSystem.buySilver, (planetHash, 0));
+    bytes memory callData = abi.encodeCall(BuySilverSystem.buySilver, (planetHash, 0, 34_000 ether, block.timestamp + 300));
 
     // An ordinary direct call must fail at the authorization boundary before consulting caller state.
     vm.prank(address(caller));
@@ -215,6 +217,8 @@ contract E2E_DFStar_Flow is BaseTest {
   }
 
   function test_buySilver_injectsRewardsToRealPool() public {
+    vm.prank(admin);
+    IWorld(worldAddress).df__updateSilverBurnBps(2000);
     // Step 1: Withdraw to seed totalStaked > 0
     vm.prank(user1);
     IWorld(worldAddress).df__withdrawSilver(ripHash, 300_000_000);
@@ -224,13 +228,13 @@ contract E2E_DFStar_Flow is BaseTest {
     // 5 级 20% 原价 34000。这颗星和裂隙都是 5 级，进度不再打折。
     vm.startPrank(user1);
     dfsToken.approve(_buySilverSystem(), 34_000 ether);
-    IWorld(worldAddress).df__buySilver(planetHash, 0);
+    IWorld(worldAddress).df__buySilver(planetHash, 0, 1_000_000 ether, block.timestamp + 300);
     vm.stopPrank();
 
     uint256 userBalAfter = dfsToken.balanceOf(user1);
     assertEq(userBalBefore - userBalAfter, 34_000 ether, "user should pay 34,000 DFS");
-    assertEq(dfsToken.balanceOf(address(pool)), 17_000 ether, "pool should hold the unburned half");
-    assertEq(dfsToken.balanceOf(_burnAddress()), 17_000 ether, "dead address should hold the burned half");
+    assertEq(dfsToken.balanceOf(address(pool)), 27_200 ether, "80% to DFX");
+    assertEq(dfsToken.balanceOf(_burnAddress()), 6_800 ether, "20% burned");
   }
 
   function test_buySilver_usesTheWorldQuoteFromTheBoundSystem() public {
@@ -247,7 +251,7 @@ contract E2E_DFStar_Flow is BaseTest {
     uint256 silverBefore = Planet.getSilver(bytes32(planetHash));
     vm.startPrank(user1);
     dfsToken.approve(spender, price);
-    IWorld(worldAddress).df__buySilver(planetHash, 0);
+    IWorld(worldAddress).df__buySilver(planetHash, 0, 1_000_000 ether, block.timestamp + 300);
     vm.stopPrank();
 
     assertEq(balanceBefore - dfsToken.balanceOf(user1), price);
@@ -267,26 +271,134 @@ contract E2E_DFStar_Flow is BaseTest {
     vm.startPrank(user1);
     dfsToken.approve(spender, 34_000 ether);
     vm.expectRevert(bytes("Insufficient fee"));
-    IWorld(worldAddress).df__buySilver(planetHash, 0);
+    IWorld(worldAddress).df__buySilver(planetHash, 0, 1_000_000 ether, block.timestamp + 300);
     vm.stopPrank();
     assertEq(dfsToken.balanceOf(address(pool)), 0, "failed purchase must not fund the pool");
     assertEq(dfsToken.balanceOf(_burnAddress()), 0, "failed purchase must not burn tokens");
+    assertEq(_burnSnapshot(spender)[5], 0, "revert must roll back the World burn counter");
 
     vm.prank(admin);
     committee.adminAddFeeFreeAddress(spender);
     vm.prank(user1);
-    IWorld(worldAddress).df__buySilver(planetHash, 0);
+    IWorld(worldAddress).df__buySilver(planetHash, 0, 1_000_000 ether, block.timestamp + 300);
     assertEq(dfsToken.balanceOf(address(pool)), 17_000 ether);
   }
 
-  // ─── Test: Buy silver reverts without stakers ───
+  function _burnSnapshot(address spender) private returns (uint256[6] memory amounts) {
+    IMulticall3 mc = IMulticall3(0xcA11bde05977b3631167028862bE2a173976CA11);
+    assertEq(address(mc).codehash, 0xd5c15df687b16f2ff992fc8d767b4216323184a2bbc6ee2f9c398c318e770891);
+    IMulticall3.Call3[] memory calls = new IMulticall3.Call3[](7);
+    calls[0] = IMulticall3.Call3(address(mc), false, abi.encodeCall(mc.getBlockNumber, ()));
+    address[5] memory holders = [user1, address(community), _burnAddress(), address(pool), spender];
+    for (uint256 i; i < holders.length; ++i) {
+      calls[i + 1] = IMulticall3.Call3(address(dfsToken), false, abi.encodeCall(dfsToken.balanceOf, (holders[i])));
+    }
+    calls[6] = IMulticall3.Call3(worldAddress, false, abi.encodeWithSignature(
+      "getRecord(bytes32,bytes32[])", SilverBurnStats._tableId, new bytes32[](0)
+    ));
+    IMulticall3.Result[] memory rows = mc.aggregate3(calls);
+    assertEq(rows.length, 7);
+    assertEq(abi.decode(rows[0].returnData, (uint256)), block.number);
+    for (uint256 i; i < holders.length; ++i) {
+      amounts[i] = abi.decode(rows[i + 1].returnData, (uint256));
+    }
+    (bytes memory data,,) = abi.decode(rows[6].returnData, (bytes, bytes32, bytes));
+    amounts[5] = data.length == 0 ? 0 : abi.decode(data, (uint256));
+  }
 
-  function test_buySilver_revertNoStakers() public {
+  function testFuzzBurnConservesPaymentAndIgnoresOtherTransfers(uint16 rawBps, bool staked) public {
+    uint16 bps = uint16(bound(rawBps, 0, 10_000));
+    address spender = _buySilverSystem();
+    uint256 price = 34_000 ether;
+    vm.prank(admin);
+    IWorld(worldAddress).df__updateSilverBurnBps(bps);
+    if (staked) {
+      vm.prank(user1);
+      IWorld(worldAddress).df__withdrawSilver(ripHash, 300_000_000);
+    }
+    dfsToken.transfer(_burnAddress(), 1337 ether);
     vm.startPrank(user1);
-    dfsToken.approve(_buySilverSystem(), 10_000 ether);
-    vm.expectRevert(Errors.NoStakersForBuySilver.selector);
-    IWorld(worldAddress).df__buySilver(planetHash, 0);
+    dfsToken.approve(spender, price);
+    IWorld(worldAddress).df__buySilver(planetHash, 0, 1_000_000 ether, block.timestamp + 300);
     vm.stopPrank();
+
+    uint256[6] memory state = _burnSnapshot(spender);
+    uint256 burned = staked ? price * bps / 10_000 : 0;
+    assertEq(10_000_000 ether - state[0], price);
+    assertEq(state[1], staked ? 0 : price);
+    assertEq(state[2] - 1337 ether, burned);
+    assertEq(state[3], staked ? price - burned : 0);
+    assertEq(state[4], 0);
+    assertEq(state[5], burned);
+    assertEq(state[1] + state[3] + state[5], price);
+  }
+
+  function _pendingCommunity(address first, address second) internal returns (uint256, uint256) {
+    IMulticall3 mc = IMulticall3(0xcA11bde05977b3631167028862bE2a173976CA11);
+    assertEq(address(mc).codehash, 0xd5c15df687b16f2ff992fc8d767b4216323184a2bbc6ee2f9c398c318e770891);
+    IMulticall3.Call3[] memory calls = new IMulticall3.Call3[](3);
+    calls[0] = IMulticall3.Call3(address(mc), false, abi.encodeCall(mc.getBlockNumber, ()));
+    calls[1] = IMulticall3.Call3(address(pool), false, abi.encodeCall(pool.getPendingCommunityRewards, (first)));
+    calls[2] = IMulticall3.Call3(address(pool), false, abi.encodeCall(pool.getPendingCommunityRewards, (second)));
+    IMulticall3.Result[] memory rows = mc.aggregate3(calls);
+    assertEq(rows.length, 3);
+    assertEq(abi.decode(rows[0].returnData, (uint256)), block.number);
+    return (abi.decode(rows[1].returnData, (uint256)), abi.decode(rows[2].returnData, (uint256)));
+  }
+
+  function testCommunityDebtPreservedWhenAnotherPlayerJoinsAndFirstTopsUp() public {
+    address second = makeAddr("second-staker");
+    vm.startPrank(user1);
+    dfsToken.approve(address(calculator), 16_800 ether);
+    calculator.inject(address(community), 16_800 ether);
+    vm.stopPrank();
+
+    vm.prank(worldAddress);
+    pool.depositFromGame(user1, 1000);
+    vm.warp(block.timestamp + 2 hours);
+    (uint256 earned, uint256 prior) = _pendingCommunity(user1, second);
+    assertGt(earned, 0);
+    assertEq(prior, 0);
+    vm.prank(worldAddress);
+    pool.depositFromGame(second, 1000);
+    (uint256 afterJoin, uint256 newUser) = _pendingCommunity(user1, second);
+    assertEq(afterJoin, earned);
+    assertEq(newUser, 0);
+
+    vm.warp(block.timestamp + 2 hours);
+    (uint256 beforeTopUp, uint256 otherEarned) = _pendingCommunity(user1, second);
+    assertGt(otherEarned, 0);
+    assertEq(beforeTopUp, earned + otherEarned);
+    vm.prank(worldAddress);
+    pool.depositFromGame(user1, 3000);
+    (uint256 afterTopUp, uint256 otherAfter) = _pendingCommunity(user1, second);
+    assertEq(afterTopUp, beforeTopUp);
+    assertEq(otherAfter, otherEarned);
+
+    address[] memory pools = new address[](1);
+    pools[0] = address(pool);
+    uint256 balance = dfsToken.balanceOf(user1);
+    vm.prank(user1);
+    community.withdrawPoolsRewards(pools);
+    assertEq(dfsToken.balanceOf(user1) - balance, beforeTopUp);
+    (uint256 claimed, uint256 stillOwed) = _pendingCommunity(user1, second);
+    assertEq(claimed, 0);
+    assertEq(stillOwed, otherEarned);
+  }
+
+  function testEmptyPoolInjectsOnlyCommunity() public {
+    uint256 beforeBalance = dfsToken.balanceOf(address(community));
+    vm.startPrank(user1);
+    dfsToken.approve(_buySilverSystem(), 34_000 ether);
+    IWorld(worldAddress).df__buySilver(planetHash, 0, 1_000_000 ether, block.timestamp + 300);
+    vm.stopPrank();
+    assertEq(calculator.totalInjected(address(community)), 34_000 ether);
+    assertEq(dfsToken.balanceOf(address(community)) - beforeBalance, 34_000 ether);
+    assertEq(dfsToken.balanceOf(address(pool)), 0);
+    assertEq(dfsToken.balanceOf(_burnAddress()), 0);
+    vm.prank(user1);
+    IWorld(worldAddress).df__withdrawSilver(ripHash, 300_000_000);
+    assertEq(pool.getPendingExternalRewards(user1), 0);
   }
 
   // ─── Test: Full flow withdraw → buySilver → claimRewards ───
@@ -300,7 +412,7 @@ contract E2E_DFStar_Flow is BaseTest {
     // Step 2: user1 buys silver → injects rewards
     vm.startPrank(user1);
     dfsToken.approve(_buySilverSystem(), 34_000 ether);
-    IWorld(worldAddress).df__buySilver(planetHash, 0);
+    IWorld(worldAddress).df__buySilver(planetHash, 0, 1_000_000 ether, block.timestamp + 300);
     vm.stopPrank();
 
     // Step 3: user1 claims external rewards
@@ -324,10 +436,24 @@ contract E2E_DFStar_Flow is BaseTest {
     // 这颗太空 5 级行星已有 50000 页面银，上限 62500，只剩 20% 这一档放得下。
     vm.startPrank(user1);
     dfsToken.approve(_buySilverSystem(), type(uint256).max);
-    IWorld(worldAddress).df__buySilver(planetHash, 0);
+    IWorld(worldAddress).df__buySilver(planetHash, 0, 1_000_000 ether, block.timestamp + 300);
     vm.stopPrank();
 
     assertEq(dfsToken.balanceOf(address(pool)), 17_000 ether, "pool should hold half of the 20% pack");
+  }
+
+  function testOwnerCanBindOnce() public {
+    vm.prank(admin);
+    DFXStarConfig.setScoreStakingPool(address(0));
+    vm.prank(user1);
+    vm.expectRevert();
+    IWorld(worldAddress).df__bindScorePool(address(pool));
+    vm.startPrank(admin);
+    IWorld(worldAddress).df__bindScorePool(address(pool));
+    assertEq(DFXStarConfig.getScoreStakingPool(), address(pool));
+    vm.expectRevert(Errors.ScorePoolAlreadyBound.selector);
+    IWorld(worldAddress).df__bindScorePool(address(pool));
+    vm.stopPrank();
   }
 
   function test_secondPoolSameWorldReverts() public {
@@ -454,7 +580,7 @@ contract E2E_DFStar_Flow is BaseTest {
   }
 
   function test_setConfig_rejectsDifferentPoolCommunityEvenWithMatchingToken() public {
-    bytes memory policy = _encodePolicy(block.timestamp + 10, block.timestamp + 10 + 365 days, 1000);
+    bytes memory policy = "";
     address otherCommunity = communityFactory.createCommunity(
       false,
       address(dfsToken),

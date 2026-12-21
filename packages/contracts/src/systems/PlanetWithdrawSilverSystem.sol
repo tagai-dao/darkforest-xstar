@@ -6,6 +6,7 @@ import { Planet } from "libraries/Planet.sol";
 import { PlanetType } from "codegen/common.sol";
 import { PlayerWithdrawSilver } from "codegen/tables/PlayerWithdrawSilver.sol";
 import { PlayerScore } from "codegen/tables/PlayerScore.sol";
+import { RipWithdrawal } from "libraries/RipWithdrawal.sol";
 import { DFUtils } from "libraries/DFUtils.sol";
 import { GuildUtils } from "libraries/GuildUtils.sol";
 import { Guild } from "codegen/tables/Guild.sol";
@@ -19,7 +20,7 @@ contract PlanetWithdrawSilverSystem is BaseSystem {
    * @param planetHash Planet hash
    * @param silverToWithdraw Silver amount to withdraw
    */
-  function withdrawSilver(uint256 planetHash, uint256 silverToWithdraw) public requireGamePass entryFee {
+  function withdrawSilver(uint256 planetHash, uint256 silverToWithdraw) public whileGameOpen entryFee {
     GlobalStats.setWithdrawSilverCount(GlobalStats.getWithdrawSilverCount() + 1);
     PlayerStats.setWithdrawSilverCount(_msgSender(), PlayerStats.getWithdrawSilverCount(_msgSender()) + 1);
 
@@ -34,7 +35,7 @@ contract PlanetWithdrawSilverSystem is BaseSystem {
     if (planet.owner != executor) revert NotPlanetOwner();
     if (planet.planetType != PlanetType.SPACETIME_RIP) revert InvalidPlanetType();
     if (planet.silver < silverToWithdraw) revert InsufficientSilverOnPlanet();
-    if (planet.silverCap > silverToWithdraw * 5) revert WithdrawAmountTooLow();
+    RipWithdrawal.checkMinimum(silverToWithdraw, planet.silverCap);
 
     planet.silver -= silverToWithdraw;
     playerWithdrawSilverAmount += silverToWithdraw;

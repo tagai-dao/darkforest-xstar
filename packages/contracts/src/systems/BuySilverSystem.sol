@@ -3,18 +3,21 @@ pragma solidity >=0.8.24;
 
 import { IERC20 } from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import { SafeERC20 } from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
+import { ICommunity } from "nutbox/interfaces/ICommunity.sol";
+import { IHourlyTickCalculator } from "nutbox/interfaces/IHourlyTickCalculator.sol";
 import { BaseSystem } from "systems/internal/BaseSystem.sol";
 import { Planet } from "libraries/Planet.sol";
 import { PlanetType } from "codegen/common.sol";
 import { PlanetConstants } from "codegen/tables/PlanetConstants.sol";
 import { Player } from "codegen/tables/Player.sol";
 import { DFXStarConfig } from "codegen/tables/DFXStarConfig.sol";
+import { SilverPrice } from "codegen/tables/SilverPrice.sol";
 import { SilverBurnStats } from "codegen/tables/SilverBurnStats.sol";
 import { DFUtils } from "libraries/DFUtils.sol";
 import { SilverMarket } from "libraries/SilverMarket.sol";
 import { IDFXStarScoreStaking } from "interfaces/nutbox/IDFXStarScoreStaking.sol";
 
-/// @notice 买银付款先按 burnBps 拆开：一部分打到销毁地址，剩下的才注入 Nutbox 矿池。
+/// @notice 空池购银全额注入社区，有质押时按 burnBps 销毁并注入余款。
 contract BuySilverSystem is BaseSystem {
   using SafeERC20 for IERC20;
 
@@ -25,6 +28,11 @@ contract BuySilverSystem is BaseSystem {
   uint256 internal constant BPS_DENOMINATOR = 10_000;
 
   error UntrustedBuySilverWorld();
+  error SilverPriceExceeded(uint256 actualPrice, uint256 maxPrice);
+  error SilverOrderExpired(uint256 deadline);
+  event SilverPurchased(address indexed buyer, uint256 indexed planetHash, uint8 tier, uint256 price, uint256 silver);
+  event SilverPriceUpdated(uint32 previousBps, uint32 newBps);
+
 
   address public immutable trustedWorld;
 
@@ -39,18 +47,30 @@ contract BuySilverSystem is BaseSystem {
     _;
   }
 
-  function quoteBuySilver(
-    uint256 planetHash,
-    uint8 tier
-  ) public view onlyTrustedWorld returns (uint256 price, uint256 silver) {
-    return SilverMarket.quote(PlanetConstants.getLevel(bytes32(planetHash)), tier);
+  function updateSilverPriceBps(uint32 silverPriceBps) public onlyTrustedWorld namespaceOwner whileGameOpen {
+    SilverMarket.validateBps(silverPriceBps);
+    uint32 previous = SilverPrice.get();
+    SilverPrice.set(silverPriceBps);
+    emit SilverPriceUpdated(previous, silverPriceBps);
+  }
+
+  function quoteBuySilver(uint256 planetHash, uint8 tier)
+    public
+    view
+    onlyTrustedWorld
+    returns (uint256 price, uint256 silver)
+  {
+    return SilverMarket.quote(PlanetConstants.getLevel(bytes32(planetHash)), tier, SilverPrice.get());
   }
 
   /**
    * @param planetHash 目标星球。等级决定档位，种类和空间加成不改价格和数量。
    * @param tier 0=20%，1=50%，2=80%，3=150% 的星云行星基础银上限
    */
-  function buySilver(uint256 planetHash, uint8 tier) public onlyTrustedWorld requireGamePass entryFee {
+  function buySilver(uint256 planetHash, uint8 tier, uint256 maxPrice, uint256 deadline)
+    public onlyTrustedWorld whileGameOpen entryFee
+  {
+    if (block.timestamp > deadline) revert SilverOrderExpired(deadline);
     address pool = DFXStarConfig.getScoreStakingPool();
     if (pool == address(0)) revert DFXStarPoolNotConfigured();
 
@@ -69,34 +89,41 @@ contract BuySilverSystem is BaseSystem {
     if (planet.planetType == PlanetType.SPACETIME_RIP) revert BuySilverOnSpacetimeRip();
     if (planet.junkOwner != executor || planet.addJunkTick == 0) revert NotJunkOwner();
 
-    (uint256 price, uint256 packageSilver) = SilverMarket.quote(uint8(planet.level), tier);
+    (uint256 price, uint256 packageSilver) = SilverMarket.quote(uint8(planet.level), tier, SilverPrice.get());
+    if (price > maxPrice) revert SilverPriceExceeded(price, maxPrice);
 
     if (planet.silverCap < planet.silver + packageSilver) {
       revert InsufficientPlanetSilverCapacity();
     }
 
-    // 向下取整归销毁，多出来的 1 单位进矿池，两笔加起来等于报价。
-    uint256 burnAmount = (price * DFXStarConfig.getBurnBps()) / BPS_DENOMINATOR;
-    uint256 poolAmount = price - burnAmount;
-
-    // 整笔销毁时矿池收不到代币，不再要求池里已经有人质押。
-    if (poolAmount != 0 && IDFXStarScoreStaking(pool).getTotalStakedAmount() == 0) {
-      revert NoStakersForBuySilver();
-    }
-
-    IERC20 token = IERC20(paymentToken);
-    token.safeTransferFrom(executor, address(this), price);
-    if (burnAmount != 0) {
-      token.safeTransfer(BURN_ADDRESS, burnAmount);
-      // 累计销毁量只在真正转走代币时增加，整笔不销毁时不写表。
-      SilverBurnStats.setTotalBurned(SilverBurnStats.getTotalBurned() + burnAmount);
-    }
-    if (poolAmount != 0) {
-      token.forceApprove(pool, poolAmount);
-      IDFXStarScoreStaking(pool).injectRewards(poolAmount);
-    }
+    _distribute(IERC20(paymentToken), IDFXStarScoreStaking(pool), executor, price);
 
     planet.silver += packageSilver;
     planet.writeToStore();
+    emit SilverPurchased(executor, planetHash, tier, price, packageSilver);
+  }
+
+  function _distribute(IERC20 token, IDFXStarScoreStaking pool, address buyer, uint256 price) private {
+    if (pool.world() != trustedWorld) revert ScorePoolWorldMismatch();
+    token.safeTransferFrom(buyer, address(this), price);
+    if (pool.getTotalStakedAmount() == 0) {
+      address community = DFXStarConfig.getCommunity();
+      require(ICommunity(community).getCommunityToken() == address(token), "Community token mismatch");
+      address calculator = ICommunity(community).rewardCalculator();
+      token.forceApprove(calculator, price);
+      IHourlyTickCalculator(calculator).inject(community, price);
+      return;
+    }
+
+    uint256 burnAmount = (price * DFXStarConfig.getBurnBps()) / BPS_DENOMINATOR;
+    if (burnAmount != 0) {
+      token.safeTransfer(BURN_ADDRESS, burnAmount);
+      SilverBurnStats.setTotalBurned(SilverBurnStats.getTotalBurned() + burnAmount);
+    }
+    uint256 reward = price - burnAmount;
+    if (reward != 0) {
+      token.forceApprove(address(pool), reward);
+      pool.injectRewards(reward);
+    }
   }
 }

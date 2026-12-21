@@ -118,7 +118,7 @@ contract EntryFeeTest is BaseTest {
   function testConfiguredRecipientReceivesAllFourFeeCategories() public {
     IWorld world = IWorld(worldAddress);
     vm.prank(user1);
-    world.df__registerPlayer("Fee payer", makeAddr("payer burner"));
+    world.df__registerPlayer("Fee payer", user1);
 
     // Seed an existing treasury balance using the unconfigured route.
     uint256 creditPrice = 0.00001 ether;
@@ -156,6 +156,16 @@ contract EntryFeeTest is BaseTest {
     world.grantAccess(adminSystemId, user2);
 
     vm.prank(user2);
+    vm.expectRevert();
+    world.df__updateEntryFee(2 ether);
+    vm.prank(user2);
+    vm.expectRevert();
+    world.df__updateSilverBurnBps(1000);
+    vm.prank(user2);
+    vm.expectRevert();
+    world.df__disableArtifactWithdrawal();
+
+    vm.prank(admin);
     world.df__updateEntryFee(2 ether);
     assertEq(EntryFee.getFee(), 2 ether);
 

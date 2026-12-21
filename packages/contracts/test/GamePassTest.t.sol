@@ -4,6 +4,8 @@ pragma solidity >=0.8.24;
 import { ERC721 } from "@openzeppelin/contracts/token/ERC721/ERC721.sol";
 import { WorldResourceIdLib } from "@latticexyz/world/src/WorldResourceId.sol";
 import { IWorld } from "../src/codegen/world/IWorld.sol";
+import { SnarkConfig, SnarkConfigData } from "codegen/tables/SnarkConfig.sol";
+import { CommonLib } from "libraries/VerificationInput.sol";
 import { AiproNftStake } from "../src/tokens/AiproNftStake.sol";
 import { IBinanceHandle } from "../src/tokens/IBinanceHandle.sol";
 import { GamePassNFT as GamePassNFTTable, Ticker, TempConfigSet, SpawnPlanet, PendingMove } from "../src/codegen/index.sol";
@@ -12,6 +14,8 @@ import { MoveInput, SpawnInput } from "../src/lib/VerificationInput.sol";
 import { MoveSystem } from "../src/systems/MoveSystem.sol";
 import { MaterialMove } from "../src/lib/Material.sol";
 import { Errors } from "../src/interfaces/errors.sol";
+import { DFXStarConfig } from "codegen/index.sol";
+import { MockDFXStarScoreStaking } from "./mocks/MockDFXStarScoreStaking.sol";
 import { BaseTest } from "./BaseTest.t.sol";
 
 contract TestAiproNft is ERC721 {
@@ -43,51 +47,77 @@ contract GamePassTest is BaseTest {
 
     nft = new TestAiproNft();
     handles = new TestHandleRegistry();
-    locker = new AiproNftStake(address(nft), address(handles));
+    locker = new AiproNftStake(address(nft), address(handles), worldAddress);
 
     vm.prank(admin);
     GamePassNFTTable.set(address(locker));
+    MockDFXStarScoreStaking pool = new MockDFXStarScoreStaking(worldAddress);
+    vm.prank(admin);
+    DFXStarConfig.setScoreStakingPool(address(pool));
   }
 
-  function testRegisterRequiresStakedNft() public {
-    vm.expectRevert(Errors.GamePassRequired.selector);
+  function testRoundMapRejectsLegacyProofInputs() public view {
+    SnarkConfigData memory map = SnarkConfig.get();
+    assertEq(map.perlinLengthScale, 8192);
+    assertEq(map.planetHashKey >> 48, 1);
+    assertEq(map.spaceTypeKey >> 48, 2);
+    assertEq(map.biomeBaseKey >> 48, 3);
+    assertTrue(CommonLib.checkSnarkAndPerlinConfig(
+      map.planetHashKey, map.spaceTypeKey, map.biomeBaseKey, map.perlinLengthScale, map.perlinMirrorX, map.perlinMirrorY
+    ));
+    assertFalse(CommonLib.checkSnarkAndPerlinConfig(map.planetHashKey, 0, 0, map.perlinLengthScale, 0, 0));
+    assertFalse(CommonLib.checkSnarkAndPerlinConfig(20261119, 20261120, 20261121, 8192, 0, 0));
+  }
+
+  function testOpenWindowForRegistrationAndSpawn() public {
+    IWorld world = IWorld(worldAddress);
     vm.prank(user1);
-    IWorld(worldAddress).df__registerPlayer("no-pass", address(1));
+    vm.expectRevert(Errors.Paused.selector);
+    world.df__registerPlayer("new", user1);
+    vm.prank(admin);
+    world.df__unpause();
+    vm.prank(user1);
+    world.df__registerPlayer("new", user1);
+    vm.prank(admin);
+    world.df__pause();
+    Proof memory proof;
+    SpawnInput memory input;
+    vm.prank(user1);
+    vm.expectRevert(Errors.Paused.selector);
+    world.df__spawnPlayer(proof, input);
+    vm.prank(user2);
+    vm.expectRevert(Errors.Paused.selector);
+    world.df__registerPlayer("later", user2);
   }
 
-  function testStakeWithoutHandleReverts() public {
-    uint256 tokenId = nft.mint(user1);
-
-    vm.startPrank(user1);
-    nft.approve(address(locker), tokenId);
-    vm.expectRevert(AiproNftStake.NoBinanceHandle.selector);
-    locker.stake(tokenId);
-    vm.stopPrank();
-  }
-
-  function testWithdrawAnytimeThenOperationsStop() public {
+  function testWithdrawDuringPauseAndAfterEnd() public {
+    IWorld world = IWorld(worldAddress);
     uint256 tokenId = _stake(user1);
-
+    vm.startPrank(admin);
+    if (Ticker.getPaused()) world.df__unpause();
+    world.df__pause();
+    vm.stopPrank();
     vm.prank(user1);
-    IWorld(worldAddress).df__registerPlayer("early", address(1));
-    assertTrue(locker.isPlayerInActiveSeason(user1));
-    assertEq(nft.ownerOf(tokenId), address(locker));
-
+    vm.expectRevert();
+    world.df__endGame();
     vm.prank(user1);
     locker.withdraw(tokenId);
-
-    assertEq(nft.ownerOf(tokenId), user1);
-    assertFalse(locker.isPlayerInActiveSeason(user1));
-
-    vm.expectRevert(Errors.GamePassRequired.selector);
+    tokenId = _stake(user1);
+    vm.prank(admin);
+    world.df__endGame();
+    vm.prank(user2);
+    vm.expectRevert(AiproNftStake.NotStaker.selector);
+    locker.withdraw(tokenId);
+    assertTrue(world.df__gameEnded());
+    vm.prank(admin);
+    vm.expectRevert();
+    world.df__unpause();
     vm.prank(user1);
-    IWorld(worldAddress).df__changePlayerName("later");
-
-    vm.startPrank(user1);
-    nft.approve(address(locker), tokenId);
-    locker.stake(tokenId);
-    IWorld(worldAddress).df__changePlayerName("later");
-    vm.stopPrank();
+    locker.withdraw(tokenId);
+    assertEq(nft.ownerOf(tokenId), user1);
+    vm.prank(user1);
+    vm.expectRevert(AiproNftStake.RoundEnded.selector);
+    locker.stake(tokenId, user2);
   }
 
   function testSecondTokenCannotStake() public {
@@ -97,18 +127,13 @@ contract GamePassTest is BaseTest {
     vm.startPrank(user1);
     nft.approve(address(locker), second);
     vm.expectRevert(AiproNftStake.PlayerAlreadyStaked.selector);
-    locker.stake(second);
+    locker.stake(second, user2);
     vm.stopPrank();
   }
 
-  function testStakedPlayerCanRegisterSpawnAndMoveWithBurner() public {
+  function testUnstakedPlayerCanRegisterSpawnAndMoveWithBurner() public {
     IWorld world = IWorld(worldAddress);
 
-    vm.expectRevert(Errors.GamePassRequired.selector);
-    vm.prank(user1);
-    world.df__tick();
-
-    uint256 tokenId = _stake(user1);
     address burner = makeAddr("game session wallet");
     vm.startPrank(admin);
     TempConfigSet.setSkipProofCheck(true);
@@ -122,6 +147,8 @@ contract GamePassTest is BaseTest {
     home.planetHash = 4194292 + 1;
     home.perlin = 1;
     home.radiusSquare = 80000 ** 2;
+    vm.prank(burner);
+    world.df__authorizeBurnerFor(user1);
     vm.startPrank(user1);
     world.df__tick();
     world.df__registerPlayer("staked-player", burner);
@@ -130,6 +157,7 @@ contract GamePassTest is BaseTest {
     vm.stopPrank();
 
     assertEq(SpawnPlanet.get(user1), home.planetHash);
+    assertEq(world.df__readPlanet(home.planetHash).addJunkTick, 1);
 
     MoveInput memory move;
     move.fromPlanetHash = home.planetHash;
@@ -148,24 +176,23 @@ contract GamePassTest is BaseTest {
     world.callFrom(user1, WorldResourceIdLib.encode("sy", "df", "MoveSystem"), moveCall);
     assertEq(PendingMove.getNumber(bytes32(move.toPlanetHash)), 2);
 
-    vm.prank(user1);
-    locker.withdraw(tokenId);
-
-    vm.expectRevert(Errors.GamePassRequired.selector);
+    vm.prank(admin);
+    world.df__endGame();
+    vm.expectRevert(bytes4(keccak256("GameAlreadyEnded()")));
     vm.prank(user1);
     world.df__move(proof, move, 15000, 0, 0, materials);
 
-    vm.expectRevert(Errors.GamePassRequired.selector);
+    vm.expectRevert(bytes4(keccak256("GameAlreadyEnded()")));
     vm.prank(burner);
     world.callFrom(user1, WorldResourceIdLib.encode("sy", "df", "MoveSystem"), moveCall);
   }
 
   function _stake(address player) internal returns (uint256 tokenId) {
     tokenId = nft.mint(player);
-    handles.setHandle(player, "early");
+
     vm.startPrank(player);
     nft.approve(address(locker), tokenId);
-    locker.stake(tokenId);
+    locker.stake(tokenId, user2);
     vm.stopPrank();
   }
 }

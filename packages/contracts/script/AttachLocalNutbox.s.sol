@@ -3,8 +3,8 @@ pragma solidity >=0.8.24;
 
 import { Script } from "forge-std/Script.sol";
 import { console } from "forge-std/console.sol";
-import { StoreSwitch } from "@latticexyz/store/src/StoreSwitch.sol";
-import { Systems } from "@latticexyz/world/src/codegen/tables/Systems.sol";
+import { RoundReads } from "./RoundReads.sol";
+import { IMulticall3 } from "forge-std/interfaces/IMulticall3.sol";
 import { WorldResourceIdLib } from "@latticexyz/world/src/WorldResourceId.sol";
 
 import { DFXStarConfig } from "../src/codegen/index.sol";
@@ -18,7 +18,7 @@ import { DFXStarScoreStakingFactory } from "nutbox/dapps/dfxstar-score-staking/D
 
 /// @notice 给已经部署的本地 World 补上 Nutbox 质押池。不重跑 PostDeploy。
 /// df.config.toml 里的 AIPRO 主网地址在空 anvil 上没有代码，收取分数会在 depositFromGame 失败。
-contract AttachLocalNutbox is Script {
+contract AttachLocalNutbox is Script, RoundReads {
   struct Deployed {
     address committee;
     address community;
@@ -28,8 +28,13 @@ contract AttachLocalNutbox is Script {
   }
 
   function run(address worldAddress) external {
-    StoreSwitch.setStoreAddress(worldAddress);
-    address currentPool = DFXStarConfig.getScoreStakingPool();
+    require(block.chainid == 31337 && !vm.envOr("DF_AIPRO", false) && !vm.envOr("DF_FORK", false), "Test World only");
+    IMulticall3.Call3[] memory calls = new IMulticall3.Call3[](3);
+    calls[1] = _row(worldAddress, DFXStarConfig._tableId, new bytes32[](0));
+    calls[2] = _system(worldAddress, WorldResourceIdLib.encode("sy", "df", "BuySilverSystem"));
+    IMulticall3.Result[] memory state = _read(calls);
+    (address currentPool,,,,,) = DFXStarConfig.decodeStatic(_data(state[1], 102));
+    (address buySilverSystem,) = _registered(state[2]);
     if (currentPool.code.length > 0) {
       console.log("Pool already has code:", currentPool);
       return;
@@ -39,7 +44,6 @@ contract AttachLocalNutbox is Script {
     vm.startBroadcast(deployerPrivateKey);
     Deployed memory deployed = _deploy(vm.addr(deployerPrivateKey), worldAddress);
     // df 系统是普通 call。买银扣款的是 BuySilverSystem，不是 World。
-    address buySilverSystem = Systems.getSystem(WorldResourceIdLib.encode("sy", "df", "BuySilverSystem"));
     ITestOnlySystem(worldAddress).df__setDFXStarConfig(
       deployed.pool,
       deployed.paymentToken,

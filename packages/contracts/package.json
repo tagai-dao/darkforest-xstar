@@ -6,17 +6,18 @@
   "scripts": {
     "build": "mud build",
     "clean": "forge clean && rimraf src/codegen",
-    "deploy:garnet": "mud deploy --profile=garnet",
-    "deploy:local": "mud deploy",
-    "deploy:redstone": "mud deploy --profile=redstone",
-    "deploy:base-sepolia": "mud deploy --profile=base-sepolia",
-    "deploy:base": "mud deploy --profile=base",
-    "deploy:optimism": "mud deploy --profile=optimism",
+    "deploy:garnet": "node script/mud.mjs deploy --profile=garnet",
+    "deploy:round": "node script/mud.mjs deploy",
+    "deploy:local": "node script/mud.mjs deploy",
+    "deploy:redstone": "node script/mud.mjs deploy --profile=redstone",
+    "deploy:base-sepolia": "node script/mud.mjs deploy --profile=base-sepolia",
+    "deploy:base": "node script/mud.mjs deploy --profile=base",
+    "deploy:optimism": "node script/mud.mjs deploy --profile=optimism",
     "dev": "mud dev-contracts",
     "lint": "pnpm run prettier && pnpm run solhint",
     "prettier": "prettier --write 'src/**/*.sol'",
     "solhint": "solhint --config ./.solhint.json 'src/**/*.sol' --fix",
-    "test": "tsc --noEmit && mud test"
+    "test": "tsc --noEmit && node --test script/mud-multicall.test.mjs && node script/mud.mjs test --forgeScriptOptions=--slow"
   },
   "dependencies": {
     "@latticexyz/cli": "2.2.23-e1c2958b99c9fe4c7189ab24938e0978ff85a75f",

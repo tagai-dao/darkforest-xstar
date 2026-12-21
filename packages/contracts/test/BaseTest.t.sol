@@ -11,13 +11,18 @@ contract BaseTest is MudTest {
 
   bytes14 constant DF_NAMESPACE = "df";
 
+  bool internal hasStake = true;
+
+  function isPlayerInActiveSeason(address) external view returns (bool) {
+    return hasStake;
+  }
+
   function setUp() public virtual override {
     super.setUp();
     vm.startPrank(admin);
     // set entry fee to 0 for easy testing
     EntryFee.set(0);
-    // Existing tests exercise legacy registration unless they explicitly opt into pass gating.
-    GamePassNFT.set(address(0));
+    GamePassNFT.set(address(this));
     vm.stopPrank();
   }
 }

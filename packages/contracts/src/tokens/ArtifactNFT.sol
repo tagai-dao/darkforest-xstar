@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0
 pragma solidity >=0.8.24;
 
+import { ArtifactMarket } from "./ArtifactMarket.sol";
 import { ERC721Enumerable } from "@openzeppelin/contracts/token/ERC721/extensions/ERC721Enumerable.sol";
 import { ERC721 } from "@openzeppelin/contracts/token/ERC721/ERC721.sol";
 import { IERC721 } from "@openzeppelin/contracts/token/ERC721/IERC721.sol";
@@ -35,8 +36,46 @@ contract ArtifactNFT is Ownable, ERC721Enumerable, IArtifactNFT {
     uint8 biome;
   }
 
+  address public seasonWorld;
+  ArtifactMarket public market;
+  mapping(uint256 => uint256) public depositAvailableAt;
+  error DepositCoolingDown(uint256 availableAt);
+  error UseMarketListing();
+  event MarketCreated(address indexed market, address indexed paymentToken);
+  event Withdrawn(uint256 indexed id, uint256 depositAvailableAt);
+
+  function createMarket(address token) external onlyOwner {
+    require(address(market) == address(0) && seasonWorld != address(0), "Invalid market setup");
+    market = new ArtifactMarket(address(this), token);
+    emit MarketCreated(address(market), token);
+  }
+
+  function depositDelay(uint8 rarity) public pure returns (uint256) {
+    if (rarity == 1) return 5 minutes;
+    if (rarity == 2) return 15 minutes;
+    if (rarity == 3) return 30 minutes;
+    if (rarity == 4) return 1 hours;
+    if (rarity == 5) return 2 hours;
+    revert("Invalid rarity");
+  }
+
+  // First release mints. Later releases transfer out of World custody.
+  // Transfers between wallets and escrow do not change the timestamp.
+  function _update(address to, uint256 id, address auth) internal override returns (address from) {
+    from = super._update(to, id, auth);
+    if (from == address(0) || from == seasonWorld) {
+      uint256 available = block.timestamp + depositDelay(artifacts[id].rarity);
+      depositAvailableAt[id] = available;
+      emit Withdrawn(id, available);
+    }
+  }
+
   mapping(uint8 round => address world) public dfs;
   mapping(address world => bool isDF) public isDF;
+  mapping(address world => address portal) public portalOf;
+  error WorldAlreadyBound();
+  error InvalidPortal();
+  error UseArtifactPortal();
   mapping(uint256 tokenId => Artifact artifact) public artifacts;
   mapping(uint8 => string) artifactTypeNames;
   mapping(uint8 => string) artifactRarityNames;
@@ -47,13 +86,13 @@ contract ArtifactNFT is Ownable, ERC721Enumerable, IArtifactNFT {
 
   modifier onlyDFCanMint(uint256 tokenId) {
     uint8 round = uint8(tokenId >> 24);
-    require(_getDFArtifactSystemAddress(dfs[round]) == msg.sender, "mint: not artifact portal system");
+    require(portalOf[dfs[round]] == msg.sender, "mint: not artifact portal system");
     _;
   }
 
   modifier onlyDFCanDeposit(address world) {
     require(isDF[world], "depositFrom: to non-df address");
-    require(_getDFArtifactSystemAddress(world) == msg.sender, "depositFrom: not artifact portal system");
+    require(portalOf[world] == msg.sender, "depositFrom: not artifact portal system");
     _;
   }
 
@@ -73,28 +112,43 @@ contract ArtifactNFT is Ownable, ERC721Enumerable, IArtifactNFT {
     uint8 artifactRarity,
     uint8 biome
   ) public onlyDFCanMint(tokenId) {
-    _safeMint(to, tokenId);
+    require(tokenId > 0 && tokenId <= type(uint32).max, "Invalid artifact id");
     artifacts[tokenId] = Artifact({ index: artifactIndex, rarity: artifactRarity, biome: biome });
+    _safeMint(to, tokenId);
     emit Minted(to, tokenId);
   }
 
   /**
    * Deposit function for depositing Artifact NFTs from player's wallet to df world
    * Only DF artifact portal system can deposit player's NFTs to df world.
-   * Players don't need to approve NFTs to the portal system contract.
+   * The holder authorizes the pinned portal with ERC-721 approve or setApprovalForAll.
    * @param to df world address
    * @param tokenId tokenId of the deposited NFT
    * @param from player's address
    */
   function depositFrom(address to, uint256 tokenId, address from) public onlyDFCanDeposit(to) {
-    // df world not implements {IERC721Receiver-onERC721Received}
-    _transfer(from, to, tokenId);
+    if (isDF[from]) revert UseArtifactPortal();
+    if (block.timestamp < depositAvailableAt[tokenId]) revert DepositCoolingDown(depositAvailableAt[tokenId]);
+    transferFrom(from, to, tokenId);
+  }
+
+  function transferFrom(address from, address to, uint256 tokenId) public override(ERC721, IERC721) {
+    if (to == address(market) && msg.sender != to) revert UseMarketListing();
+    if (isDF[to] && msg.sender != portalOf[to]) revert UseArtifactPortal();
+    super.transferFrom(from, to, tokenId);
+  }
+
+  function holderOf(uint256 tokenId) external view returns (address) {
+    return _ownerOf(tokenId);
   }
 
   function setDF(uint8 round, address world) public onlyOwner {
-    if (dfs[round] != address(0)) {
-      isDF[dfs[round]] = false;
-    }
+    if (seasonWorld != address(0)) revert WorldAlreadyBound();
+    if (world.code.length == 0) revert InvalidPortal();
+    address portal = _getDFArtifactSystemAddress(world);
+    if (portal.code.length == 0) revert InvalidPortal();
+    portalOf[world] = portal;
+    seasonWorld = world;
     dfs[round] = world;
     isDF[world] = true;
     emit DFUpdated(round, world);
@@ -109,7 +163,7 @@ contract ArtifactNFT is Ownable, ERC721Enumerable, IArtifactNFT {
     address owner,
     address operator
   ) public view virtual override(ERC721, IERC721) returns (bool) {
-    return super.isApprovedForAll(owner, operator) || (isDF[owner] && _getDFArtifactSystemAddress(owner) == operator);
+    return super.isApprovedForAll(owner, operator) || (isDF[owner] && portalOf[owner] == operator);
   }
 
   function _getDFArtifactSystemAddress(address world) internal view returns (address) {
@@ -156,68 +210,26 @@ contract ArtifactNFT is Ownable, ERC721Enumerable, IArtifactNFT {
 
     string memory artifactType = artifactTypeNames[index];
     string memory artifactRarity = artifactRarityNames[rarity];
-    string memory biomeName = biomeNames[biome];
 
-    string[17] memory parts;
 
-    parts[
-      0
-    ] = '<svg xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMinYMin meet" viewBox="0 0 350 350"><style>.base { fill: white; font-family: serif; font-size: 14px; }</style><rect width="100%" height="100%" fill="black" /><text x="10" y="20" class="base">';
-
-    parts[1] = "Dark Forest Punk";
-
-    parts[2] = '</text><text x="10" y="40" class="base">';
-
-    parts[3] = "Dark Forest community rounds";
-
-    parts[4] = '</text><text x="10" y="60" class="base">';
-
-    parts[5] = "built on zkSNARKs &amp; MUD engine";
-
-    parts[6] = '</text><text x="10" y="80" class="base">';
-
-    parts[7] = "Onchain Reality Universe";
-
-    parts[8] = '</text><text x="10" y="100" class="base">';
-
-    parts[9] = string(abi.encodePacked("Artifact #", Strings.toHexString(tokenId)));
-
-    parts[10] = '</text><text x="10" y="120" class="base">';
-
-    parts[11] = artifactType;
-
-    parts[12] = '</text><text x="10" y="140" class="base">';
-
-    parts[13] = artifactRarity;
-
-    parts[14] = '</text><text x="10" y="160" class="base">';
-
-    parts[15] = biomeName;
-
-    parts[16] = "</text></svg>";
-
-    string memory output = string(
-      abi.encodePacked(parts[0], parts[1], parts[2], parts[3], parts[4], parts[5], parts[6], parts[7], parts[8])
+    string memory serial = Strings.toString(tokenId);
+    string memory image = string.concat(
+      "ipfs://bafybeifxebnl22wfn6mca3f3c5kxdvtekwutcnto2vk45ynoxer35l2xda/",
+      Strings.toString(index), "-", Strings.toString(rarity), ".png"
     );
-    output = string(
-      abi.encodePacked(output, parts[9], parts[10], parts[11], parts[12], parts[13], parts[14], parts[15], parts[16])
+    bytes memory metadata = abi.encodePacked(
+      '{"name":"', artifactRarity, ' ', artifactType, ' #', serial,
+      '","description":"Dark Forest Punk. Playable only in its original season.","image":"',
+      image, '","attributes":['
     );
-
-    string memory json = Base64.encode(
-      bytes(
-        string(
-          abi.encodePacked(
-            '{"name": "Artifact #',
-            Strings.toHexString(tokenId),
-            '", "description": "The artifacts are gifts from Dark Forest Punk universe.", "image": "data:image/svg+xml;base64,',
-            Base64.encode(bytes(output)),
-            '"}'
-          )
-        )
-      )
+    metadata = abi.encodePacked(metadata,
+      '{"trait_type":"Type","value":"', artifactType,
+      '"},{"trait_type":"Rarity","value":"', artifactRarity,
+      '"},{"trait_type":"Biome","value":"', biomeNames[biome]
     );
-    output = string(abi.encodePacked("data:application/json;base64,", json));
-
-    return output;
+    metadata = abi.encodePacked(metadata,
+      '"},{"trait_type":"Season","value":', Strings.toString(tokenId >> 24), '}]}'
+    );
+    return string.concat("data:application/json;base64,", Base64.encode(metadata));
   }
 }

@@ -3,7 +3,7 @@ a_sparsity = 16384
 b_radius = 100000
 
 [round]
-number = 1
+number = 2
 
 [entry_fee]
 value = 1000000000000
@@ -14,14 +14,14 @@ address = "0x0000000000000000000000000000000000000000"
 set_current_round = true # if true,should be deployed by nft contract owner
 
 [game_pass]
-# 测试用社区 NFT（BSC）。本机没有这段代码时，PostDeploy 会部署一枚本地 NFT，入场检查仍然打开。
+# 测试用社区 NFT（BSC）。本机没有这段代码时，PostDeploy 会部署一枚本地 NFT，质押仅用于积分入池。
 nft_address = "0xD0ac6355Deb37711fBf365838c755D2BC44EB32A"
-# Binance Agent ID。本机没有这段代码时，PostDeploy 会部署本地登记处。质押时 handleOf(钱包) 必须非空。
+# Binance Agent ID。本机没有这段代码时，PostDeploy 会部署本地登记处。仅铸造需要 handle。
 handle_registry = "0x60B9262456dE011F7d15a54CdD8c48bAaa8B022F"
 
 [temp]
 b_skip_proof_check = false
-c_player_limit = 2000
+c_player_limit = 4294967295 # uint32 capacity
 d_spawn_perlin_min = 1
 e_spawn_perlin_max = 31
 f_reveal_cd = 14400
@@ -114,12 +114,10 @@ g_max_total_level = 0x05050403         # [5, 5, 4, 3]
 h_silver_cost = 0x000000000064503c2814 # [100, 80, 60, 40, 20]
 
 [snark]
-a_planet_hash_key = 20261119
-b_biome_base_key = 20261121
-c_space_type_key = 20261120
-d_perlin_length_scale = 8192
-e_perlin_mirror_x = 0
-f_perlin_mirror_y = 0
+# PostDeploy 为每个新 World 独立生成三把密钥，实际值以链上 SnarkConfig 为准。
+perlin_length_scale = 8192
+perlin_mirror_x = 0
+perlin_mirror_y = 0
 
 [ticker]
 rate = 1
@@ -195,7 +193,7 @@ k_PLANET_LEVEL_JUNK = [50, 55, 60, 65, 75, 100, 200, 250, 300, 500]
 # 空 anvil 上这些地址没有代码，PostDeploy 会改部署本地的 Committee、工厂、HourlyTickCalculator、社区和积分池。
 # score_staking_pool 留空：World 部署后再用工厂建池并写回。
 [dfxstar]
-score_staking_pool = "0x375dED0C49aEb8DdD3E9DB6A4b5c84A0adD93C9F"
+score_staking_pool = "0x0000000000000000000000000000000000000000"
 payment_token = "0x935FB3D106c259840d4abE96351867fb63123333"
 staking_factory = "0xd436Bb8fF9BdF45b85aAC0dB038F14a9Ad14610B"
 community = "0xfB710BE94918e999877b55003173C04375774d46"
