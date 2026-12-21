@@ -1,14 +1,16 @@
 import { useState } from "react";
 import styled from "styled-components";
+
 import dfstyles from "../Styles/dfstyles";
 import {
   displayMetric,
   displayPlayerName,
   type HomeBoardMode,
-  type HomeBoards,
   type HomeBoardRow,
+  type HomeBoards,
   metricOf,
 } from "./homeLeaderboard";
+import { LobbyTitleText } from "./LobbyTitleText";
 
 const Panel = styled.div<{ $framed: boolean }>`
   display: flex;
@@ -30,10 +32,11 @@ const TitleRow = styled.div`
 `;
 
 const Title = styled.h2`
+  position: relative;
   margin: 0;
-  color: ${dfstyles.colors.dfpink};
+  color: var(--lobby-accent, ${dfstyles.colors.dfgreen});
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 700;
 `;
 
 const Modes = styled.div`
@@ -56,6 +59,10 @@ const Status = styled.p`
   font-size: 14px;
 `;
 
+const RankNumber = styled.span`
+  font-family: var(--lobby-display, inherit);
+`;
+
 /** 名次、分数收窄，玩家列吃剩余宽度。 */
 const Table = styled.table`
   width: 100%;
@@ -75,6 +82,42 @@ const Table = styled.table`
     padding: 8px 6px;
     border-top: 1px solid rgba(255, 255, 255, 0.08);
     vertical-align: top;
+  }
+
+  tr[data-rank="1"] {
+    --podium-color: #ffdc83;
+    --podium-tint: rgb(219 154 54 / 18%);
+  }
+
+  tr[data-rank="2"] {
+    --podium-color: #d0e8ff;
+    --podium-tint: rgb(132 177 226 / 17%);
+  }
+
+  tr[data-rank="3"] {
+    --podium-color: #f2af87;
+    --podium-tint: rgb(205 117 78 / 18%);
+  }
+
+  tbody tr:is([data-rank="1"], [data-rank="2"], [data-rank="3"]) {
+    color: var(--podium-color);
+    background: linear-gradient(90deg, var(--podium-tint), transparent 96%);
+
+    td:first-child {
+      box-shadow: inset 2px 0 var(--podium-color);
+    }
+
+    ${RankNumber} {
+      display: inline-grid;
+      place-items: center;
+      width: 26px;
+      height: 22px;
+      border: 1px solid currentColor;
+      border-radius: 3px;
+      background: var(--podium-tint);
+      font-weight: 730;
+      text-shadow: 0 0 8px var(--podium-tint);
+    }
   }
 
   th:nth-child(1),
@@ -100,7 +143,7 @@ const Table = styled.table`
 `;
 
 const PlayerName = styled.div`
-  color: ${dfstyles.colors.text};
+  color: var(--podium-color, ${dfstyles.colors.text});
 `;
 
 const AddressButton = styled.button`
@@ -216,7 +259,9 @@ export function HomeLeaderboardPanel({
       <Panel $framed={framed}>
         {showTitle ? (
           <TitleRow>
-            <Title>排行榜</Title>
+            <Title>
+              <LobbyTitleText text="排行榜" />
+            </Title>
           </TitleRow>
         ) : null}
         {status && <Status>{status}</Status>}
@@ -237,7 +282,9 @@ export function HomeLeaderboardPanel({
         <Overlay role="dialog" aria-modal="true" onClick={() => setOpen(false)}>
           <Modal onClick={(event) => event.stopPropagation()}>
             <TitleRow>
-              <Title>排行榜</Title>
+              <Title>
+                <LobbyTitleText text="排行榜" />
+              </Title>
               <MoreButton type="button" onClick={() => setOpen(false)}>
                 关闭
               </MoreButton>
@@ -291,8 +338,10 @@ function BoardTable({
       </thead>
       <tbody>
         {rows.map((row) => (
-          <tr key={row.address}>
-            <td>{row.rank}</td>
+          <tr key={row.address} data-rank={row.rank}>
+            <td>
+              <RankNumber>{row.rank}</RankNumber>
+            </td>
             <td>
               {variant === "preview" ? (
                 <PlayerName>{row.name}</PlayerName>
