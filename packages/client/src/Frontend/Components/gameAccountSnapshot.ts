@@ -24,6 +24,7 @@ const STAKE_ABI = parseAbi([
 const REWARD_ABI = parseAbi([
   "function getUserStakedAmount(address user) view returns (uint256)",
   "function getPendingExternalRewards(address user) view returns (uint256)",
+  "function getCommunity() view returns (address)",
   "function getPendingCommunityRewards(address user) view returns (uint256)",
 ]);
 
@@ -144,6 +145,12 @@ export async function readGameAccountSnapshot(
     );
     if (community) {
       reads.push({
+        field: "poolCommunity",
+        address: pool,
+        abi: REWARD_ABI,
+        functionName: "getCommunity",
+      });
+      reads.push({
         field: "communityReward",
         address: pool,
         abi: REWARD_ABI,
@@ -208,6 +215,15 @@ export async function readGameAccountSnapshot(
         : tokenId;
   }
   if (pool) {
+    const bound = values.get("poolCommunity");
+    if (
+      community &&
+      (typeof bound !== "string" ||
+        !isAddress(bound) ||
+        !isAddressEqual(bound, community))
+    ) {
+      throw new Error("Unverified reward pool community");
+    }
     snapshot.reward = {
       pool,
       community,

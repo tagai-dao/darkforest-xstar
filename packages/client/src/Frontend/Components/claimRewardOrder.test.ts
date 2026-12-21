@@ -230,3 +230,28 @@ it("stops before contract reads if the RPC reports another chain", async () => {
     false,
   );
 });
+
+it.each([
+  ["mismatched", { boundCommunity: UNRELATED }],
+  ["unavailable", { failedCall: "getCommunity" }],
+] as const)(
+  "rejects a community claim when the pool binding is %s",
+  async (_, options) => {
+    const { client, request, stages } = claimClient(options);
+    await expect(
+      readRewardClaimQuote(client, {
+        kind: "community",
+        worldAddress: WORLD,
+        account: ACCOUNT,
+      }),
+    ).rejects.toThrow();
+    expect(stages).toHaveLength(2);
+    expect(stages[1]).toContainEqual([POOL, "getCommunity", []]);
+    expect(request.mock.calls.map(([call]) => call.method)).toEqual([
+      "eth_chainId",
+      "eth_blockNumber",
+      "eth_call",
+      "eth_call",
+    ]);
+  },
+);

@@ -37,6 +37,7 @@ const READ_ABI = parseAbi([
   "function stakerOf(uint256 id) view returns (address)",
   "function getUserStakedAmount(address account) view returns (uint256)",
   "function getPendingExternalRewards(address account) view returns (uint256)",
+  "function getCommunity() view returns (address)",
   "function getPendingCommunityRewards(address account) view returns (uint256)",
 ]);
 const targets = {
@@ -49,11 +50,15 @@ const targets = {
 function walletClient({
   tokenId = 17n,
   zeroStaker = zeroAddress,
+  boundCommunity = COMMUNITY,
+  failCommunity = false,
   failBalance = false,
   failSymbol = false,
 }: {
   tokenId?: bigint;
   zeroStaker?: Address;
+  boundCommunity?: Address;
+  failCommunity?: boolean;
   failBalance?: boolean;
   failSymbol?: boolean;
 } = {}) {
@@ -78,6 +83,7 @@ function walletClient({
         });
         subcalls.push([target.toLowerCase(), functionName, args ?? []]);
         if (
+          (functionName === "getCommunity" && failCommunity) ||
           (functionName === "balanceOf" && failBalance) ||
           (functionName === "symbol" && failSymbol)
         )
@@ -92,7 +98,12 @@ function walletClient({
           getPendingCommunityRewards: 34n,
         };
         let returnData: Hex;
-        if (functionName === "stakerOf") {
+        if (functionName === "getCommunity") {
+          returnData = encodeAbiParameters(
+            [{ type: "address" }],
+            [boundCommunity],
+          );
+        } else if (functionName === "stakerOf") {
           returnData = encodeAbiParameters([{ type: "address" }], [zeroStaker]);
         } else if (functionName === "symbol") {
           returnData = encodeAbiParameters([{ type: "string" }], ["Starship"]);
@@ -150,6 +161,7 @@ it("uses the verified Multicall3 target for all wallet and reward reads at one b
     [LOCKER, "stakerOf", [0n]],
     [POOL, "getUserStakedAmount", [ACCOUNT]],
     [POOL, "getPendingExternalRewards", [ACCOUNT]],
+    [POOL, "getCommunity", []],
     [POOL, "getPendingCommunityRewards", [ACCOUNT]],
   ]);
 });
@@ -195,3 +207,21 @@ it("keeps zero and sub-display-unit native balances distinguishable", () => {
     formatNativeBalance({ amount: 143_250_000_000_000_000n, decimals: 18 }),
   ).toBe("0.14325");
 });
+
+it.each([
+  ["mismatched", { boundCommunity: TOKEN }],
+  ["unavailable", { failCommunity: true }],
+] as const)(
+  "rejects a snapshot with a %s pool community",
+  async (_, options) => {
+    const { client, request, subcalls } = walletClient(options);
+    await expect(
+      readGameAccountSnapshot(client, ACCOUNT, targets),
+    ).rejects.toThrow();
+    expect(subcalls).toContainEqual([POOL, "getCommunity", []]);
+    expect(request.mock.calls.map(([call]) => call.method)).toEqual([
+      "eth_blockNumber",
+      "eth_call",
+    ]);
+  },
+);
