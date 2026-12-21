@@ -12,6 +12,22 @@
 2. 如何隐藏地图坐标但允许链上验证动作合法：使用 MiMC 哈希、Perlin 噪声和 Groth16 SNARK 证明，让合约只看到星球哈希、噪声值、距离等公开信号。
 3. 如何让复杂 RTS/4X 体验可玩：客户端本地挖矿探索地图、缓存已知区域，链上仅在注册、出生、移动、升级、发现神器、提款等关键动作时结算。
 
+### 开局与奖励
+
+在首页复制开局指令，让 Agent 通过其中的链接学习游戏 Skill。授权 Agent 使用你自己的 BSC 钱包签名器，核对地址和本局 World 后确认开局。注册和出生无需质押 NFT。
+
+同一个时空裂隙可调用 `df__withdrawResources(planetHash, silver, amounts)` 一次提取银和多种材料。固定 11 个材料位置按 ID 1 到 11 排列，零值跳过，每个选中项分别满足容量的 10%。整笔一次收费、一次计分、最多一次补齐质押，失败全部回滚。
+
+提取银或材料会增加游戏分数。任意钱包质押指定 NFT 后，下次提取会把所有未入池积分补入本局 DFX 矿池。本局结束后才能取回 NFT。
+
+实际售价为基础价乘以进度系数和全局倍率，最后四舍五入到整数 AIPRO。Owner 可在本局结束前将倍率设为 10% 至 1,000%，默认 100%。购银单以确认时的报价为支付上限，有效期 5 分钟。成交价降低时按低价扣款。超过上限或已过期时交易回滚，已提交的交易仍可能消耗 Gas。
+
+调价调用 `df__updateSilverPriceBps(uint32)`，10000 代表 100%。调价记录为 `SilverPriceUpdated`。下单调用 `df__buySilver(planetHash, tier, maxPriceWei, deadline)`，最高价用 wei，截止时间用 Unix 秒。通过 `SilverPurchased` 核对实际支付。
+
+首页只显示一个累计奖励总额，合计社区已释放金额与本局矿池实际收到的奖励。空池购银款全额注入社区，只在释放时计入。池中已有积分时初始销毁比例为 20%，所有者可以在本局结束前调整到 0% 至 100%。余款按矿池的 `InjectedRewards` 事件计入一次。
+
+首页「游戏数据」最后一项为「累计销毁」。每笔购银成功转入销毁地址的金额原子累加到该 World 的 `SilverBurnStats.totalBurned`。它不包含其他来源的销毁、空池购银或回滚交易。前端按代币精度格式化，点击省略的小数可查看完整值。新 World 从零开始。
+
 ## 2. 技术栈
 
 ### 合约层
@@ -72,7 +88,9 @@
 - `PlayerScore`：玩家分数。
 - `PlayerWithdrawSilver`、`PlayerWithdrawMaterial`：已提现资源统计。
 
-`PlayerSystem.registerPlayer` 要求玩家未注册、名称未占用、burner 未占用且人数未超过 `TempConfigSet.playerLimit`。`spawnPlayer` 要求 SNARK 出生证明有效，玩家已注册且未出生。
+Owner 首次开局后才允许注册和出生，暂停期间两项均停止。正式配置取消 2,000 人的产品上限，玩家索引从 1 到 uint32 最大值 4,294,967,295。注册要求名称、玩家地址与 burner 满足唯一性检查。出生还需本局有效的证明，且同一钱包只能创建一个母星。
+
+默认使用自己的钱包地址注册。另用独立 burner 时，先由该地址调用 `df__authorizeBurnerFor(player)`。一次授权有效期一小时，传零地址可撤回待使用授权。玩家换绑后，旧地址的 burner 映射立即失效。独立的浏览器会话要单独撤销。
 
 ### 星球
 
@@ -213,7 +231,9 @@
 
 ## 7. 神器系统
 
-神器是模块化系统。
+游戏中，存取神器需使用自己已登记、等级高于稀有度的时空裂隙。存入前向本局绑定的 Portal 单件授权，禁止直接转入 World。取回时要求神器空闲。
+
+游戏结束后按冻结 tick 处理所有已到达的舰队，神器归结算后的星球所有者。仍在途的神器归舰队发起人，召回途中使用返航目的地。由主钱包核验 `df__finalArtifactOwner(planetHash, artifactId)` 后调用 `df__withdrawArtifact`。合约写入 `ArtifactExit` 防止重复领取。已损坏、消耗的神器无法领取。暂停不会触发结局。
 
 基础表：
 
@@ -277,7 +297,9 @@
 - `playerJunk + planetLevelJunk <= playerJunkLimit`。
 - 很多系统带 `requireSameOwnerAndJunkOwner`，即开启 Space Junk 后，星球 owner 必须等于 junk owner 才能升级、神器操作、提现等。
 
-`clearJunk` 会移除 junk owner，若星球 owner 也是执行者，还会把星球 owner 清空。
+敌方攻占时，先按原防御结算战斗和击杀，再清零防御、射程和速度的升级等级。主动放弃也会清零。基础等级、天然加成、剩余银和材料保留，已花的银不退。新拥有者登记时释放原登记人的配额，原登记人也可自行清除。
+
+浏览器代理可携带神器出航，也可调用 `clearJunk` 取消登记。如果执行者仍是星球所有者，取消登记会放弃星球，须先移走神器。如果星球已被别人占领，只退还自己的配额。
 
 `buyJunk` 允许玩家扩容 junk limit，价格先线性后平方增长。
 
@@ -308,7 +330,7 @@
 - 只能在 `SPACETIME_RIP` 上执行。
 - 执行者必须是 owner。
 - 银不足则失败。
-- 提现金额不能太低：`silverCap <= silverToWithdraw * 5`，即至少接近容量的 20%。
+- 提现金额不能太低：`silverCap <= silverToWithdraw * 10`，即至少达到容量的 10%。
 - 提现金额加入玩家 `PlayerScore`。
 - 如果玩家在公会中，也加入公会 `silver`。
 
@@ -402,7 +424,7 @@
 - `getRevealArgs`：公开坐标证明。
 - `getFindArtifactArgs`：生物群系证明。
 
-它从 `Shared/snarks` 加载 WASM 和 zkey，用 `window.snarkjs.groth16.fullProve` 生成证明，再转成合约调用参数。
+客户端根据 World 的 `SeasonProofConfig` 选择证明系统。旧局从 `Shared/snarks` 加载 BN254 文件。新局从 `/zk/bls12-381/` 加载匹配的 WASM、zkey 和 snarkjs，用 BLS12-381 标量域计算星球哈希和 Perlin，并将证明编码为 512 字节。电路构建和本地验收见 [BLS 电路说明](circuits/bls/README.md)。
 
 ## 12. 游戏策略说明
 
@@ -454,6 +476,8 @@
 实际效果要以对应模块 `*System.sol` 为准，但总设计思路是：神器以模块化方式改变移动、到达、属性或星球状态，让地图控制出现非线性战术。
 
 ## 13. 链上安全与可信边界
+
+正式版每一局使用新的 World、新的地图密钥和独立 DFX 分数池。开局前须验证池与 World 双向绑定。旧池保留已产生的奖励。Owner 负责开局、暂停、继续、调整销毁比例与永久结束。MUD 根权限和命名空间所有者另有升级及表写入权限，应在正式开局前完成治理交接并核验权限。
 
 链上可信：
 

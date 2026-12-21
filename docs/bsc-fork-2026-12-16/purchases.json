@@ -1,0 +1,191 @@
+{
+  "chainId": 31337,
+  "sourceChainId": 56,
+  "units": "AIPRO",
+  "forks": {
+    "139652634": "0xd2e84c425c3586317f7f9772a24a4e8c4db00fb87265e19cfb505d6898b4b0cc",
+    "139662898": "0x64809a921375bf7cb4bb89fb71d2eabbf1ad297d2679bf6297ad5df261db49f7"
+  },
+  "rounds": [
+    {
+      "scenario": "first",
+      "forkBlock": 139652634,
+      "world": "0x96527e3357454C755134f0c286913a8120C8F25c",
+      "pool": "0xEde700cD9C973dE603EaF16852d8a044C2134014",
+      "token": "0xfA81C13f979f0dff4A40B68c4aba147fA0723333",
+      "fromBlock": "139652635",
+      "toBlock": "139653563",
+      "hash": "0x1e89059a1979842b06b96d4c5a72302334276c28b685133db5fe0110a3826630",
+      "ended": true,
+      "totals": {
+        "paid": "20500",
+        "community": "6500",
+        "burned": "3450",
+        "dfx": "10550"
+      },
+      "purchases": [
+        {
+          "tx": "0x150251d7c2c6a0258d70c22ae59a17076da6f490a492d5dec606a99f28c0b311",
+          "block": 139653180,
+          "paid": "2500",
+          "community": "2500",
+          "burned": "0",
+          "dfx": "0"
+        },
+        {
+          "tx": "0x0324657070d213184715abe829a727dba425cb4aa326862303bf4ef582f76dbb",
+          "block": 139653186,
+          "paid": "4000",
+          "community": "4000",
+          "burned": "0",
+          "dfx": "0"
+        },
+        {
+          "tx": "0xe7202443cad4b50b98e97cf503335576f84d020db0cf5df84e69237ddfda3386",
+          "block": 139653210,
+          "paid": "1000",
+          "community": "0",
+          "burned": "200",
+          "dfx": "800"
+        },
+        {
+          "tx": "0xf002845955a8b32b8c446a441c9989e17c2a0003c5a39faf6df04f685209b30a",
+          "block": 139653222,
+          "paid": "1000",
+          "community": "0",
+          "burned": "250",
+          "dfx": "750"
+        },
+        {
+          "tx": "0xee4e463a45730aa830e73e053084c2884d791bc9700ceb766aad717dffef0c50",
+          "block": 139653232,
+          "paid": "1000",
+          "community": "0",
+          "burned": "1000",
+          "dfx": "0"
+        },
+        {
+          "tx": "0x4aabddea332fe0d25298a4210d2a8ca69634c90b3eba4d6d26268841b7867837",
+          "block": 139653238,
+          "paid": "1000",
+          "community": "0",
+          "burned": "0",
+          "dfx": "1000"
+        },
+        {
+          "tx": "0x17c6040cfb5773cb9c75e8b270759c1cc5c5db810f5274569e19bab4978698d5",
+          "block": 139653286,
+          "paid": "10000",
+          "community": "0",
+          "burned": "2000",
+          "dfx": "8000"
+        }
+      ]
+    },
+    {
+      "scenario": "second",
+      "forkBlock": 139652634,
+      "world": "0xd483eA25765131AbA88de31C868E80d4F057Af0a",
+      "pool": "0xDBc4E1865f7e250F1d7A98Fd17b7197F890A588F",
+      "token": "0xfA81C13f979f0dff4A40B68c4aba147fA0723333",
+      "fromBlock": "139653564",
+      "toBlock": "139653991",
+      "hash": "0xf67fe6438b16a010f9583ae27df356a744c0adc47bd2c6c356d7a0605e761e97",
+      "ended": true,
+      "totals": {
+        "paid": "3500",
+        "community": "2500",
+        "burned": "123.4",
+        "dfx": "876.6"
+      },
+      "purchases": [
+        {
+          "tx": "0x71d9087ec6d2bf576b55df7815abc9565ae08f5412b0660b4a7d16652bd38411",
+          "block": 139653968,
+          "paid": "2500",
+          "community": "2500",
+          "burned": "0",
+          "dfx": "0"
+        },
+        {
+          "tx": "0x9a625e5e7d62c2b3367c626298fdca6a9aeaac44a7356318807997c7a1dc4649",
+          "block": 139653984,
+          "paid": "1000",
+          "community": "0",
+          "burned": "123.4",
+          "dfx": "876.6"
+        }
+      ]
+    },
+    {
+      "scenario": "fresh",
+      "forkBlock": 139662898,
+      "world": "0x3Dc5fC467769E723a3C6b2A3DDb27EC1c5Ed5E50",
+      "pool": "0xEde700cD9C973dE603EaF16852d8a044C2134014",
+      "token": "0xfA81C13f979f0dff4A40B68c4aba147fA0723333",
+      "fromBlock": "139662899",
+      "toBlock": "139663393",
+      "hash": "0xd8ce375b77d9e5dc0f817d5cb169649e809687534e1ee361fc38ba93e938ca73",
+      "ended": true,
+      "totals": {
+        "paid": "5000",
+        "community": "4000",
+        "burned": "12.3",
+        "dfx": "987.7"
+      },
+      "purchases": [
+        {
+          "tx": "0x6e671db0983d511c7f7332c59bc2ecd1af24b9b4a4e02c2ba9233a0c720fecea",
+          "block": 139663355,
+          "paid": "4000",
+          "community": "4000",
+          "burned": "0",
+          "dfx": "0"
+        },
+        {
+          "tx": "0x65bea224ef7e490377cb1f6429da16488407a4a5fc98bb15daa695f7fd239620",
+          "block": 139663377,
+          "paid": "1000",
+          "community": "0",
+          "burned": "12.3",
+          "dfx": "987.7"
+        }
+      ]
+    },
+    {
+      "scenario": "repeated",
+      "forkBlock": 139662898,
+      "world": "0x77152c5cB713c8edfFABaf4048156ADc2DA846d7",
+      "pool": "0xEde700cD9C973dE603EaF16852d8a044C2134014",
+      "token": "0xfA81C13f979f0dff4A40B68c4aba147fA0723333",
+      "fromBlock": "139662899",
+      "toBlock": "139663386",
+      "hash": "0x661271325068f7d54383769b8d31804b24c275fe496592a54aeab602755f61c4",
+      "ended": true,
+      "totals": {
+        "paid": "5000",
+        "community": "4000",
+        "burned": "12.3",
+        "dfx": "987.7"
+      },
+      "purchases": [
+        {
+          "tx": "0x10bc3bded3a1ccef1d037df6db1a73a473209c0868436eb3d65d578c359b4f06",
+          "block": 139663355,
+          "paid": "4000",
+          "community": "4000",
+          "burned": "0",
+          "dfx": "0"
+        },
+        {
+          "tx": "0x40fc02279ec42dde827d3746e511ee01392a8ad4ed03ae7ada923a6f64cc84d7",
+          "block": 139663377,
+          "paid": "1000",
+          "community": "0",
+          "burned": "12.3",
+          "dfx": "987.7"
+        }
+      ]
+    }
+  ]
+}

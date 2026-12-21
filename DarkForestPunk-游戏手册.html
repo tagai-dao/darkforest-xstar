@@ -357,7 +357,7 @@
           </li>
           <li>
             必要时动用<span class="purple">神器</span
-            >：虫洞拉近距离、光子加农炮远程偷袭、粉色炸弹摧毁敌星。
+            >：虫洞拉近距离、加农炮远程偷袭、粉色炸弹摧毁敌星。
           </li>
         </ul>
 
@@ -477,7 +477,7 @@
             <h4>神器（Artifact）</h4>
             <p>
               可装备在星球上的 ERC‑721
-              道具。目前有粉色炸弹、光子加农炮、虫洞、绽放滤镜四种。
+              道具。目前有粉色炸弹、加农炮、虫洞、绽放滤镜四种。
             </p>
           </div>
           <div class="card">
@@ -747,28 +747,11 @@ speed         = 87         // 内圈会慢慢收缩</pre
       <section id="start">
         <h2>五、如何开始游戏</h2>
 
-        <h3>5.1 准备</h3>
-        <ol>
-          <li>准备一个主钱包（通常是 MetaMask/Rainbow 等）。</li>
-          <li>准备一点 Gas，用于注册、交易、神器提取。</li>
-          <li>
-            进入官方站点（v0.1.2 赛季：<code>https://r2.dfmud.xyz/</code>）。
-          </li>
-        </ol>
-
-        <h3>5.2 注册玩家</h3>
-        <ol>
-          <li>
-            点击 <span class="pink">Register</span>，调用
-            <code>registerPlayer(name, burner)</code>。
-          </li>
-          <li><strong>Name</strong>：一个全服唯一的名字。</li>
-          <li>
-            <strong>Burner Wallet</strong
-            >：一次性小号钱包，用于高频签名，避免每走一步都用主钱包点确认。
-          </li>
-          <li>一个赛季玩家总数上限 <code>2000</code>，晚了可能进不来。</li>
-        </ol>
+        <h3>5.1 让 Agent 学习游戏 Skill</h3>
+        <p>在首页复制开局指令发给 Agent。指令中包含本局游戏 Skill 的链接。</p>
+        <h3>5.2 授权自己的钱包签名器</h3>
+        <p>任何支持 BSC 的钱包都可以。授权 Agent 使用签名器，准备少量 BNB 支付交易费。
+          核对钱包地址和本局 World。游戏所有者开局后，确认授权 Agent 注册和出生。暂停期间不能注册、出生或操作舰队。Agent 会完成注册和出生，再把存档目录发给你。回到首页导入该目录即可进入星图。</p>
 
         <h3>5.3 出生（Spawn）</h3>
         <p>注册后需要在本地挖矿找到一颗合格的出生星球：</p>
@@ -797,7 +780,7 @@ speed         = 87         // 内圈会慢慢收缩</pre
         <pre>
 entry_fee = 1000000000000 wei  // 即 0.000001 ETH 级别，非常低</pre
         >
-        <p>这笔费用进入 world 的余额，用于赛季奖池/公会金库。</p>
+        <p>这笔费用按本局 World 的收费配置结算。</p>
       </section>
 
       <!-- ============ 六、单人玩法 ============ -->
@@ -930,7 +913,7 @@ indexes = [1, 4, 5, 6]  // PinkBomb / BloomFilter / Wormhole / Cannon
           <li>
             <code>withdrawSilver(planetHash, amount)</code
             >：把银币变成积分。要求
-            <code>silverCap &lt;= amount * 5</code>，即一次至少提现 1/5 容量。
+            <code>silverCap &lt;= amount * 10</code>，即一次至少提现 1/10 容量。
           </li>
           <li>
             <code>withdrawMaterial(planetHash, materialType, amount)</code
@@ -1011,7 +994,7 @@ indexes = [1, 4, 5, 6]  // PinkBomb / BloomFilter / Wormhole / Cannon
         <h3>7.5 远程偷袭（Photoid Cannon）</h3>
         <p>
           一颗装了充能完毕的
-          <em>光子加农炮</em>
+          <em>加农炮</em>
           的星球，可以在发射舰队时获得极高的加速：距离、速度都大幅 buff，
           成为"一炮打穿半个宇宙"的战术核弹。细节见
           <a href="#artifacts">神器系统</a>。
@@ -1095,7 +1078,7 @@ multi   ×0.5    ×0.25  ×0.125 ×0.062  ×0.031</pre
         </div>
 
         <h4>
-          ② PhotoidCannon（光子加农炮）<span class="tag off">Offensive</span>
+          ② PhotoidCannon（加农炮）<span class="tag off">Offensive</span>
         </h4>
         <p>
           它不是炸弹，而是给"下一次从这颗星出发的 move"加上巨大的速度/距离
@@ -1140,7 +1123,8 @@ multi   ×0.5    ×0.25  ×0.125 ×0.062  ×0.031</pre
             存入要求：星球类型是 SPACETIME_RIP、有空槽位、神器稀有度 &lt;
             星球等级；
           </li>
-          <li>每颗星球最多同时持有 <strong>8 件</strong>神器。</li>
+          <li>每颗星球最多同时持有 <strong>8 件</strong>神器。存入时只向本局 Portal 授权该件神器，勿直接转入 World。</li>
+          <li>游戏结束时，已抵达的神器归结算后的星球所有者，未抵达的归舰队发起人。在「游戏信息 → 神器」复制指令，交给 Agent 取回。每件限领一次，已消耗的无法领取。</li>
         </ul>
       </section>
 
@@ -1178,7 +1162,7 @@ PLANET_LEVEL_JUNK = [50, 55, 60, 65, 75, 100, 200, 250, 300, 500]
             >
           </li>
           <li>
-            放弃一颗星球（<code>clearJunk</code>）可以回收它所占的垃圾额度，但会失去该星所有权。
+            放弃一颗星球（<code>clearJunk</code>）可以回收垃圾额度，但会失去所有权。敌方攻占时，先按原防御结算战斗和击杀，再清零防御、射程和速度的升级等级。主动放弃也会清零。基础等级、天然加成、剩余银和材料保留，已花的银不退。新拥有者登记时释放原登记人的配额，原登记人也可自行清除。
           </li>
         </ul>
 
@@ -1278,7 +1262,7 @@ PLANET_LEVEL_JUNK = [50, 55, 60, 65, 75, 100, 200, 250, 300, 500]
             <code>withdrawMaterial</code>，提现量同时累计到
             <em>PlayerScore</em>和 <em>Guild.silver</em>；
           </li>
-          <li>赛季末 <strong>按公会银币总量</strong>排名，奖池由会长分发；</li>
+          <li>公会按银币总量排名，个人矿池奖励按各自的质押份额结算。</li>
           <li>
             公会之间的战争 → 控制 SPACETIME_RIP 数量 → 决定提现速度 →
             决定公会最终积分。
@@ -1322,24 +1306,20 @@ multiplier = CORRUPTED_CRYSTAL:600,  BLACKALLOY:400, PYROSTEEL:300,
           </li>
           <li>
             提现受限：必须一次提走至少
-            <code>silverCap / 5</code>，避免小额刷分。
+            <code>silverCap / 10</code>，避免小额刷分。
           </li>
         </ul>
 
         <h3>11.2 公会积分（Guild.silver）</h3>
         <p>等于所有成员个人积分之和 + 成员加入/退出时带入带出的历史积分。</p>
 
-        <h3>11.3 获胜条件</h3>
-        <div class="callout">
-          <strong>本赛季：</strong>公会银币积累战。<br />
-          排名以 <em>Guild.silver</em> 从高到低排序，Top 公会瓜分奖池；<br />
-          奖池金额 = 入场费 + 公会创建费 + GPT 代币购买费之和（链上
-          <code>RevenueStats</code>）。
-        </div>
-        <p>
-          此外，官方会对靠近宇宙中心、获得神器数量、总 move
-          数等维度给"荣誉赛"奖励。
-        </p>
+        <h3>11.3 积分与 Nutbox 奖励</h3>
+        <p>在同一时空裂隙内，勾选银和多种材料即可批量换分。每项至少达到各自容量的 10%。「全部提取」勾选所有达标资源，核对预览后确认。整笔只收一次操作费，任一项失败则全部回滚。</p>
+        <p>任何钱包都能游玩和换分。质押指定 NFT 后，下次换分会把累计未入池积分一起存入本局 DFX 矿池。游戏所有者结束本局后才能取回 NFT。</p>
+        <p>实际售价为基础价乘以进度系数和全局倍率，最后四舍五入到整数 AIPRO。Owner 可在本局结束前将倍率设为 10% 至 1,000%，默认 100%。购银单以确认时的报价为支付上限，有效期 5 分钟。成交价降低时按低价扣款。超过上限或已过期时交易回滚，已提交的交易仍可能消耗 Gas。</p>
+        <p>矿池没有质押积分时，购银款全额注入社区，按 168 小时释放。已有质押积分时默认销毁 20%，其余 80% 分给矿池质押者。游戏所有者可以调整销毁比例，请在购买前核对。</p>
+        <p>首页累计奖励只加总社区已释放金额与本局 DFX 矿池实际收到的奖励。注入社区的购银款只在释放时计入一次。</p>
+        <p>首页「游戏数据」最后一项为「累计销毁」。该项只统计本局购银实际转入销毁地址的 AIPRO，不计入累计奖励。下一局重新部署 World 和 DFX 矿池，销毁数量重新从零累计。</p>
       </section>
 
       <!-- ============ 十二、策略 ============ -->
@@ -1584,8 +1564,8 @@ multiplier = CORRUPTED_CRYSTAL:600,  BLACKALLOY:400, PYROSTEEL:300,
 
         <h3>13.6 时空裂缝限制</h3>
         <ul>
-          <li>提现 silver：<code>silverCap &lt;= amount × 5</code></li>
-          <li>提现 material：<code>materialCap &lt;= amount × 5</code></li>
+          <li>提现 silver：<code>silverCap &lt;= amount × 10</code></li>
+          <li>提现 material：<code>materialCap &lt;= amount × 10</code></li>
           <li>提取神器：<code>rarity &lt; planet.level</code></li>
           <li>每颗星球最多携带 <code>8</code> 件神器</li>
         </ul>
