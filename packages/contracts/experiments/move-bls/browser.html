@@ -1,0 +1,29 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>BLS12-381 move benchmark</title>
+<button id="start">Run benchmark</button>
+<pre id="result">Ready</pre>
+<script>
+  const result = document.querySelector("#result");
+  const button = document.querySelector("#start");
+  button.onclick = () => {
+    button.disabled = true;
+    result.textContent = "Running";
+    const worker = new Worker("/browser-worker.js");
+    worker.onmessage = async ({ data }) => {
+      result.textContent = JSON.stringify(data.summary ?? data, null, 2);
+      if (data.summary || data.error) {
+        worker.terminate();
+        await fetch("/results", { method: "POST", body: JSON.stringify(data) });
+      }
+    };
+    worker.onerror = ({ message }) => {
+      result.textContent = message;
+      fetch("/results", { method: "POST", body: JSON.stringify({ error: message }) });
+    };
+    worker.postMessage({
+      runs: 5,
+      singleThread: new URLSearchParams(location.hash.slice(1)).get("singleThread") === "1",
+    });
+  };
+</script>

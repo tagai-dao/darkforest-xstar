@@ -17,3 +17,6 @@ mprocs.log
 
 # Local Netlify folder
 .netlify
+
+# Generated BLS WASM and ceremony artifacts
+packages/client/public/zk/bls12-381/

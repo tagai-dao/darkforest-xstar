@@ -120,6 +120,7 @@ perlin_mirror_x = 0
 perlin_mirror_y = 0
 
 [ticker]
+# 开局前配置，每秒推进的 tick 数。
 rate = 1
 
 [inner_circle]
