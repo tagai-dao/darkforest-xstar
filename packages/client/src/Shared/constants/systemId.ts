@@ -153,10 +153,10 @@ export const GUILD_SYSTEM_ID = resourceToHex({
 export const GUILD_SYSTEM_ABI: Abi = GuildSystemAbi;
 
 export const get_ABI_from_FunctionName = (functionName: string) => {
-  if (functionName === "move" || functionName === "legacyMove") {
+  if (functionName === "move" || functionName === "legacyMove" || functionName === "moveBls") {
     return MOVE_SYSTEM_ABI;
   } else if (
-    functionName === "addJunk" ||
+    functionName === "addJunk" || functionName === "addJunkBls" ||
     functionName === "clearJunk" ||
     functionName === "buyJunk"
   ) {
@@ -164,7 +164,7 @@ export const get_ABI_from_FunctionName = (functionName: string) => {
   }
   if (
     functionName === "revealLocation" ||
-    functionName === "legacyRevealLocation"
+    functionName === "legacyRevealLocation" || functionName === "revealLocationBls"
   ) {
     return PLANET_REVEAL_SYSTEM_ABI;
   } else if (
@@ -180,7 +180,7 @@ export const get_ABI_from_FunctionName = (functionName: string) => {
     return BUY_SILVER_SYSTEM_ABI;
   } else if (functionName === "setPlanetEmoji") {
     return PLANET_EMOJI_SYSTEM_ABI;
-  } else if (functionName === "initializePlayer") {
+  } else if (functionName === "initializePlayer" || functionName === "spawnPlayerBls") {
     return PLAYER_SYSTEM_ABI;
   } else if (
     functionName === "createPlanet" ||
@@ -189,11 +189,7 @@ export const get_ABI_from_FunctionName = (functionName: string) => {
     functionName === "addGPTTokens"
   ) {
     return TEST_ONLY_SYSTEM_ABI;
-  } else if (
-    functionName === "pause" ||
-    functionName === "unpause" ||
-    functionName === "updateTickRate"
-  ) {
+  } else if (functionName === "unpause") {
     return TICK_SYSTEM_ABI;
   } else if (
     functionName === "buyGPTTokens" ||
@@ -211,7 +207,7 @@ export const get_ABI_from_FunctionName = (functionName: string) => {
   } else if (
     functionName === "prospectPlanet" ||
     functionName === "findingArtifact" ||
-    functionName === "findArtifact"
+    functionName === "findArtifact" || functionName === "findArtifactBls"
   ) {
     return ARTIFACT_CREATE_SYSTEM_ABI;
   } else if (
@@ -219,7 +215,7 @@ export const get_ABI_from_FunctionName = (functionName: string) => {
     functionName === "withdrawArtifact"
   ) {
     return ARTIFACT_PORTAL_SYSTEM_ABI;
-  } else if (functionName === "destroy") {
+  } else if (functionName === "destroy" || functionName === "destroyBls") {
     return PINK_BOMB_SYSTEM_ABI;
   } else if (
     functionName === "createGuild" ||
@@ -243,10 +239,10 @@ export const get_ABI_from_FunctionName = (functionName: string) => {
 };
 
 export const get_SystemId_from_FunctionName = (functionName: string) => {
-  if (functionName === "move" || functionName === "legacyMove") {
+  if (functionName === "move" || functionName === "legacyMove" || functionName === "moveBls") {
     return MOVE_SYSTEM_ID;
   } else if (
-    functionName === "addJunk" ||
+    functionName === "addJunk" || functionName === "addJunkBls" ||
     functionName === "clearJunk" ||
     functionName === "buyJunk"
   ) {
@@ -254,7 +250,7 @@ export const get_SystemId_from_FunctionName = (functionName: string) => {
   }
   if (
     functionName === "revealLocation" ||
-    functionName === "legacyRevealLocation"
+    functionName === "legacyRevealLocation" || functionName === "revealLocationBls"
   ) {
     return PLANET_REVEAL_SYSTEM_ID;
   } else if (
@@ -270,7 +266,7 @@ export const get_SystemId_from_FunctionName = (functionName: string) => {
     return WITHDRAW_MATERIAL_SYSTEM_ID;
   } else if (functionName === "buySilver") {
     return BUY_SILVER_SYSTEM_ID;
-  } else if (functionName === "initializePlayer") {
+  } else if (functionName === "initializePlayer" || functionName === "spawnPlayerBls") {
     return PLAYER_SYSTEM_ID;
   } else if (
     functionName === "createPlanet" ||
@@ -279,11 +275,7 @@ export const get_SystemId_from_FunctionName = (functionName: string) => {
     functionName === "addGPTTokens"
   ) {
     return TEST_ONLY_SYSTEM_ID;
-  } else if (
-    functionName === "pause" ||
-    functionName === "unpause" ||
-    functionName === "updateTickRate"
-  ) {
+  } else if (functionName === "unpause") {
     return TICK_SYSTEM_ID;
   } else if (
     functionName === "buyGPTTokens" ||
@@ -301,7 +293,7 @@ export const get_SystemId_from_FunctionName = (functionName: string) => {
   } else if (
     functionName === "prospectPlanet" ||
     functionName === "findingArtifact" ||
-    functionName === "findArtifact"
+    functionName === "findArtifact" || functionName === "findArtifactBls"
   ) {
     return ARTIFACT_CREATE_SYSTEM_ID;
   } else if (
@@ -309,7 +301,7 @@ export const get_SystemId_from_FunctionName = (functionName: string) => {
     functionName === "withdrawArtifact"
   ) {
     return ARTIFACT_PORTAL_SYSTEM_ID;
-  } else if (functionName === "destroy") {
+  } else if (functionName === "destroy" || functionName === "destroyBls") {
     return PINK_BOMB_SYSTEM_ID;
   } else if (
     functionName === "createGuild" ||

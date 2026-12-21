@@ -79,20 +79,6 @@ export function createSystemCalls(
     }
   };
 
-  // pause function call for game contract
-  const pause = async () => {
-    try {
-      const tx = await worldContract.write.df__pause();
-      const receipt = await waitForTransaction(tx as `0x${string}`);
-      // Log the receipt or trigger additional actions, e.g., update game state
-      console.log("Paused:", receipt);
-      getComponentValue(Ticker, singletonEntity);
-    } catch (error) {
-      console.error("Create Paused:", error);
-      throw error; // Re-throw error to handle it higher up if needed
-    }
-  };
-
   // tick function call for game contract
   const tick = async () => {
     try {
@@ -745,7 +731,6 @@ export function createSystemCalls(
     revertMove,
     isMoveReverted,
     unPause,
-    pause,
     tick,
     revealLocation,
     planetUpgrade,

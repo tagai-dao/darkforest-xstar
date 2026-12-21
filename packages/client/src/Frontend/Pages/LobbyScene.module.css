@@ -1,0 +1,329 @@
+@font-face {
+  font-family: Anton;
+  src: url("../Styles/font/Anton-Regular.ttf") format("truetype");
+  font-display: swap;
+}
+.scene {
+  --edge: clamp(24px, 4.5vw, 96px);
+  isolation: isolate;
+  position: relative;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  min-height: 100vh;
+  min-height: 100svh;
+  padding: 0 var(--edge);
+  background: #050619 url("/lobby-nebula.webp") center / cover no-repeat;
+  color: white;
+}
+.map,
+.map canvas,
+.scene::before {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.map {
+  z-index: -2;
+}
+.map[data-fallback] canvas {
+  visibility: hidden;
+}
+.map[data-fallback] {
+  background: url("/lobby-game-map.webp") 70% center / cover;
+}
+.scene::before {
+  content: "";
+  z-index: -1;
+  background: linear-gradient(90deg, #03051b75, #09082450 33%, transparent 57%),
+    linear-gradient(
+      180deg,
+      #03041c90,
+      transparent 14%,
+      transparent 84%,
+      #05071e95
+    );
+}
+.bar,
+.foot {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  font-size: 14px;
+  font-weight: 600;
+}
+.bar button,
+.bar a,
+.foot button,
+.foot a {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-decoration: none;
+  transition:
+    color 0.2s,
+    background-color 0.2s,
+    transform 0.2s;
+}
+.bar :is(button, a),
+.foot :is(button, a) {
+  min-height: 40px;
+}
+.bar :is(button, a):hover,
+.foot :is(button, a):hover {
+  color: var(--lobby-accent);
+}
+.bar :is(.menu, .actions) svg,
+.foot svg,
+.genre svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.bar {
+  position: relative;
+  z-index: 1;
+  padding-top: clamp(24px, 4.3vh, 50px);
+}
+.bar::before,
+.bar::after {
+  content: "";
+  position: absolute;
+  top: clamp(14px, 2.6vh, 32px);
+  width: calc(50% - 85px);
+  height: 32px;
+  border: solid #eef1ff52;
+  border-width: 1px 1px 0 0;
+  transform: skewX(34deg);
+  transform-origin: top;
+  pointer-events: none;
+}
+.bar::after {
+  right: 0;
+  transform: scaleX(-1) skewX(34deg);
+}
+.brand svg {
+  width: 102px;
+}
+.menu {
+  position: relative;
+  justify-self: start;
+}
+.links {
+  position: absolute;
+  display: grid;
+  width: 195px;
+  top: calc(100% + 8px);
+  padding: 8px;
+  background: #0b102bf5;
+  border: 1px solid #b9b5ff55;
+  border-radius: 16px;
+  box-shadow: 0 12px 50px #03041688;
+}
+.links a {
+  justify-content: flex-start;
+  padding: 0 16px;
+  border-radius: 10px;
+}
+.links a:hover {
+  background: #7572d232;
+}
+.actions {
+  justify-self: end;
+  display: flex;
+  gap: 30px;
+}
+.actions a:last-child {
+  background: #11133066;
+  border: 1px solid #ffffff85;
+  border-radius: 30px;
+  padding-inline: 19px;
+}
+.bar .actions a svg {
+  width: 16px;
+}
+.main {
+  position: relative;
+  align-self: center;
+  padding: 46px 0 60px 1.6vw;
+  min-width: 0;
+}
+.genre {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  color: var(--lobby-accent);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.32em;
+  margin-bottom: 20px;
+}
+.genre::after {
+  content: "";
+  height: 1px;
+  width: 68px;
+  background: linear-gradient(90deg, currentColor, transparent);
+}
+.main h1 {
+  font:
+    400 clamp(74px, min(9vw, 16vh), 188px) / 1 Anton,
+    Impact,
+    sans-serif;
+  letter-spacing: -0.025em;
+  width: fit-content;
+  margin: 0 0 0 -0.025em;
+  white-space: nowrap;
+}
+.punk {
+  color: #60ffe0;
+  width: 2.92em;
+  margin: -0.13em 0 0 0.01em;
+  transform: rotate(-5deg);
+  filter: drop-shadow(0 5px 1px #0a164596);
+}
+.lead {
+  font-size: clamp(15px, 1.17vw, 19px);
+  font-weight: 500;
+  line-height: 1.85;
+  letter-spacing: 0.045em;
+  margin-top: 22px;
+  text-shadow: 0 1px 5px #060829;
+}
+.foot {
+  grid-template-columns: 1fr 1fr;
+  font-size: 13px;
+  letter-spacing: 0.07em;
+  padding-bottom: 16px;
+}
+.scroll {
+  justify-self: start;
+}
+.sound {
+  justify-self: end;
+}
+.sound[aria-pressed="true"] {
+  color: var(--lobby-accent);
+}
+.foot .sound svg {
+  width: 21px;
+}
+@media (min-aspect-ratio: 2/1) {
+  .main {
+    padding-block: 24px 32px;
+  }
+}
+@media (max-width: 800px) {
+  .actions a:first-child {
+    display: none;
+  }
+  .main {
+    padding-left: 0;
+  }
+  .main h1 {
+    font-size: 9vw;
+  }
+  .foot {
+    font-size: 12px;
+  }
+  .lead {
+    letter-spacing: 0;
+    font-size: 14px;
+  }
+}
+@media (max-width: 600px) {
+  .scene {
+    --edge: 20px;
+    background-position: 72% 50%;
+  }
+  .map[data-fallback] {
+    background-image: url("/lobby-map-mobile.webp");
+    background-position: center;
+  }
+  .scene::before {
+    background: linear-gradient(
+      180deg,
+      #09092bb5,
+      #080f3655 22%,
+      transparent 61%,
+      #080926de 81%,
+      #080926
+    );
+  }
+  .bar {
+    font-size: 13px;
+    padding-top: 22px;
+  }
+  .bar::before,
+  .bar::after {
+    width: calc(50% - 58px);
+    height: 24px;
+    top: 14px;
+  }
+  .brand svg {
+    width: 70px;
+  }
+  .actions a:last-child {
+    padding-inline: 0;
+    border: 0;
+    background: none;
+    gap: 4px;
+  }
+  .main {
+    display: flex;
+    flex-direction: column;
+    align-self: stretch;
+    padding: 5vh 0 32px;
+  }
+  .main h1 {
+    font-size: 13.6vw;
+    text-shadow: 0 2px 12px #1115386b;
+  }
+  .genre {
+    font-size: 11px;
+    margin-bottom: 10px;
+    gap: 7px;
+    text-shadow: 0 1px 4px #111538;
+  }
+  .genre svg {
+    width: 19px;
+  }
+  .lead {
+    padding-top: 32svh;
+    margin-top: auto;
+    line-height: 1.7;
+    font-size: clamp(12px, 3.6vw, 16px);
+  }
+  .foot {
+    padding-bottom: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scene button,
+  .scene a {
+    transition: none;
+  }
+}
+@media (max-width: 370px) {
+  .scene {
+    --edge: 14px;
+  }
+  .main {
+    padding-top: 26px;
+  }
+}
+@media (min-width: 601px) and (max-aspect-ratio: 1/1) {
+  .main h1 {
+    font-size: 10vw;
+  }
+  .scene::before {
+    background: linear-gradient(90deg, #05092b90, transparent 68%),
+      linear-gradient(0deg, #07092699, transparent 30%);
+  }
+}

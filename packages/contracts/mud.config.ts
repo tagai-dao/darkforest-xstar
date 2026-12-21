@@ -108,6 +108,10 @@ export default defineWorld({
     "StakeScoreSystem",
   ],
   tables: {
+    SeasonProofConfig: {
+      schema: { verifier: "address" },
+      key: [],
+    },
     Round: {
       schema: {
         num: "uint8",

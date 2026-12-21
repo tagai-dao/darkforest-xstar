@@ -9,7 +9,7 @@ import {
   type TypeShot,
   type TypeShotKey,
 } from "./biomeShots";
-import { DocTable, DocTableFrame } from "./DocTable";
+import { DocTable, DocTableFrame, DocTerm } from "./DocTable";
 
 type MaterialCell = {
   id: MaterialType;
@@ -187,6 +187,14 @@ const FOUNDRY_ROW_SPAN = GROUPS.slice(1).reduce(
 
 const Figure = styled.figure`
   margin: 0 0 18px;
+  container-type: inline-size;
+`;
+
+const ScrollHint = styled.div`
+  color: var(--doc-muted);
+  font-size: 13px;
+  text-align: right;
+  margin-bottom: -8px;
 `;
 
 const CatalogTable = styled(DocTable)`
@@ -200,10 +208,24 @@ const CatalogTable = styled(DocTable)`
   [rowspan] {
     border-left: 1px solid var(--doc-border);
   }
-`;
 
-const NameCell = styled.th`
-  min-width: 92px;
+  th:first-child {
+    position: sticky;
+    left: 0;
+    width: 104px;
+    min-width: 104px;
+    word-break: keep-all;
+    overflow-wrap: normal;
+    box-shadow: 1px 0 var(--doc-border);
+  }
+
+  tbody th {
+    background: var(--doc-panel);
+  }
+  tbody tr:nth-child(even) th,
+  tbody tr:hover th {
+    background: inherit;
+  }
 `;
 
 const Stats = styled.div`
@@ -272,12 +294,15 @@ export function BiomeTable() {
 
   return (
     <Figure>
+      <ScrollHint className="catalog-scroll-hint">
+        左右滑动查看完整对照表 ↔
+      </ScrollHint>
       <DocTableFrame tabIndex={0} role="region" aria-label="空间与生态对照表">
         <CatalogTable>
           <thead>
             <tr>
-              <th scope="col">画面</th>
               <th scope="col">生态</th>
+              <th scope="col">画面</th>
               <th scope="col">空间</th>
               <th scope="col">空间属性</th>
               <th scope="col">铸造厂神器</th>
@@ -294,6 +319,7 @@ export function BiomeTable() {
                   groupIndex === 0 ? group.biomes.length : FOUNDRY_ROW_SPAN;
                 return (
                   <tr key={row.biome}>
+                    <th scope="row">{row.name}</th>
                     <td>
                       <Shots>
                         {TYPE_SHOTS.filter((type) =>
@@ -320,7 +346,6 @@ export function BiomeTable() {
                         })}
                       </Shots>
                     </td>
-                    <NameCell scope="row">{row.name}</NameCell>
                     {index === 0 && (
                       <td rowSpan={group.biomes.length}>{group.space}</td>
                     )}
@@ -344,11 +369,10 @@ export function BiomeTable() {
                     )}
                     <td>
                       {row.materials.map((material) => (
-                        <div
-                          key={material.id}
-                          style={{ color: getMaterialColor(material.id) }}
-                        >
-                          {material.name} {material.multiplier}%
+                        <div key={material.id}>
+                          <DocTerm $color={getMaterialColor(material.id)}>
+                            {material.name} {material.multiplier}%
+                          </DocTerm>
                         </div>
                       ))}
                     </td>

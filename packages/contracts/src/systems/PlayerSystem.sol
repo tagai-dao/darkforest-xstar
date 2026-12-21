@@ -97,7 +97,18 @@ contract PlayerSystem is BaseSystem {
    * @param _proof Snark proof.
    * @param _input SpawnInput.
    */
-  function spawnPlayer(Proof memory _proof, SpawnInput memory _input) public requireGamePass returns (uint256) {
+  function spawnPlayer(Proof memory _proof, SpawnInput memory _input) public returns (uint256) {
+    return _spawnPlayer(abi.encode(_proof), _input);
+  }
+
+  function spawnPlayerBls(bytes calldata proof, uint256[9] memory signals) public returns (uint256) {
+    require(proof.length == 512, "Wrong BLS proof length");
+    SpawnInput memory input;
+    input.genFrom(signals);
+    return _spawnPlayer(proof, input);
+  }
+
+  function _spawnPlayer(bytes memory _proof, SpawnInput memory _input) internal requireGamePass returns (uint256) {
     GlobalStats.setSpawnPlayerCount(GlobalStats.getSpawnPlayerCount() + 1);
 
     address worldAddress = _world();

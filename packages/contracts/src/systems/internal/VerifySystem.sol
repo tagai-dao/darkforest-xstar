@@ -4,10 +4,45 @@ pragma solidity >=0.8.24;
 import { BaseSystem } from "systems/internal/BaseSystem.sol";
 import { G1Point, G2Point, Proof, VerificationKey, Pairing } from "libraries/SnarkProof.sol";
 import { MoveInput, SpawnInput, RevealInput, BiomebaseInput } from "libraries/VerificationInput.sol";
+import { SeasonProofConfig } from "codegen/tables/SeasonProofConfig.sol";
+import { SeasonProof } from "libraries/SeasonProof.sol";
+import { BlsSeasonVerifier, SeasonCircuit } from "libraries/BlsSeasonVerifier.sol";
 import { TempConfigSet } from "codegen/tables/TempConfigSet.sol";
 
 // todo store verification key in tables
 contract VerifySystem is BaseSystem {
+  function proofField() public view returns (uint256) {
+    return SeasonProof.field();
+  }
+
+  function verifySpawnProofBls(bytes calldata proof, SpawnInput memory input) public view returns (bool) {
+    address verifier = SeasonProofConfig.get();
+    if (verifier == address(0)) return false;
+    input.validate();
+    return BlsSeasonVerifier(verifier).verify(SeasonCircuit.Spawn, proof, input.flatten());
+  }
+
+  function verifyMoveProofBls(bytes calldata proof, MoveInput memory input) public view returns (bool) {
+    address verifier = SeasonProofConfig.get();
+    if (verifier == address(0)) return false;
+    input.validate();
+    return BlsSeasonVerifier(verifier).verify(SeasonCircuit.Move, proof, input.flatten());
+  }
+
+  function verifyRevealProofBls(bytes calldata proof, RevealInput memory input) public view returns (bool) {
+    address verifier = SeasonProofConfig.get();
+    if (verifier == address(0)) return false;
+    input.validate();
+    return BlsSeasonVerifier(verifier).verify(SeasonCircuit.Reveal, proof, input.flatten());
+  }
+
+  function verifyBiomebaseProofBls(bytes calldata proof, BiomebaseInput memory input) public view returns (bool) {
+    address verifier = SeasonProofConfig.get();
+    if (verifier == address(0)) return false;
+    input.validate();
+    return BlsSeasonVerifier(verifier).verify(SeasonCircuit.Biomebase, proof, input.flatten());
+  }
+
   function verify(uint256[] memory input, Proof memory proof, VerificationKey memory vk) internal view returns (bool) {
     uint256 snark_scalar_field = 21888242871839275222246405745257275088548364400416034343698204186575808495617;
     require(input.length + 1 == vk.IC.length, "verifier-bad-input");
@@ -105,6 +140,7 @@ contract VerifySystem is BaseSystem {
   /// @return r  bool true if proof is valid
 
   function verifySpawnProof(Proof memory proof, SpawnInput memory input) public view returns (bool) {
+    if (SeasonProofConfig.get() != address(0)) return false;
     // check whether to skip proof verification
     if (TempConfigSet.getSkipProofCheck()) {
       return true;
@@ -202,6 +238,7 @@ contract VerifySystem is BaseSystem {
   }
 
   function verifyMoveProof(Proof memory proof, MoveInput memory input) public view returns (bool) {
+    if (SeasonProofConfig.get() != address(0)) return false;
     // check whether to skip proof verification
     if (TempConfigSet.getSkipProofCheck()) {
       return true;
@@ -284,6 +321,7 @@ contract VerifySystem is BaseSystem {
   /// @return r  bool true if proof is valid
 
   function verifyBiomebaseProof(Proof memory proof, BiomebaseInput memory input) public view returns (bool) {
+    if (SeasonProofConfig.get() != address(0)) return false;
     // check whether to skip proof verification
     if (TempConfigSet.getSkipProofCheck()) {
       return true;
@@ -374,6 +412,7 @@ contract VerifySystem is BaseSystem {
   /// @return r  bool true if proof is valid
 
   function verifyRevealProof(Proof memory proof, RevealInput memory input) public view returns (bool) {
+    if (SeasonProofConfig.get() != address(0)) return false;
     // check whether to skip proof verification
     if (TempConfigSet.getSkipProofCheck()) {
       return true;
@@ -444,6 +483,7 @@ contract VerifySystem is BaseSystem {
     uint256[2] memory c,
     uint256[2] memory input
   ) public view returns (bool) {
+    if (SeasonProofConfig.get() != address(0)) return false;
     // check whether to skip proof verification
     if (TempConfigSet.getSkipProofCheck()) {
       return true;

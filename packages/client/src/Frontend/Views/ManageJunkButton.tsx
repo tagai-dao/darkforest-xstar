@@ -58,6 +58,7 @@ export function ManageJunkButton({
     }
     const hashConfig = uiManager.getHashConfig();
     const text = formatAddJunkOrder({
+      bls: hashConfig.bls,
       planetId: planet.locationId,
       x: planet.location.coords.x,
       y: planet.location.coords.y,

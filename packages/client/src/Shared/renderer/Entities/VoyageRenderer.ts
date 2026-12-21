@@ -19,6 +19,7 @@ import {
 import { getMaterialColor } from "@frontend/Panes/PlanetMaterialsPane";
 
 import { engineConsts } from "../EngineConsts";
+import { EngineUtils } from "../EngineUtils";
 import { fleetRoutes, type FleetTier, getFleetTier } from "../FleetSprites";
 import type { Renderer } from "../Renderer";
 import type { GameGLManager } from "../WebGL/GameGLManager";
@@ -57,6 +58,7 @@ function getVoyageColor(
 /* responsible for calling renderers in order to draw voyages */
 export class VoyageRenderer implements VoyageRendererType {
   renderer: Renderer;
+  private highPerf = false;
   private departureEnergy = new WeakMap<QueuedArrival, number>();
 
   rendererType = RendererType.Voyager;
@@ -248,7 +250,7 @@ export class VoyageRenderer implements VoyageRendererType {
     tier: FleetTier,
     emphasized: boolean,
   ) {
-    const { context, circleRenderer, overlay2dRenderer } = this.renderer;
+    const { circleRenderer, overlay2dRenderer } = this.renderer;
     const viewport = this.renderer.getViewport();
     const location = this.getFleetPosition(from, to, progress);
     const position = viewport.worldToCanvasCoords(location);
@@ -276,7 +278,7 @@ export class VoyageRenderer implements VoyageRendererType {
         color,
         tier,
         emphasized,
-        context.getIsHighPerfMode(),
+        this.highPerf,
       ) ?? 4;
     return { position, fleetRadius };
   }
@@ -317,6 +319,7 @@ export class VoyageRenderer implements VoyageRendererType {
 
   queueVoyages(): void {
     const { context: gameUIManager, currentTick } = this.renderer;
+    this.highPerf = gameUIManager.getIsHighPerfMode();
     for (const voyage of gameUIManager.localVoyages?.getActive(
       this.renderer.now,
     ) ?? []) {
@@ -441,6 +444,31 @@ export class VoyageRenderer implements VoyageRendererType {
       to,
       [r, g, b, confirmed ? Math.round(alpha + (255 - alpha) * emphasis) : 100],
       routeWidth,
+      z,
+      confirmed ? false : { length: 7, gap: 6 },
+    );
+
+    // One bounded light sweep per route, drawn behind planets and labels.
+    if (!confirmed || this.highPerf) return;
+    const scale = this.renderer.getViewport().scale;
+    const length = Math.hypot(to.x - from.x, to.y - from.y) / scale;
+    if (length < 80) return;
+    const phase =
+      (EngineUtils.getNow() * 0.32 + Math.abs(from.x + to.y) * 0.013) % 1;
+    const at = (t: number) => this.getFleetPosition(from, to, Math.max(0, t));
+    const span = Math.min(0.16, 42 / length);
+    lineRenderer.queueLineWorld(
+      at(phase - span),
+      at(phase),
+      [r, g, b, 210],
+      routeWidth + 1,
+      z,
+    );
+    lineRenderer.queueLineWorld(
+      at(phase - span * 0.28),
+      at(phase),
+      [231, 250, 255, 230],
+      1,
       z,
     );
   }

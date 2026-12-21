@@ -74,7 +74,7 @@ These are the player calls. `legacyMove`, `legacyUpgradePlanet`, `legacyRevealLo
 | GPT credits                         | `df__buyGPTTokens`, `df__spendGPTTokens`, `df__sendGPTTokens`        | buy asks       |
 | Advance the clock                   | `df__tick`                                                           | no             |
 
-Do not call these. They are closed or limited to the namespace owner: `InitializeSystem`, `PlanetWriteSystem`, `TestOnlySystem`, `df__pause`, `df__unpause`, `df__updateTickRate`, `df__updateEntryFee`, `df__disableArtifactWithdrawal`, `df__registerArtifact`, and `GuildSystem.withdraw`. `df__registerArtifact` accepts only the artifact install module.
+Do not call these. They are closed or limited to the namespace owner: `InitializeSystem`, `PlanetWriteSystem`, `TestOnlySystem`, `df__unpause`, `df__updateEntryFee`, `df__disableArtifactWithdrawal`, `df__registerArtifact`, and `GuildSystem.withdraw`. `df__registerArtifact` accepts only the artifact install module.
 
 ## Move
 

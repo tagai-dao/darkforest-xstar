@@ -185,6 +185,7 @@ import { utils } from "ethers";
 import { EventEmitter } from "events";
 import type { Hex } from "viem";
 import { encodeAbiParameters, encodeFunctionData, toBytes } from "viem";
+import { encodeBlsRevealPayload } from "../../Shared/snarks/bls";
 
 import type {
   ContractConstants,
@@ -561,6 +562,7 @@ export class GameManager extends EventEmitter {
     // }
 
     this.hashConfig = {
+      bls: contractsAPI.isBlsSeason(),
       planetHashKey: contractConstants.PLANETHASH_KEY,
       spaceTypeKey: contractConstants.SPACETYPE_KEY,
       biomebaseKey: contractConstants.BIOMEBASE_KEY,
@@ -571,7 +573,7 @@ export class GameManager extends EventEmitter {
     };
     this.planetHashMimc = useMockHash
       ? fakeHash(this.hashConfig.planetRarity)
-      : mimcHash(this.hashConfig.planetHashKey);
+      : mimcHash(this.hashConfig.planetHashKey, this.hashConfig.bls);
 
     this.contractConstants = contractConstants;
     this.homeLocation = homeLocation;
@@ -4432,6 +4434,7 @@ export class GameManager extends EventEmitter {
         );
         this.terminal.current?.newline();
 
+        if (this.hashConfig.bls) return encodeBlsRevealPayload(revealArgs);
         const encoded = encodeFunctionData({
           abi: PlanetRevealSystemAbi,
           functionName: "revealLocation",
@@ -4632,6 +4635,7 @@ export class GameManager extends EventEmitter {
         );
         this.terminal.current?.newline();
 
+        if (this.hashConfig.bls) return encodeBlsRevealPayload(revealArgs);
         const encoded = encodeFunctionData({
           abi: PlanetRevealSystemAbi,
           functionName: "revealLocation",
@@ -5225,6 +5229,7 @@ export class GameManager extends EventEmitter {
         locatablePlanet.location.coords.x,
         locatablePlanet.location.coords.y,
       );
+      const provenBiome = this.hashConfig.bls ? Number(proof[3][1]) : (biomeBase ?? 0);
 
       const txIntent: UnconfirmedAddJunk = {
         delegator: delegator,
@@ -5232,11 +5237,11 @@ export class GameManager extends EventEmitter {
         contract: this.contractsAPI.contract,
         args: Promise.resolve([
           locationIdToDecStr(locationId),
-          biomeBase || 0, // Use provided biomeBase or default to 0
+          provenBiome,
           proof, // ZK proof for biome base verification
         ]),
         locationId,
-        biomeBase: biomeBase || 0,
+        biomeBase: provenBiome,
         proof,
       };
 
@@ -7185,6 +7190,7 @@ export class GameManager extends EventEmitter {
   public spaceTypePerlin(coords: WorldCoords, floor: boolean): number {
     return perlin(coords, {
       key: this.hashConfig.spaceTypeKey,
+      bls: this.hashConfig.bls,
       scale: this.hashConfig.perlinLengthScale,
       mirrorX: this.hashConfig.perlinMirrorX,
       mirrorY: this.hashConfig.perlinMirrorY,
@@ -7198,6 +7204,7 @@ export class GameManager extends EventEmitter {
   public biomebasePerlin(coords: WorldCoords, floor: boolean): number {
     return perlin(coords, {
       key: this.hashConfig.biomebaseKey,
+      bls: this.hashConfig.bls,
       scale: this.hashConfig.perlinLengthScale,
       mirrorX: this.hashConfig.perlinMirrorX,
       mirrorY: this.hashConfig.perlinMirrorY,

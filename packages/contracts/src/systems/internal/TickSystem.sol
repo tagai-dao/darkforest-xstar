@@ -76,31 +76,15 @@ contract TickSystem is BaseSystem {
       (readingPlanet && systemName == "PlayerSystem");
   }
 
-  function pause() public namespaceOwner {
-    TickerData memory ticker = Ticker.get();
-    if (ticker.paused) {
-      revert Paused();
-    }
-    _tick(ticker);
-    _pause(ticker);
-    Ticker.set(ticker);
-  }
-
+  /// @notice Starts the season at the rate configured during initialization.
   function unpause() public namespaceOwner {
     TickerData memory ticker = Ticker.get();
     if (!ticker.paused) {
       revert NotPaused();
     }
-    _unpause(ticker);
-    Ticker.set(ticker);
-  }
-
-  function updateTickRate(uint256 tickRate) public namespaceOwner {
-    TickerData memory ticker = Ticker.get();
-    if (!ticker.paused) {
-      _tick(ticker);
-    }
-    ticker.tickRate = uint64(tickRate);
+    require(ticker.tickRate != 0, "Season clock is not configured");
+    ticker.paused = false;
+    ticker.timestamp = uint64(block.timestamp);
     Ticker.set(ticker);
   }
 
@@ -117,15 +101,6 @@ contract TickSystem is BaseSystem {
     // update ticker
     ticker.timestamp = uint64(block.timestamp);
     ticker.tickNumber += uint64(tickCount);
-  }
-
-  function _pause(TickerData memory ticker) internal pure {
-    ticker.paused = true;
-  }
-
-  function _unpause(TickerData memory ticker) internal view {
-    ticker.paused = false;
-    ticker.timestamp = uint64(block.timestamp);
   }
 
   function _requireOwner() internal view {

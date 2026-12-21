@@ -93,48 +93,20 @@ export const RING_PROGRAM_DEFINITION = {
     in float ${v.yRad};
     in float ${v.delTheta};
 
-    ${ShaderMixins.arcTan}
-    ${ShaderMixins.mod2pi}
-    ${ShaderMixins.simplex4}
-
     void main() {
-      /* unwrap values */
-      float xRad = ${v.xRad};
-      float yRad = ${v.yRad};
-
-      float x = ${v.rectPos}.x;
-      float y = ${v.rectPos}.y;
-
-      /* define bounds */
-      float xIn = xRad - 0.23;
-      float xOut = xRad + 0.23;
-
-      float yIn = yRad - 0.07;
-      float yOut = yRad + 0.07;
-
-      // discard inner values
-      if (pow(x / xIn, 2.) + pow(y / yIn, 2.) < 1.) discard;
-      // discard outer values
-      if (pow(x / xOut, 2.) + pow(y / yOut, 2.) > 1.) discard;
-
-      /* calculate perlin value */
-      float nX = x / xRad; float nY = y / yRad;
-      float r = length(vec2(nX, nY));
-
-      float theta = ${u.now} * ${v.delTheta} - 2. * pow(r, 2.5);
-      float cosT = cos(theta); float sinT = sin(theta);
-
-
-      // transform via rotation
-      float xP = cosT * nX - sinT * nY;
-      float yP = sinT * nX + cosT * nY;
-
-      float n = snoise(2. * vec4(xP, yP, ${u.now} * 0.2 * ${v.delTheta}, 0.));
-
-      // outColor = vec4(vec3(n), 1.);
-      if (n > 0.17) discard;
-      outColor = ${v.color};
-      if (n > -0.1) outColor.rgb *= 0.6;
+      vec2 orbit = ${v.rectPos} / vec2(${v.xRad}, ${v.yRad});
+      float r = length(orbit);
+      float aa = min(.16, fwidth(r) * .65);
+      float distance = abs(r - 1.);
+      if (distance > .17 + aa) discard;
+      float angle = atan(orbit.y, orbit.x) - ${u.now} * ${v.delTheta};
+      float beam = pow(max(0.,cos(angle * 2.)),12.);
+      float gaps = smoothstep(-.86,-.68,sin(angle * 8.));
+      float band = 1. - smoothstep(.02, .065 + aa, distance);
+      float rail = 1. - smoothstep(.005,.018 + aa,abs(distance - .12));
+      float alpha = max(band * (.4 + .55 * gaps), rail * .54);
+      vec3 glow = mix(${v.color}.rgb, vec3(1.), .22 * band + .57 * beam);
+      outColor = vec4(glow, alpha);
     }
   `,
 };

@@ -9,6 +9,7 @@ import { singletonEntity } from "@latticexyz/store-sync/recs";
 import { useMUD } from "@mud/MUDContext";
 import React, { useEffect, useLayoutEffect, useState } from "react";
 import styled from "styled-components";
+import { mapPanel } from "../Styles/mapPanel";
 
 import {
   copyText,
@@ -494,6 +495,7 @@ function JunkCopy({ planet }: { planet: LocatablePlanet }) {
   const copyAdd = () => {
     const hashConfig = uiManager.getHashConfig();
     const text = formatAddJunkOrder({
+      bls: hashConfig.bls,
       planetId: planet.locationId,
       x: planet.location.coords.x,
       y: planet.location.coords.y,
@@ -603,6 +605,7 @@ function ArtifactCopy({ planet }: { planet: LocatablePlanet }) {
     if (!junkIsMine || phase === "found") return;
     const hashConfig = uiManager.getHashConfig();
     const text = formatFindArtifactOrder({
+      bls: hashConfig.bls,
       planetId: planet.locationId,
       x: planet.location.coords.x,
       y: planet.location.coords.y,
@@ -824,19 +827,13 @@ const Side = styled.aside<{ $top: number }>`
   top: ${(props) => props.$top}px;
   right: 16px;
   z-index: ${DFZIndex.Tooltip};
-  width: 320px;
+  width: min(320px, calc(100vw - 32px));
   max-height: calc(100vh - ${(props) => props.$top + 16}px);
   overflow: auto;
   padding: 12px;
   box-sizing: border-box;
   pointer-events: auto;
-  background: linear-gradient(155deg, rgb(19 32 51 / 97%), rgb(10 17 29 / 97%));
-  border: 1px solid #324961;
-  border-radius: 9px;
-  box-shadow: 0 14px 34px rgb(2 5 12 / 38%);
-  color: #e8eef7;
-  font-family: system-ui, "PingFang SC", sans-serif;
-  font-variant-numeric: tabular-nums;
+  ${mapPanel}
 `;
 
 const Name = styled.div`
@@ -853,13 +850,13 @@ const Coords = styled.div`
   margin: 5px 0 10px;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 13px;
-  color: #9be7ff;
+  color: #78f8df;
 `;
 
 const CopyCoordButton = styled.button`
   display: inline-flex;
   padding: 0;
-  color: #9be7ff;
+  color: #78f8df;
   background: transparent;
   border: 0;
   cursor: pointer;
@@ -868,7 +865,7 @@ const CopyCoordButton = styled.button`
 const CopyHashButton = styled(CopyCoordButton)`
   align-items: center;
   padding: 2px 5px;
-  border: 1px solid #385470;
+  border: 1px solid #6169a2;
   border-radius: 4px;
   font: inherit;
   font-size: 11px;
@@ -935,9 +932,9 @@ const Step = styled.button`
   width: 28px;
   height: 28px;
   color: #e8eef7;
-  background: #132437;
-  border: 1px solid #354e68;
-  border-radius: 5px;
+  background: #242b54;
+  border: 1px solid #424b78;
+  border-radius: 8px;
   cursor: pointer;
 
   &:hover:not(:disabled) {
@@ -947,7 +944,7 @@ const Step = styled.button`
 
 const Amount = styled.div`
   font-size: 12px;
-  color: #9be7ff;
+  color: #78f8df;
 `;
 
 const MaterialNumber = styled.span<{ $color: string }>`
@@ -989,9 +986,9 @@ const SilverTierButton = styled.button`
   min-width: 0;
   padding: 8px;
   color: #e8eef7;
-  background: #132437;
-  border: 1px solid #354e68;
-  border-radius: 5px;
+  background: #242b54;
+  border: 1px solid #424b78;
+  border-radius: 8px;
   cursor: pointer;
 
   &:hover:not(:disabled) {
@@ -1014,7 +1011,7 @@ const SilverTierAmount = styled.span`
 const SilverTierCost = styled.span`
   font-size: 11px;
   line-height: 1.3;
-  color: #9be7ff;
+  color: #78f8df;
 
   ${SilverTierButton}:disabled & {
     color: #6d7b8c;
@@ -1029,9 +1026,9 @@ const TierPrice = styled.div`
 const CopyScore = styled.button`
   height: 28px;
   color: #e8eef7;
-  background: #132437;
-  border: 1px solid #354e68;
-  border-radius: 5px;
+  background: #242b54;
+  border: 1px solid #424b78;
+  border-radius: 8px;
   cursor: pointer;
 
   &:hover:not(:disabled) {

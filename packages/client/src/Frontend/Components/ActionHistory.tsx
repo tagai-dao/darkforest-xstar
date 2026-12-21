@@ -4,6 +4,7 @@ import { encodeEntity } from "@latticexyz/store-sync/recs";
 import { useMUD } from "@mud/MUDContext";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import styled from "styled-components";
+import { mapPanel } from "../Styles/mapPanel";
 
 import type {
   ActionRecord,
@@ -22,16 +23,9 @@ const List = styled.section<{ $open: boolean }>`
   box-sizing: border-box;
   width: min(${({ $open }) => ($open ? 700 : 540)}px, calc(100vw - 32px));
   overflow: hidden;
-  background: linear-gradient(155deg, rgb(19 32 51 / 97%), rgb(10 17 29 / 97%));
-  color: #dce8f6;
-  border: 1px solid #2b4058;
-  border-radius: 9px;
-  box-shadow: 0 12px 32px rgb(2 5 12 / 36%);
-  font:
-    12px / 1.55 system-ui,
-    "PingFang SC",
-    sans-serif;
-  font-variant-numeric: tabular-nums;
+  ${mapPanel}
+  font-size: 12px;
+  line-height: 1.55;
 
   @media (min-width: 760px) {
     max-width: calc(100vw - 370px);
@@ -64,10 +58,10 @@ const Toggle = styled.button<{ $open: boolean }>`
   gap: 7px;
   margin-left: auto;
   padding: 2px 8px;
-  color: #b3e9ff;
-  background: #162a40;
-  border: 1px solid #2d4a66;
-  border-radius: 5px;
+  color: #78f8df;
+  background: #252e59;
+  border: 1px solid #454e86;
+  border-radius: 8px;
   font: inherit;
   cursor: pointer;
 
@@ -81,7 +75,7 @@ const Toggle = styled.button<{ $open: boolean }>`
   }
 
   &:hover {
-    background: #203b55;
+    background: #343d78;
     color: #e9faff;
   }
 

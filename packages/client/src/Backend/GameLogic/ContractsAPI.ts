@@ -209,6 +209,9 @@ export class ContractsAPI extends EventEmitter {
       this.beforeQueued.bind(this),
       this.beforeTransaction.bind(this),
       this.afterTransaction.bind(this),
+      undefined,
+      true,
+      () => this.isBlsSeason(),
     );
     this.components = components;
     this.contractConstants = this.getConstants();
@@ -1110,6 +1113,11 @@ export class ContractsAPI extends EventEmitter {
       .catch(() => {
         this.emit(ContractsAPIEvent.TxErrored, tx);
       });
+  }
+
+  public isBlsSeason(): boolean {
+    const config = getComponentValue(this.components.SeasonProofConfig, singletonEntity);
+    return !!config?.verifier && config.verifier.toLowerCase() !== "0x0000000000000000000000000000000000000000";
   }
 
   public getContractAddress(): EthAddress {

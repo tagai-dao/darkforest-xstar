@@ -30,6 +30,7 @@ export function copyArtifactOrder(input: {
   const { uiManager, planet, artifact, choice, subject } = input;
   const hashConfig = uiManager.getHashConfig();
   const text = formatUseArtifactOrder({
+    bls: hashConfig.bls,
     action: choice.action,
     planetId: planet.locationId,
     artifactId: artifact.id,

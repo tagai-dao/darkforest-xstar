@@ -89,20 +89,6 @@ async function takeOwnership(planet, newOwner) {
   return tx;
 }
 
-async function pauseGame() {
-  const account = df.getAccount();
-  const player = df.getPlayer(account);
-  const txIntent = {
-    delegator: player.address,
-    methodName: "df__pause",
-    contract: df.getContract(),
-    args: Promise.resolve([]),
-  };
-
-  const tx = await df.submitTransaction(txIntent);
-  return tx;
-}
-
 async function unpauseGame() {
   const account = df.getAccount();
   const player = df.getPlayer(account);
@@ -112,19 +98,6 @@ async function unpauseGame() {
     args: Promise.resolve([]),
     contract: df.getContract(),
     methodName: "df__unpause",
-  });
-  return tx;
-}
-
-async function updateTickRate(tickRate) {
-  const account = df.getAccount();
-  const player = df.getPlayer(account);
-  const args = Promise.resolve([Number(tickRate)]);
-  const tx = await df.submitTransaction({
-    delegator: player.address,
-    args,
-    contract: df.getContract(),
-    methodName: "df__updateTickRate",
   });
   return tx;
 }
@@ -406,38 +379,6 @@ function PlanetCreator() {
   `;
 }
 
-function ChangeTickRate() {
-  const [tickRate, setTickRate] = useState(df.getCurrentTickerRate());
-  return html`
-    <div
-      style=${{
-        width: "100%",
-      }}
-    >
-      <${Heading} title="Change Tick Rate" />
-      <div style=${rowStyle}>
-        <df-slider
-          label="Tick Rate"
-          value=${tickRate}
-          onChange=${(e) => setTickRate(e.target.value)}
-          min=${1}
-          max=${200}
-        ></df-slider>
-
-        <span style=${{ width: "130px" }}>
-          <df-button
-            onClick=${() => {
-              updateTickRate(tickRate);
-            }}
-          >
-            Update Tick Rate
-          </df-button>
-        </span>
-      </div>
-    </div>
-  `;
-}
-
 function App() {
   const [selectedPlanet, setSelectedPlanet] = useState(null);
   const [account, setAccount] = useState(null);
@@ -480,13 +421,10 @@ function App() {
       <${Heading} title="Game state" />
 
       <div style=${rowStyle}>
-        <span>Change game state:</span>
-        <df-button onClick=${() => pauseGame()}> Pause </df-button>
-        <df-button onClick=${() => unpauseGame()}> Unpause </df-button>
-      </div>
-
-      <div style=${rowStyle}>
-        <${ChangeTickRate} />
+        ${df.getPaused()
+          ? html`<df-button onClick=${unpauseGame}>Start season</df-button>`
+          : html`<span>Season running</span>`}
+        <span>${df.getCurrentTickerRate()} ticks/s</span>
       </div>
 
       <${Heading} title="Give Planets" />

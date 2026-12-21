@@ -354,7 +354,9 @@ export class Overlay2DRenderer {
     const width = sprite.width * scale;
     const height = sprite.height * scale;
     const engine = -width * 0.36;
-    const tail = Math.min(width * 1.5, traveled);
+    const time = EngineUtils.getNow();
+    const pulse = 0.5 + 0.5 * Math.sin(time * 8 + heading);
+    const tail = Math.min(width * (2.35 + pulse * 0.33), traveled);
     const rgb = `${color[0]}, ${color[1]}, ${color[2]}`;
 
     ctx.save();
@@ -365,18 +367,46 @@ export class Overlay2DRenderer {
     if (!highPerf && tail > -engine + 3) {
       const exhaust = ctx.createLinearGradient(-tail, 0, engine, 0);
       exhaust.addColorStop(0, `rgba(${rgb}, 0)`);
-      exhaust.addColorStop(0.7, `rgba(${rgb}, .54)`);
-      exhaust.addColorStop(1, `rgb(${rgb})`);
+      exhaust.addColorStop(0.64, `rgba(${rgb}, .56)`);
+      exhaust.addColorStop(0.92, `rgb(${rgb})`);
+      exhaust.addColorStop(1, "#ecffff");
+      ctx.fillStyle = exhaust;
       ctx.strokeStyle = exhaust;
-      ctx.lineWidth = width / 8;
-      ctx.lineCap = "round";
+      ctx.lineWidth = 1.6;
+      const spread = width * 0.18;
       ctx.beginPath();
       ctx.moveTo(-tail, 0);
-      ctx.lineTo(engine, 0);
+      ctx.lineTo(engine, -spread);
+      ctx.lineTo(engine, spread);
+      ctx.closePath();
+      ctx.globalAlpha = 0.66;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.beginPath();
+      for (const lane of [-1, 0, 1]) {
+        const y = lane * spread * 0.75;
+        ctx.moveTo(-tail, y * 0.5);
+        ctx.lineTo(engine, y);
+      }
       ctx.stroke();
+      ctx.fillStyle = "#edffff";
+      ctx.beginPath();
+      ctx.moveTo(-tail * 0.62, 0);
+      ctx.lineTo(engine, -1.3);
+      ctx.lineTo(engine, 1.3);
+      ctx.fill();
     }
 
     if (emphasized && !highPerf) {
+      ctx.strokeStyle = `rgb(${rgb})`;
+      ctx.lineWidth = 1.5;
+      const sweep = time * 1.5;
+      for (let i = 0; i < 4; i++) {
+        const a = sweep + (i * Math.PI) / 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, width * 0.57, a, a + 0.82);
+        ctx.stroke();
+      }
       ctx.shadowColor = `rgb(${rgb})`;
       ctx.shadowBlur = 7;
     }

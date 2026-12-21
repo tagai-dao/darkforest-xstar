@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0
 pragma solidity >=0.8.24;
 
+import { SeasonProof } from "libraries/SeasonProof.sol";
 import { IBaseWorld } from "@latticexyz/world/src/codegen/interfaces/IBaseWorld.sol";
 import { Errors } from "interfaces/errors.sol";
 import { PlanetType, SpaceType, Biome, ArtifactStatus, PlanetStatus, PlanetFlagType, ArtifactGenre, MaterialType } from "codegen/common.sol";
@@ -357,7 +358,7 @@ library PlanetLib {
   function _validateHash(Planet memory planet) internal view {
     if (
       planet.planetHash >=
-      (21888242871839275222246405745257275088548364400416034343698204186575808495617 / UniverseConfig.getSparsity())
+      (SeasonProof.field() / UniverseConfig.getSparsity())
     ) {
       revert Errors.InvalidPlanetHash();
     }

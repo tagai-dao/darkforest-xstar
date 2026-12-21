@@ -1174,6 +1174,7 @@ export class GameUIManager extends EventEmitter {
           const hashConfig = this.getHashConfig();
           // 页面不再发交易。这里的文本就是 agent 的整张出兵单。
           const orderText = formatMoveOrder({
+            bls: hashConfig.bls,
             fromId: from.locationId,
             toId: to.locationId,
             fromX: from.location.coords.x,
@@ -2649,6 +2650,7 @@ export class GameUIManager extends EventEmitter {
       mirrorX: hashConfig.perlinMirrorX,
       mirrorY: hashConfig.perlinMirrorY,
       floor: false,
+      bls: hashConfig.bls,
     };
   }
 

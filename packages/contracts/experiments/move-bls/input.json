@@ -1,0 +1,14 @@
+{
+  "x1": "76000",
+  "y1": "1000",
+  "x2": "76030",
+  "y2": "1040",
+  "r": "100000",
+  "distMax": "50",
+  "PLANETHASH_KEY": "20261119",
+  "SPACETYPE_KEY": "20261120",
+  "SCALE": "8192",
+  "xMirror": "0",
+  "yMirror": "0",
+  "targetDistFromOriginSquare": "5781642500"
+}

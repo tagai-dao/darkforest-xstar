@@ -35,6 +35,18 @@ If the RPC cannot be reached, stop. Prefer a stable BSC HTTP RPC when publicnode
 
 Every pasted order below is recorded after its receipt as [actions.md](actions.md) describes under Recording a pasted order. The line has no `strategy` key. `detail` carries the parameters the block carried, in display units and with planet coordinates, so the owner can read what was sent.
 
+Orders with `"proofSystem": "groth16-bls12-381"` belong to a new-season World. Use the verified World selected for that season and check that its proof field is BLS12-381 Fr. The live World listed above uses the legacy instructions in each section. For a BLS order, use snarkjs 0.7.6, the matching season’s `/zk/bls12-381/<circuit>.wasm` and `<circuit>.zkey`, and pass `circuit` through as supplied. Keep the planet-hash, biome and receipt checks in the relevant section.
+
+Encode a BLS proof as 512 bytes. Take the first two entries of `pi_a`, both entries of each of the first two rows of `pi_b` in their snarkjs order, and the first two entries of `pi_c`. Concatenate these eight unsigned values, each padded to 64 big-endian bytes.
+
+| BLS order | Circuit | Send |
+| --- | --- | --- |
+| Fleet | `move` | `df__moveBls(proofBytes, publicSignals, population, silver, artifactId, 0, materialsBytes)`. Encode the material array as `tuple(uint8 resourceId, uint256 amount)[]`. |
+| Junk registration | `biomebase` | `df__addJunkBls(planetHash, biomebase, proofBytes)`. |
+| Artifact discovery | `biomebase` | `df__findArtifactBls(proofBytes, publicSignals)`. Prospect uses the same call as below. |
+| Pink Bomb charge or activation | `reveal` | Use the named World call with `abi.encode(bytes proofBytes, RevealInput input)` for its data argument. |
+| Pink Bomb landing | `reveal` | Call `destroyBls(artifactId, proofBytes, input)` through `atf.1/ProxySystem`. |
+
 ## Pasted fleet
 
 The game page does not send a fleet when the owner drags from one planet to another. It copies a block. The first line is `DARKFOREST_MOVE`. The next line is one JSON object with `"kind": "darkforest-move"`.

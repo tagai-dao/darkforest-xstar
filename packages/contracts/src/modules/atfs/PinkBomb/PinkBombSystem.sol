@@ -11,9 +11,9 @@ import { ArtifactStatus, ArtifactRarity, PlanetFlagType } from "../../../codegen
 import { ArtifactProxySystem } from "../ArtifactProxySystem.sol";
 import { EffectLib } from "../../../lib/Effect.sol";
 import { ARTIFACT_INDEX, GENERAL_ACTIVATE } from "./constant.sol";
+import { SeasonProof } from "libraries/SeasonProof.sol";
 import { Proof } from "../../../lib/SnarkProof.sol";
 import { RevealInput } from "../../../lib/VerificationInput.sol";
-import { IWorld } from "../../../codegen/world/IWorld.sol";
 import { RevealedPlanet, RevealedPlanetData, Artifact as ArtifactTable, Ticker, PlanetFlags } from "../../../codegen/index.sol";
 import { PinkBomb, PinkBombData } from "./tables/PinkBomb.sol";
 import { _pinkBombTableId } from "./utils.sol";
@@ -39,15 +39,22 @@ contract PinkBombSystem is ArtifactProxySystem {
   }
 
   function destroy(uint256 bombId, Proof memory proof, RevealInput memory input) public {
+    _destroy(bombId, abi.encode(proof), input);
+  }
+
+  function destroyBls(uint256 bombId, bytes calldata proof, RevealInput memory input) public {
+    require(proof.length == 512, "Wrong BLS proof length");
+    _destroy(bombId, proof, input);
+  }
+
+  function _destroy(uint256 bombId, bytes memory proof, RevealInput memory input) internal {
     // tick
     DFUtils.tick(_world());
 
     // reveal destroyed planet
-    if (!IWorld(_world()).df__verifyRevealProof(proof, input)) {
-      revert Errors.InvalidRevealProof();
-    }
-    int256 x = _getIntFromUintCoords(input.x);
-    int256 y = _getIntFromUintCoords(input.y);
+    DFUtils.verify(_world(), proof, input);
+    int256 x = SeasonProof.coordinate(input.x);
+    int256 y = SeasonProof.coordinate(input.y);
     RevealedPlanet.set(bytes32(input.planetHash), int32(x), int32(y), _msgSender());
 
     // check bomb arrival tick
@@ -83,14 +90,12 @@ contract PinkBombSystem is ArtifactProxySystem {
   function _charge(Planet memory planet, Artifact memory artifact, bytes memory inputData) internal virtual override {
     super._charge(planet, artifact, inputData);
 
-    (Proof memory proof, RevealInput memory input) = abi.decode(inputData, (Proof, RevealInput));
-    if (!IWorld(_world()).df__verifyRevealProof(proof, input)) {
-      revert Errors.InvalidRevealProof();
-    }
+    (bytes memory proof, RevealInput memory input) = _decodeProof(inputData);
+    DFUtils.verify(_world(), proof, input);
 
     // reveal bomb target
-    int256 x = _getIntFromUintCoords(input.x);
-    int256 y = _getIntFromUintCoords(input.y);
+    int256 x = SeasonProof.coordinate(input.x);
+    int256 y = SeasonProof.coordinate(input.y);
     RevealedPlanet.set(bytes32(input.planetHash), int32(x), int32(y), planet.owner);
 
     PinkBomb.setTarget(_pinkBombTableId(_namespace()), uint32(artifact.id), bytes32(input.planetHash));
@@ -105,17 +110,15 @@ contract PinkBombSystem is ArtifactProxySystem {
   function _activate(Planet memory planet, Artifact memory artifact, bytes memory inputData) internal virtual override {
     super._activate(planet, artifact, inputData);
 
-    (Proof memory proof, RevealInput memory input) = abi.decode(inputData, (Proof, RevealInput));
-    if (!IWorld(_world()).df__verifyRevealProof(proof, input)) {
-      revert Errors.InvalidRevealProof();
-    }
+    (bytes memory proof, RevealInput memory input) = _decodeProof(inputData);
+    DFUtils.verify(_world(), proof, input);
     if (planet.planetHash != input.planetHash) {
       revert PinkBombLauncherMismatch();
     }
 
     // reveal bomb launcher
-    int256 launcherX = _getIntFromUintCoords(input.x);
-    int256 launcherY = _getIntFromUintCoords(input.y);
+    int256 launcherX = SeasonProof.coordinate(input.x);
+    int256 launcherY = SeasonProof.coordinate(input.y);
     RevealedPlanet.set(bytes32(input.planetHash), int32(launcherX), int32(launcherY), planet.owner);
 
     // apply effect before launching
@@ -148,13 +151,14 @@ contract PinkBombSystem is ArtifactProxySystem {
     planet.removeEffect(GENERAL_ACTIVATE);
   }
 
-  function _getIntFromUintCoords(uint256 _in) internal pure returns (int256 out) {
-    uint256 p = 21888242871839275222246405745257275088548364400416034343698204186575808495617;
-    assert(_in < p);
-    if (_in > (p / 2)) {
-      return 0 - int256(p - _in);
+  function _decodeProof(bytes memory data) internal view returns (bytes memory, RevealInput memory) {
+    if (SeasonProof.field() == SeasonProof.BLS_FIELD) {
+      (bytes memory proof, RevealInput memory input) = abi.decode(data, (bytes, RevealInput));
+      require(proof.length == 512, "Wrong BLS proof length");
+      return (proof, input);
     }
-    return int256(_in);
+    (Proof memory proof, RevealInput memory input) = abi.decode(data, (Proof, RevealInput));
+    return (abi.encode(proof), input);
   }
 
   function _calPopulationForLaunching(

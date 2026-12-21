@@ -7,9 +7,9 @@ const toolbarButton = css`
   justify-content: center;
   gap: 4px;
   padding: 5px 10px;
-  border: 1px solid #385470;
-  border-radius: 5px;
-  background: #132438;
+  border: 1px solid #6169a2;
+  border-radius: 8px;
+  background: #121833eb;
   color: #dbedff;
   font:
     13px/1.5 system-ui,
@@ -20,7 +20,7 @@ const toolbarButton = css`
   cursor: pointer;
 
   &:hover:not(:disabled) {
-    background: #1d3854;
+    background: #3b3779;
   }
 
   &:focus-visible {

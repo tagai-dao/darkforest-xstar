@@ -52,9 +52,7 @@ export class UnminedRenderer
     this.uniformSetters.time(time);
 
     const viewport = this.manager.renderer.getViewport();
-    const { x: xC, y: yC } = viewport.worldToCanvasCoords(
-      viewport.centerWorldCoords,
-    );
-    this.uniformSetters.viewportCenter([xC, yC, 0]);
+    const { x, y } = viewport.centerWorldCoords;
+    this.uniformSetters.viewportCenter([x, y, 0]);
   }
 }

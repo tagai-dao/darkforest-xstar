@@ -33,7 +33,20 @@ contract PlanetJunkSystem is BaseSystem {
     uint256 planetHash,
     uint256 biomeBase,
     Proof memory proof
-  ) public requireGamePass entryFee requireSpaceJunkEnabled {
+  ) public {
+    _addJunk(planetHash, biomeBase, abi.encode(proof));
+  }
+
+  function addJunkBls(uint256 planetHash, uint256 biomeBase, bytes calldata proof) public {
+    require(proof.length == 512, "Wrong BLS proof length");
+    _addJunk(planetHash, biomeBase, proof);
+  }
+
+  function _addJunk(
+    uint256 planetHash,
+    uint256 biomeBase,
+    bytes memory proof
+  ) internal requireGamePass entryFee requireSpaceJunkEnabled {
     _updateStats();
     _processAddJunk(planetHash, biomeBase, proof);
   }
@@ -43,7 +56,7 @@ contract PlanetJunkSystem is BaseSystem {
     PlayerStats.setAddJunkCount(_msgSender(), PlayerStats.getAddJunkCount(_msgSender()) + 1);
   }
 
-  function _processAddJunk(uint256 planetHash, uint256 biomeBase, Proof memory proof) internal {
+  function _processAddJunk(uint256 planetHash, uint256 biomeBase, bytes memory proof) internal {
     address worldAddress = _world();
     DFUtils.tick(worldAddress);
 
@@ -64,7 +77,7 @@ contract PlanetJunkSystem is BaseSystem {
     if (playerJunk + planetJunk > playerJunkLimit) revert JunkLimitExceeded();
   }
 
-  function _executeAddJunk(Planet memory planet, address executor, uint256 biomeBase, Proof memory proof) internal {
+  function _executeAddJunk(Planet memory planet, address executor, uint256 biomeBase, bytes memory proof) internal {
     bool isFirstTime = planet.addJunkTick == 0;
     _updateJunkOwnership(planet, executor);
     _verifyBiomeProof(planet, biomeBase, proof);
@@ -90,7 +103,7 @@ contract PlanetJunkSystem is BaseSystem {
     PlayerJunk.set(executor, playerJunk + planetJunk);
   }
 
-  function _verifyBiomeProof(Planet memory planet, uint256 biomeBase, Proof memory proof) internal {
+  function _verifyBiomeProof(Planet memory planet, uint256 biomeBase, bytes memory proof) internal {
     BiomebaseInput memory input;
     input.planetHash = planet.planetHash;
     input.biomebase = biomeBase;

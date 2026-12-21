@@ -6,6 +6,14 @@ export const p = bigInt(
   "21888242871839275222246405745257275088548364400416034343698204186575808495617",
 );
 
+export const BLS12_381_FIELD = bigInt(
+  "52435875175126190479447740508185965837690552500527637822603658699938581184513",
+);
+
+export function planetField(bls = false): BigInteger {
+  return bls ? BLS12_381_FIELD : p;
+}
+
 const c = mimcRoundConstants.map((n) => bigInt(n));
 
 class FeistelState {
@@ -13,27 +21,29 @@ class FeistelState {
   r: BigInteger;
   rounds: number;
   k: BigInteger;
+  field: BigInteger;
 
-  constructor(rounds: number, k: BigInteger) {
+  constructor(rounds: number, k: BigInteger, field: BigInteger) {
     this.l = bigInt(0);
     this.r = bigInt(0);
     this.rounds = rounds;
     this.k = k;
+    this.field = field;
   }
 
   inject(elt: BigInteger): void {
-    this.l = this.l.add(elt).mod(p);
+    this.l = this.l.add(elt).mod(this.field);
   }
 
   mix(): void {
     for (let i = 0; i < this.rounds - 1; i++) {
-      const t = this.k.add(this.l).add(c[i]).mod(p);
-      const lNew = t.modPow(5, p).add(this.r).mod(p);
+      const t = this.k.add(this.l).add(c[i]).mod(this.field);
+      const lNew = t.modPow(5, this.field).add(this.r).mod(this.field);
       this.r = this.l;
       this.l = lNew;
     }
-    const t = this.k.add(this.l).mod(p);
-    this.r = t.modPow(5, p).add(this.r).mod(p);
+    const t = this.k.add(this.l).mod(this.field);
+    this.r = t.modPow(5, this.field).add(this.r).mod(this.field);
   }
 }
 
@@ -42,8 +52,9 @@ export function mimcSponge(
   nOutputs: number,
   rounds: number,
   key: number,
+  field = p,
 ): BigInteger[] {
-  const state = new FeistelState(rounds, bigInt(key));
+  const state = new FeistelState(rounds, bigInt(key), field);
   for (const elt of inputs) {
     state.inject(elt);
     state.mix();
@@ -62,7 +73,8 @@ export function mimcSponge(
  *
  * @param x The number to modulo against LOCATION_ID_UB
  */
-export function modPBigInt(x: number) {
+export function modPBigInt(x: number, bls = false) {
+  const p = planetField(bls);
   let ret = bigInt(x).mod(p);
   if (ret.lesser(bigInt(0))) {
     ret = ret.add(p);
@@ -85,13 +97,14 @@ export function modPBigIntNative(x: BigInteger) {
 }
 
 export const mimcWithRounds =
-  (rounds: number, key: number) =>
+  (rounds: number, key: number, bls = false) =>
   (...inputs: number[]) =>
     mimcSponge(
-      inputs.map((n) => modPBigInt(n)),
+      inputs.map((n) => modPBigInt(n, bls)),
       1,
       rounds,
       key,
+      planetField(bls),
     )[0];
 
 /**
@@ -100,10 +113,10 @@ export const mimcWithRounds =
  * @param key The key for the MiMC algorithm. Will usually be PLANETHASH_KEY, SPACETYPE_KEY, or BIOMEBASE_KEY.
  */
 // 星球坐标用 1000 轮。Perlin 走 perlinRandHash，仍是 4 轮。
-function mimcHash(key: number) {
-  return mimcWithRounds(1000, key);
+function mimcHash(key: number, bls = false) {
+  return mimcWithRounds(1000, key, bls);
 }
 
-export const perlinRandHash = (key: number) => mimcWithRounds(4, key);
+export const perlinRandHash = (key: number, bls = false) => mimcWithRounds(4, key, bls);
 
 export default mimcHash;

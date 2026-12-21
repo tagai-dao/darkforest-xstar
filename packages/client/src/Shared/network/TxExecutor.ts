@@ -20,6 +20,7 @@ import { utils } from "ethers";
 import deferred from "p-defer";
 import timeout from "p-timeout";
 
+import { seasonProofCall } from "../snarks/bls";
 import type { EthConnection } from "./EthConnection";
 import { waitForTransaction } from "./Network";
 import {
@@ -163,6 +164,7 @@ export class TxExecutor {
     afterTransaction?: AfterTransaction,
     queueConfiguration?: ConcurrentQueueConfiguration,
     supportMultipleWallets = true,
+    private readonly isBlsSeason = () => false,
   ) {
     this.queue = new ThrottledConcurrentQueue(
       queueConfiguration ?? {
@@ -408,17 +410,18 @@ export class TxExecutor {
         `[TX ${tx.id}] Preparing transaction call at: ${new Date(time_called).toISOString()}`,
       );
 
-      const args = await tx.intent.args;
+      const intentArgs = await tx.intent.args;
       console.log(`[TX ${tx.id}] Got transaction args`);
 
       const methodName = tx.intent.methodName;
       console.log(`[TX ${tx.id}] Method name: ${methodName}`);
 
-      const functionName =
+      const intentFunction =
         methodName.slice(0, 4) === "df__"
           ? methodName.substring(4)
           : methodName;
 
+      const { functionName, args } = seasonProofCall(intentFunction, intentArgs, this.isBlsSeason());
       console.log(`[TX ${tx.id}] Getting ABI and SystemId`);
       const abi = get_ABI_from_FunctionName(functionName);
       const systemId = get_SystemId_from_FunctionName(functionName);

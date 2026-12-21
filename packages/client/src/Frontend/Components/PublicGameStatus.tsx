@@ -12,6 +12,7 @@ import { singletonEntity } from "@latticexyz/store-sync/recs";
 import { useMUD } from "@mud/MUDContext";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import styled from "styled-components";
+import { mapPanel } from "../Styles/mapPanel";
 import { type Address, formatUnits } from "viem";
 
 import {
@@ -57,17 +58,14 @@ const Panel = styled.div`
   right: 16px;
   z-index: 6;
   min-width: 240px;
-  max-width: 360px;
+  max-width: min(360px, calc(100vw - 32px));
+  max-height: calc(100dvh - 70px);
+  overflow-y: auto;
+  box-sizing: border-box;
   padding: 12px 14px;
-  background: linear-gradient(155deg, rgb(19 32 51 / 97%), rgb(10 17 29 / 97%));
-  border: 1px solid #2b4058;
-  border-radius: 9px;
-  box-shadow: 0 12px 32px rgb(2 5 12 / 36%);
-  color: #dce8f6;
-  font-family: system-ui, "PingFang SC", sans-serif;
+  ${mapPanel}
   font-size: 12px;
   line-height: 1.7;
-  font-variant-numeric: tabular-nums;
 `;
 
 const HomeNotice = styled.div`
@@ -118,10 +116,12 @@ const RefreshButton = styled.button`
   background: none;
   border: none;
   padding: 0;
-  color: #9be7ff;
+  color: #78f8df;
   font: inherit;
   cursor: pointer;
-  text-decoration: underline;
+  &:hover {
+    text-decoration: underline;
+  }
 
   &:disabled {
     color: #6d7b8c;
@@ -136,20 +136,24 @@ const CollapseButton = styled.button`
   background: none;
   border: none;
   padding: 0;
-  color: #9be7ff;
+  color: #78f8df;
   font: inherit;
   cursor: pointer;
-  text-decoration: underline;
+  &:hover {
+    text-decoration: underline;
+  }
 `;
 
 const ClaimButton = styled.button`
   background: none;
   border: none;
   padding: 0;
-  color: #9be7ff;
+  color: #78f8df;
   font: inherit;
   cursor: pointer;
-  text-decoration: underline;
+  &:hover {
+    text-decoration: underline;
+  }
 
   &:disabled {
     color: #6d7b8c;
@@ -168,9 +172,9 @@ const CombatStats = styled.dl`
   column-gap: 12px;
   margin: 6px 0;
   padding: 4px 8px 5px;
-  border: 1px solid #344966;
-  border-radius: 5px;
-  background: linear-gradient(120deg, #172941, #111d2c);
+  border: 1px solid #484882;
+  border-radius: 8px;
+  background: linear-gradient(120deg, #30285f, #1a2444);
   color: #bfd6ed;
 
   dd {
@@ -206,9 +210,9 @@ const OpenButton = styled.button`
   gap: 8px;
   width: 100%;
   padding: 4px 8px;
-  background: #14263b;
-  border: 1px solid #2c435d;
-  border-radius: 5px;
+  background: #242b54;
+  border: 1px solid #404977;
+  border-radius: 8px;
   color: #d8eafb;
   font: inherit;
   cursor: pointer;
@@ -230,8 +234,8 @@ const OpenButton = styled.button`
 
   &:hover,
   &[aria-expanded="true"] {
-    background: #203b55;
-    border-color: #496984;
+    background: #343d78;
+    border-color: #8d8fff;
   }
 
   &:focus-visible {
@@ -252,9 +256,9 @@ const WalletDetails = styled.dl`
   gap: 2px 12px;
   margin: 6px 0;
   padding: 6px 8px;
-  background: #101c2d;
-  border: 1px solid #25394e;
-  border-radius: 5px;
+  background: #0c122b;
+  border: 1px solid #32365c;
+  border-radius: 8px;
 
   dt {
     color: #a9bdd4;

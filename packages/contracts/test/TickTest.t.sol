@@ -2,11 +2,12 @@
 pragma solidity >=0.8.24;
 
 import "forge-std/Test.sol";
+import { ResourceId, WorldResourceIdLib } from "@latticexyz/world/src/WorldResourceId.sol";
 import { IWorld } from "../src/codegen/world/IWorld.sol";
 import { Ticker, TickerData, InnerCircle, InnerCircleData } from "../src/codegen/index.sol";
 import { BaseTest } from "./BaseTest.t.sol";
 
-contract MoveTest is BaseTest {
+contract TickTest is BaseTest {
   function testTick() public {
     uint256 timestamp = block.timestamp;
     vm.warp(timestamp + 1000);
@@ -26,19 +27,9 @@ contract MoveTest is BaseTest {
     assertEq(ticker.timestamp, timestamp + 1100);
     assertEq(ticker.tickNumber, 100 * rate);
 
-    vm.warp(timestamp + 1200);
-    IWorld(worldAddress).df__pause();
-    ticker = Ticker.get();
-    assertEq(ticker.paused, true);
-    assertEq(ticker.timestamp, timestamp + 1200);
-    assertEq(ticker.tickNumber, 200 * rate);
-
-    vm.warp(timestamp + 1300);
+    vm.expectRevert(bytes4(keccak256("NotPaused()")));
     IWorld(worldAddress).df__unpause();
-    ticker = Ticker.get();
-    assertEq(ticker.paused, false);
-    assertEq(ticker.timestamp, timestamp + 1300);
-    assertEq(ticker.tickNumber, 200 * rate);
+    assertEq(Ticker.getTimestamp(), timestamp + 1100);
   }
 
   function testInnerCircle() public {
@@ -58,34 +49,36 @@ contract MoveTest is BaseTest {
     assertEq(innerCircle.radius, radius - speed * rate);
 
     vm.warp(timestamp + 3000);
-    IWorld(worldAddress).df__pause();
-    innerCircle = InnerCircle.get();
-    assertEq(innerCircle.radius, radius - speed * 2 * rate);
-
-    vm.warp(timestamp + 4000);
-    IWorld(worldAddress).df__unpause();
+    IWorld(worldAddress).df__tick();
     innerCircle = InnerCircle.get();
     assertEq(innerCircle.radius, radius - speed * 2 * rate);
   }
 
-  function testTickRate() public {
+  function testSeasonClockRejectsLegacyControls() public {
     vm.startPrank(admin);
+    // Existing Worlds retain their old selector registrations after replacing TickSystem.
+    ResourceId systemId = WorldResourceIdLib.encode("sy", "df", "TickSystem");
+    IWorld(worldAddress).registerFunctionSelector(systemId, "pause()");
+    IWorld(worldAddress).registerFunctionSelector(systemId, "updateTickRate(uint256)");
+    uint64 rate = Ticker.getTickRate();
+    assertGt(rate, 0);
+    _assertLegacyControlsRejected();
+    assertTrue(Ticker.getPaused());
+    assertEq(Ticker.getTickRate(), rate);
+
     IWorld(worldAddress).df__unpause();
-    vm.warp(block.timestamp + 1000);
-    uint256 rate = 3;
-    IWorld(worldAddress).df__updateTickRate(rate);
-    TickerData memory ticker = Ticker.get();
-
-    vm.warp(block.timestamp + 1000);
-    IWorld(worldAddress).df__pause();
+    vm.warp(block.timestamp + 100);
+    _assertLegacyControlsRejected();
+    IWorld(worldAddress).df__tick();
+    assertFalse(Ticker.getPaused());
     assertEq(Ticker.getTickRate(), rate);
-    assertEq(Ticker.getTickNumber(), ticker.tickNumber + 1000 * rate);
-    ticker = Ticker.get();
+    assertEq(Ticker.getTickNumber(), 100 * uint256(rate));
+  }
 
-    vm.warp(block.timestamp + 1000);
-    rate = 10;
-    IWorld(worldAddress).df__updateTickRate(rate);
-    assertEq(Ticker.getTickRate(), rate);
-    assertEq(Ticker.getTickNumber(), ticker.tickNumber);
+  function _assertLegacyControlsRejected() internal {
+    (bool changed, ) = worldAddress.call(abi.encodeWithSignature("df__updateTickRate(uint256)", 2));
+    assertFalse(changed, "World accepted a rate change");
+    (bool paused, ) = worldAddress.call(abi.encodeWithSignature("df__pause()"));
+    assertFalse(paused, "World accepted a pause");
   }
 }

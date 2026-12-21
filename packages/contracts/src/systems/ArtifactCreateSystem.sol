@@ -24,7 +24,18 @@ contract ArtifactCreateSystem is BaseSystem {
     planet.writeToStore();
   }
 
-  function findingArtifact(Proof memory proof, BiomebaseInput memory input) public requireGamePass entryFee {
+  function findingArtifact(Proof memory proof, BiomebaseInput memory input) public {
+    _findingArtifact(abi.encode(proof), input);
+  }
+
+  function findArtifactBls(bytes calldata proof, uint256[7] memory signals) public {
+    require(proof.length == 512, "Wrong BLS proof length");
+    BiomebaseInput memory input;
+    input.genFrom(signals);
+    _findingArtifact(proof, input);
+  }
+
+  function _findingArtifact(bytes memory proof, BiomebaseInput memory input) internal requireGamePass entryFee {
     GlobalStats.setFindArtifactCount(GlobalStats.getFindArtifactCount() + 1);
     PlayerStats.setFindArtifactCount(_msgSender(), PlayerStats.getFindArtifactCount(_msgSender()) + 1);
 

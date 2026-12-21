@@ -27,9 +27,9 @@ interface GradientAtPoint {
 type HashFn = (...inputs: number[]) => number;
 
 export const rand =
-  (key: number) =>
+  (key: number, bls = false) =>
   (...args: number[]) => {
-    return perlinRandHash(key)(...args)
+    return perlinRandHash(key, bls)(...args)
       .remainder(16)
       .toJSNumber();
   };
@@ -233,7 +233,7 @@ export function perlin(coords: IntegerVector, options: PerlinConfig) {
       valueAt(
         fractionalP,
         new Fraction(options.scale * 2 ** i),
-        rand(options.key),
+        rand(options.key, options.bls),
       ),
     );
   }

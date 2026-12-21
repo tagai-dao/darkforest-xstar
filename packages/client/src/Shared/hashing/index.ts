@@ -26,7 +26,7 @@
  */
 import { fakeHash, seededRandom } from "./fakeHash";
 import { Fraction } from "./fractions/bigFraction";
-import mimcHash, { mimcSponge, modPBigInt, modPBigIntNative } from "./mimc";
+import mimcHash, { mimcSponge, modPBigInt, modPBigIntNative, planetField } from "./mimc";
 import {
   getRandomGradientAt,
   type IntegerVector,
@@ -45,6 +45,7 @@ export {
   mimcSponge,
   modPBigInt,
   modPBigIntNative,
+  planetField,
   perlin,
   rand,
   seededRandom,

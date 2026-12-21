@@ -10,6 +10,8 @@ import { ResourceId, WorldResourceIdLib } from "@latticexyz/world/src/WorldResou
 import { Systems } from "@latticexyz/world/src/codegen/tables/Systems.sol";
 import { ArtifactPortalSystem } from "../src/systems/ArtifactPortalSystem.sol";
 import { BuySilverSystem } from "../src/systems/BuySilverSystem.sol";
+import { BlsSeasonVerifier } from "libraries/BlsSeasonVerifier.sol";
+import { SeasonProofConfig } from "codegen/tables/SeasonProofConfig.sol";
 import { StakeScoreSystem } from "../src/systems/StakeScoreSystem.sol";
 import { DFXStarStakingLib } from "../src/lib/DFXStarStakingLib.sol";
 
@@ -68,12 +70,13 @@ contract PostDeploy is Script {
     // Start broadcasting transactions from the deployer account
     vm.startBroadcast(deployerPrivateKey);
 
+    string memory toml = vm.readFile("df.config.toml");
+    _configureSeasonProofs(toml);
+
     // Set planet metadata
     _setPlanetMetadata(worldAddress);
 
     // configure the universe
-    string memory tomlPath = "df.config.toml";
-    string memory toml = vm.readFile(tomlPath);
     UniverseConfig.set(abi.decode(toml.parseRaw(".universe"), (UniverseConfigData)));
     TempConfigSet.set(abi.decode(toml.parseRaw(".temp"), (TempConfigSetData)));
     SpaceTypeConfig.set(abi.decode(toml.parseRaw(".space_type"), (SpaceTypeConfigData)));
@@ -87,7 +90,7 @@ contract PostDeploy is Script {
       }
     }
     SnarkConfig.set(abi.decode(toml.parseRaw(".snark"), (SnarkConfigData)));
-    Ticker.set(0, uint64(toml.readUint(".ticker.rate")), 0, true);
+    _initializeTicker(toml);
     InnerCircle.set(abi.decode(toml.parseRaw(".inner_circle"), (InnerCircleData)));
     UpgradeConfig.set(abi.decode(toml.parseRaw(".upgrade_config"), (UpgradeConfigData)));
     GuildConfig.set(abi.decode(toml.parseRaw(".guild_config"), (GuildConfigData)));
@@ -146,6 +149,37 @@ contract PostDeploy is Script {
     );
 
     vm.stopBroadcast();
+  }
+
+  function _configureSeasonProofs(string memory toml) internal {
+    string memory path = vm.envOr("DF_BLS_VERIFIER_KEYS", string(""));
+    uint256 roundNumber = toml.readUint(".round.number");
+    if (bytes(path).length == 0) {
+      require(block.chainid != 56 || roundNumber == 1, "New BSC season requires BLS keys");
+      return;
+    }
+    require(Ticker.getTickRate() == 0 && Round.get() == 0, "BLS is only for a fresh World");
+    require(block.chainid == 31337 || roundNumber > 1, "BLS is only for a new season");
+    require(toml.readUint(".universe.a_sparsity") == 16384, "Unexpected BLS planet rarity");
+    require(!toml.readBool(".temp.b_skip_proof_check"), "BLS needs proof verification");
+    require(!toml.readBool(".test.set_planets"), "Do not seed BLS from the old map");
+
+    string memory manifest = vm.readFile(path);
+    require(!vm.parseJsonBool(manifest, ".benchmarkOnly") || block.chainid == 31337, "Benchmark keys are local only");
+    bytes[4] memory keys = [
+      vm.parseJsonBytes(manifest, ".init"),
+      vm.parseJsonBytes(manifest, ".move"),
+      vm.parseJsonBytes(manifest, ".reveal"),
+      vm.parseJsonBytes(manifest, ".biomebase")
+    ];
+    SeasonProofConfig.set(address(new BlsSeasonVerifier(keys)));
+  }
+
+  function _initializeTicker(string memory toml) internal {
+    require(Ticker.getTickRate() == 0, "Season clock already initialized");
+    uint256 rate = toml.readUint(".ticker.rate");
+    require(rate > 0 && rate <= type(uint64).max, "Invalid season tick rate");
+    Ticker.set(0, uint64(rate), 0, true);
   }
 
   function _setPlanetMetadata(address worldAddress) internal {

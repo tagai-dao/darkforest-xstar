@@ -1,0 +1,36 @@
+/* Local subsets of Resource Han Rounded CN and Smiley Sans. OFL licenses in public/fonts. */
+@font-face {
+  font-family: "DFP Round";
+  src: url("/fonts/dfp-round.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "DFP Round";
+  src: url("/fonts/dfp-medium.woff2") format("woff2");
+  font-weight: 500 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "DFP Display";
+  src: url("/fonts/dfp-display.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+.df-reading {
+  --display-font: "DFP Display", "PingFang SC", system-ui, sans-serif;
+  font-family: "DFP Round", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-weight: 400;
+  letter-spacing: 0.015em;
+  line-height: 1.8;
+  -webkit-font-smoothing: antialiased;
+}
+.df-reading :is(button, input) {
+  font-family: inherit;
+}
+
+@container (min-width: 942px) {
+  .df-reading .catalog-scroll-hint {
+    display: none;
+  }
+}
