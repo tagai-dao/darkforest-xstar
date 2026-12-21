@@ -37,6 +37,7 @@ export class RewardProjector {
     private readonly db: Pick<RewardIndexDb, "read" | "initialize" | "apply">,
     private readonly client: PublicClient,
     private readonly world: Address,
+    private readonly creationBlock?: bigint,
   ) {}
 
   async syncOnce() {
@@ -98,9 +99,13 @@ export class RewardProjector {
     const scope: RewardScope = { chainId: chain.id, world: this.world, pool };
     let state = await this.db.read(scope);
     if (!state) {
-      // Start after the first finalized head, even for an old World.
-      await this.db.initialize(scope, token, blockNumber);
-      return;
+      // Existing installations retain their cursor. New rounds start at pool creation.
+      const first = this.creationBlock ?? blockNumber + 1n;
+      if (first < 1n || first > blockNumber + 1n)
+        throw new Error("Invalid DFX pool creation block");
+      await this.db.initialize(scope, token, first - 1n);
+      state = await this.db.read(scope);
+      if (!state) throw new Error("Missing reward cursor");
     }
     if (!same(state.token, token))
       throw new Error("Reward token changed for the indexed pool");

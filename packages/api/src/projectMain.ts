@@ -25,7 +25,14 @@ const main = async () => {
     chain: bsc,
     transport: http(rpcUrl, { timeout: 15_000, retryCount: 2 }),
   });
-  const rewards = new RewardProjector(db.rewards, client, config.worldAddress);
+  const rewards = new RewardProjector(
+    db.rewards,
+    client,
+    config.worldAddress,
+    process.env.DFX_POOL_CREATION_BLOCK
+      ? BigInt(process.env.DFX_POOL_CREATION_BLOCK)
+      : undefined,
+  );
   await Promise.all([projector.run(), rewards.run()]);
 };
 

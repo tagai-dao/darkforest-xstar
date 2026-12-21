@@ -56,6 +56,9 @@ function fixture() {
         : [boundWorld, community, token];
     },
     getLogs: async (args: any) => {
+      assert.equal(args.address, pool);
+      assert.equal(args.event.name, "InjectedRewards");
+      assert.equal(args.strict, true);
       batches.push(args);
       if (fail) throw new Error("RPC unavailable");
       return args.fromBlock === event.blockNumber ? [event, event] : [];
@@ -93,7 +96,8 @@ function fixture() {
     },
   };
   return {
-    projector: () => new RewardProjector(db, client, world),
+    projector: (first?: bigint) =>
+      new RewardProjector(db, client, world, first),
     setHead: (next: bigint) => {
       head = next;
     },
@@ -169,4 +173,14 @@ test("keeps the cursor on RPC failure and refuses mismatched pools", async () =>
   await assert.rejects(g.projector().syncOnce(), /RPC unavailable/);
   assert.equal(g.read()?.throughBlock, start);
   assert.equal(g.read()?.amount, 0n);
+});
+
+test("indexes only DFX injections from the deployment block, once across restarts", async () => {
+  const f = fixture();
+  f.setHead(start + 5n);
+  await f.projector(start + 1n).syncOnce();
+  await f.projector(start + 1n).syncOnce();
+  assert.equal(f.batches.length, 1);
+  assert.equal(f.batches[0].fromBlock, start + 1n);
+  assert.equal(f.read()?.amount, 27n);
 });
