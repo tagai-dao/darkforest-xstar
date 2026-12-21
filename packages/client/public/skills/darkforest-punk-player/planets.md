@@ -18,6 +18,8 @@ The first adjustment is five independent doubles taken from the planet hash shif
 
 The second adjustment is the upgrade counts. Each upgrade level, in any stat, multiplies energy cap and energy growth by 120/100. Each range level multiplies range by 125/100. Each speed level multiplies speed by 175/100. Each defense level multiplies defense by 120/100. Only a planet of type 1 with level above 0 can be upgraded. One stat can gain at most 4 levels. The total of the three stats can be at most 3 in a nebula, 4 in space, 5 in deep space, and 5 in dead space. The silver spent is 20, 40, 60, 80, then 100 percent of the silver cap for the first through fifth total level purchased.
 
+Enemy capture resolves combat and kill credit with the old defense, then resets all purchased upgrades before any subsequent arrival, including at the same tick. Abandoning your own planet via clearJunk also resets Rank. Keep the base level, natural bonuses, remaining silver, materials and existing artifact effects. Spent silver is not refunded. Re-register before rebuilding at the first upgrade price. Failed attacks, friendly reinforcement and clearing a former owner’s registration do not reset upgrades.
+
 ## Identity
 
 `hash` is the planet id used in every call. `x` and `y` are the secret coordinates. The chain does not store them until someone reveals the planet. Distance is the straight-line distance between two coordinate pairs.

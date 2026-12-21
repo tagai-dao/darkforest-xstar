@@ -8,11 +8,11 @@ Energy, silver, materials, and score below are chain units unless a row says dis
 
 Energy is the means of capture. It grows on a planet and on a foundry. It cannot be withdrawn as score.
 
-Silver grows on an asteroid field. It can also be bought onto a planet, or carried by a fleet. Withdrawing it at a spacetime rip adds the same amount to this wallet's score and to its Nutbox stake.
+Silver grows on asteroid fields. Withdraw it at a spacetime rip for the same amount of score.
 
-Materials grow only on an asteroid field. Withdrawing them at a spacetime rip adds `amount × multiplier` to score and to stake. The multipliers are in section 8.
+Withdraw materials at a spacetime rip to earn amount × multiplier score. See section 8.
 
-AIPRO that reaches the pool is split by stake share. AIPRO spent to buy silver is split first: `burnBps` in `DFXStarConfig` is sent to `0x000000000000000000000000000000000000dEaD`, and the remainder is injected. Deploy writes 5000, which is half. Claiming pays this wallet's pending AIPRO and does not reduce its stake. The burned part is not claimable.
+When total score stake is zero the entire payment goes to the community calculator for 168-hour release. Otherwise apply the current owner-configured burnBps (0–10000, initially 2000) and inject the remainder into the game pool. The first staker receives no retroactive game injection.
 
 A higher-level planet has more range, a higher energy cap, and faster energy growth, so the next voyage can reach farther. Zone and space type change that level and those stats. Junk is the cap on how many planets can be held at once.
 
@@ -24,7 +24,7 @@ While `paused` is false, the ticks a call would add are `(block.timestamp - time
 
 `tickNumber` is the last number written into the table. It changes when a call runs tick and writes the record. Until the next write it stays at that number, including while `paused` is false. An unchanged `tickNumber` does not mean the game is paused. Read `paused` for that. The snapshot field `tick` is this stored number. The snapshot also keeps the `tickRate` and `timestamp` from the same read. Keep the elapsed sum out of `tick`.
 
-While `paused` is true, a tick write does not happen. Fleets do not arrive, energy and silver and materials do not grow, and the inner circle does not shrink. A move can still be sent. It waits at the departure tick, which also stays still. Upgrades, junk, and reveals can still be sent. `df__tick` itself reverts while paused. Other planet calls try to tick internally, and that write does nothing while paused.
+While `paused` is true the game clock is frozen. Fleets wait, resources do not grow and the inner circle stays fixed. Registration, spawn, recalls, moves, upgrades, score withdrawals and other gameplay writes revert. Wait for the owner to resume. Only a permanent end unlocks a staked NFT.
 
 ### Calls settle, then check
 
@@ -39,11 +39,11 @@ While `paused` is false, a player call settles in this order:
 
 Send the call when the off-chain result of step 2 passes step 3. This wallet sends it. A zero `owner` in the stored row means the capture is not persisted yet. When the off-chain result says this wallet will own the planet, `df__addJunk` is the call that persists the capture and registers the junk. A separate `df__tick` only does step 1 and shrinks the inner circle. It leaves the planet row unchanged, so the next table read still shows the old owner.
 
-While `paused` is true, step 1 writes nothing. The call settles only up to the stored tick. A fleet whose arrival tick is still ahead of that stored tick stays in the queue.
+At a permanent end, the last settled tick becomes the cutoff. Apply arrivals at or before that tick to determine final planet ownership. A later artifact flight belongs to its captain and uses the current destination for the claim. See [artifacts.md](artifacts.md).
 
 The inner circle starts at radius 75000. While the ticker advances, the radius falls by 0.087 each tick. At 0 it stops. The center can be entered again. Score stays, and nobody is paid because the radius reached 0. The snapshot field `innerRadius` is the wall for this round.
 
-A wallet with a Binance handle enters by staking one AIPRO NFT. It can withdraw that NFT at any time. While the NFT is in the locker, `isPlayerInActiveSeason(player)` is true, and state-changing player calls are allowed. After withdrawal those calls revert. Planets, score, and pool stake stay with the wallet. Staking again restores play. Reads and reward claims do not check the NFT. Fleets already sent still arrive. One wallet stakes one NFT.
+Any BSC wallet can play. Each player can stake one NFT. Without a staked NFT, withdrawals only increase PlayerScore. Staking immediately deposits the beneficiary’s current score. Subsequent conversions add the difference. Withdrawal at any time clears shares and preserves points and pending rewards. Restaking earns only from reentry.
 
 ## 3. Map
 
@@ -139,6 +139,8 @@ Travel time in ticks is `distance × 100 / speed`, using the source's speed. The
 
 On an enemy planet, the defender loses `arrivedEnergy × 100 / defense`. Defense 100 removes energy one for one. Defense 400 removes a quarter, so a capture needs arrived energy of at least `defenderEnergy × defense / 100`. If the defender still has energy after that loss, the defender keeps the planet. If not, the attacker takes it and keeps `arrivedEnergy - defenderEnergy × defense / 100`, at least 1. A higher defense makes the same fleet remove less, and leaves the attacker less after a capture. A quasar then caps the resulting energy at its energy cap.
 
+Enemy capture resolves combat and kill credit with the old defense, then resets all purchased upgrades before any subsequent arrival, including at the same tick. Abandoning your own planet via clearJunk also resets Rank. Keep the base level, natural bonuses, remaining silver, materials and existing artifact effects. Spent silver is not refunded. Re-register before rebuilding at the first upgrade price. Failed attacks, friendly reinforcement and clearing a former owner’s registration do not reset upgrades.
+
 A fleet from the current owner, or from the same guild, adds its arrived energy instead of attacking. Silver on the fleet is added in full and then cut to the destination's silver cap. Materials on the fleet are added in full and then cut to that same cap. Neither silver nor materials change the damage. Only arrived energy does.
 
 A fleet sent to a planet this wallet already holds gathers stock there. The next voyage leaves from that planet, so it uses that planet's range and speed, not the planet that produced the energy. A longer range wastes less energy on the attack. A higher speed makes the attack leg take fewer ticks. Silver gathered there can pay an upgrade first, and that upgrade is what raises the range or speed used by the attack. The gathering voyage has to arrive before the attack can leave, and the departure planet has to be registered by this wallet. The two legs are faster than one direct voyage when the direct voyage would arrive with no energy, or when the forward planet is close to the target and already has the range or speed the producer lacks. They are slower when the forward planet is no closer and no faster, because the first leg still takes its own ticks. A quasar shortens the gathering leg by half and leaves at double speed, and it drops any arrived energy above its own cap.
@@ -173,17 +175,17 @@ Display silver is the chain amount divided by 1000. The nebula base caps in disp
 | 8     | 95000 / 60000  | 237500 / 150000 | 380000 / 240000 | 712500 / 450000 |
 | 9     | 110000 / 80000 | 275000 / 200000 | 440000 / 320000 | 825000 / 600000 |
 
-`SilverFrontier` stores one `uint8`, the highest planet level a non-zero owner has ever received. It rises on that write and never falls when the planet is abandoned, cleared, or transferred. While the frontier is 0, or not above this planet's level, every tier stays at the table. Otherwise the percent is `100 - 10 × (frontier - level)`. Apply it to the AIPRO of all four tiers. The silver quantity does not change. Round half a token up: `(base × percent + 50) / 100`. At frontier 6, level 5 is 90% and level 1 is 50%. At frontier 9, level 1 is 20%. Level 3's 50% pack is 15625; at frontier 4 that is 90%, which is 14062.5 and charges 14063 AIPRO for the same 1250 display silver.
+`SilverFrontier` stores one `uint8`, the highest planet level a non-zero owner has ever received. It rises on that write and never falls when the planet is abandoned, cleared, or transferred. While the frontier is 0, or not above this planet's level, the progress factor is 100%. Otherwise the progress percent is `100 - 10 × (frontier - level)`. Apply it to the AIPRO of all four tiers. The silver quantity does not change. Apply the Owner multiplier from SilverPrice.silverPriceBps (1000–100000, default 10000). Round only once using integer division `(base × percent × silverPriceBps + 500000) / 1000000`. Examples assume the default multiplier. At frontier 6, level 5 is 90% and level 1 is 50%. At frontier 9, level 1 is 20%. Level 3's 50% pack is 15625; at frontier 4 that is 90%, which is 14062.5 and charges 14063 AIPRO for the same 1250 display silver.
 
 An upgrade does not change the planet's level or its silver cap, so buying one pack and then upgrading does not cheapen the next pack.
 
 The 150% pack often does not fit. A nebula planet's cap is the base, and a space planet's cap is 5/4 of the base, so neither holds it. A deep-space planet's cap is 3/2 of the base and holds it only when its silver is 0. A dead-space planet's cap is twice the base and still has room. A quasar's cap is 10 times the planet cap of that space type, so an empty quasar can hold it. An asteroid's cap is twice the planet cap, and its default initial silver is 5% of that cap. An asteroid with only its default initial silver has room for this pack in any space type. For an already initialized asteroid, check its live balance before buying. Compare the chain amount, which is the display silver times 1000, with the planet's chain silver and chain cap.
 
-The player still pays the full quoted price. `BuySilverSystem` sends `price × burnBps / 10000`, rounded down, to `0x000000000000000000000000000000000000dEaD`, and injects the remainder. The remainder is split by the stake already in the pool, including this wallet's own stake. Deploy writes `burnBps` 5000. The namespace owner changes it with `df__updateSilverBurnBps`, and the value must be 0 through 10000. 0 injects the whole payment. 10000 burns the whole payment and does not call `injectRewards`. The call the player sends is still World `df__buySilver`. The `df` system runs by a normal call, so the token is pulled by `BuySilverSystem`, not by the World. Before either transaction, run the [purchase preflight](nutbox.md#verify-a-buy-before-signing) to verify the live spender, payment token, and on-chain quote. The call also reverts when the player is not registered, when this wallet is not the owner, when the junk owner differs, when `addJunkTick` is 0, when the silver would pass the cap, or when the pool or payment token is unset. It also reverts when the remainder is above 0 and the pool's total stake is 0. A remainder of 0 does not need stakers.
+When total score stake is zero the entire payment goes to the community calculator for 168-hour release. Otherwise apply the current owner-configured burnBps (0–10000, initially 2000) and inject the remainder into the game pool. The first staker receives no retroactive game injection.
 
-Withdrawing silver or materials requires a spacetime rip that this wallet both owns and has registered. The amount must be at least one fifth of the cap: `cap ≤ amount × 5`. For silver the cap is `silverCap`. For a material the cap is also `silverCap`.
+Withdrawing silver or materials requires a spacetime rip that this wallet both owns and has registered. The amount must be at least 10% of its own cap (`cap ≤ amount × 10`, rounded up in raw units). For silver the cap is `silverCap`. For a material the cap is also `silverCap`.
 
-Silver withdrawn adds that chain amount to `PlayerScore` and to the pool stake. Materials add the chain amount multiplied by the factor below, from 100× to 600×. Apply the factor directly with no division by 100. The same number is added to the guild's silver counter when this wallet is in a guild. That guild counter is not pool stake.
+Silver adds its withdrawn amount. Materials use the multipliers below. Without a staked NFT, withdrawals only increase PlayerScore. Staking immediately deposits the beneficiary’s current score. Subsequent conversions add the difference. Withdrawal at any time clears shares and preserves points and pending rewards. Restaking earns only from reentry.
 
 | Id  | Material          | Page name | Multiplier |
 | --- | ----------------- | --------- | ---------- |
@@ -208,7 +210,7 @@ A zero delta does not call the pool. The pool receives the increment, not the cu
 
 `depositFromGame` adds the increment to this wallet's stake and to the total. Stake only increases. Pending injected AIPRO is this wallet's share of what has been injected since its last update. Pending community AIPRO is its share of the community release. Both are 0 when nothing has been injected. Read both from the pool. Do not invent an emission rate. `claimExternalRewards` pays the injected pending and leaves the stake in place. Community rewards are claimed from the community contract. Claiming does not require the NFT to be in the locker.
 
-Buying silver burns `burnBps` of the payment and injects the remainder. The injected part is split by the stake already in the pool, including this wallet's own stake. The burned part does not come back on claim.
+When total score stake is zero the entire payment goes to the community calculator for 168-hour release. Otherwise apply the current owner-configured burnBps (0–10000, initially 2000) and inject the remainder into the game pool. The first staker receives no retroactive game injection.
 
 One game is one world and the pool bound to that world. `PlayerScore` starts at 0. The pool accepts score deposits from that world. One claim pays this wallet's pending balance in that pool. Closing the community pool leaves rewards already credited claimable and stops later hourly releases from entering it. Buy-silver injection does not look at whether the community pool is closed. `burnBps` of 10000 burns the whole payment. Read `getUserStakedAmount`.
 
@@ -218,4 +220,4 @@ Artifacts change one planet's defense, range, speed, or energy, or reveal and de
 
 A guild lets members reinforce each other instead of fighting. The World sets the creation fee in `GuildConfig.createFee` and routes it the same way as junk purchases. Read the current fee and ask the owner before paying. Guild actions and permissions are in [actions.md](actions.md#guild).
 
-Reveal publishes coordinates. The cooldown is 14400 stored ticks. A reveal does not move energy, silver, or stake. Recall is allowed during the first half of a trip and returns a fleet with half the energy and half the silver. While the ticker is paused at 0, a fleet sent at tick 0 can be recalled. Both calls are in [actions.md](actions.md).
+Reveal publishes coordinates. The cooldown is 14400 stored ticks. Recall requires a running World and strictly less than half the journey elapsed when settled. A return trip takes the elapsed outbound time and carries half the energy, silver and materials, rounded down, and the original artifact. See [actions.md](actions.md).

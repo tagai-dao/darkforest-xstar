@@ -9,7 +9,7 @@ const source = readFileSync(join(client, "src/Shared/hashing/mimcConstants.ts"),
 const constants = [...source.matchAll(/"(\d+)"/g)].map((match) => match[1]);
 if (constants.length !== 999) throw Error("Expected 999 MiMC constants");
 
-const output = "/private/tmp/df-fast-mine-31337";
+const output = process.env.DF_MINER_DIR || "/private/tmp/df-fast-mine-31337";
 mkdirSync(output, { recursive: true });
 const constantsPath = join(output, "mimc-constants.txt");
 const binary = join(output, "hash-worker");
@@ -20,7 +20,8 @@ const compiled = spawnSync("clang++", [
 ], { encoding: "utf8" });
 if (compiled.status !== 0) throw Error(compiled.stderr || "hash worker compilation failed");
 
-const verified = spawnSync(binary, [constantsPath], {
+// Fixed known-answer vector for the compiler self-test only.
+const verified = spawnSync(binary, [constantsPath, "1729"], {
   input: "0 73616 -34400 16\n",
   encoding: "utf8",
 });

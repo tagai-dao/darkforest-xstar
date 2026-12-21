@@ -17,7 +17,9 @@ const CHAIN = 31337;
 const MULTICALL = "0xcA11bde05977b3631167028862bE2a173976CA11";
 const MULTICALL_HASH =
   "0xd5c15df687b16f2ff992fc8d767b4216323184a2bbc6ee2f9c398c318e770891";
-const PASS = "0x103A3b128991781EE2c8db0454cA99d67b257923";
+
+const BLS_FIELD =
+  52435875175126190479447740508185965837690552500527637822603658699938581184513n;
 const FIELD =
   21888242871839275222246405745257275088548364400416034343698204186575808495617n;
 const client = new URL("../../", import.meta.url);
@@ -32,12 +34,6 @@ const worldAbi = new utils.Interface(
 const multicallAbi = new utils.Interface([
   "function aggregate3(tuple(address target, bool allowFailure, bytes callData)[] calls) payable returns (tuple(bool success, bytes returnData)[])",
   "function getEthBalance(address) view returns (uint256)",
-]);
-const passAbi = new utils.Interface([
-  "function activeWorld() view returns (address)",
-  "function activeSeason() view returns (uint256)",
-  "function isSeasonOpen() view returns (bool)",
-  "function isPlayerInActiveSeason(address) view returns (bool)",
 ]);
 const storeAbi = new utils.Interface([
   "function getRecord(bytes32, bytes32[]) view returns (bytes, bytes32, bytes)",
@@ -102,7 +98,7 @@ export function fixedBlockReader(request, blockTag, world) {
   if (!/^0x[0-9a-f]+$/i.test(blockTag))
     throw new Error("Expected a fixed block number");
   const allowedTargets = new Set(
-    [world, PASS, MULTICALL].map((a) => a.toLowerCase()),
+    [world, MULTICALL].map((a) => a.toLowerCase()),
   );
   return async function batch(calls) {
     const decoded = [];
@@ -367,33 +363,11 @@ export async function readWorldBoundary(world, request = rpc) {
   };
 }
 
-async function takeSnapshot(save) {
-  const { player, world, season } = save;
-  if (number(await rpc("eth_chainId")) !== CHAIN)
-    throw new Error("Wrong chain");
-  const block = await rpc("eth_getBlockByNumber", ["latest", false]);
-  const batch = await verifiedBatch(block.number, world);
+export function roundSnapshotCalls(world, player) {
   const record = (name, keys) => recordCall(world, name, keys);
-  const [
-    [activeWorld],
-    [activeSeason],
-    [open],
-    [joined],
-    [balance],
-    [ticker],
-    [circle],
-    [universe],
-    [snark],
-    [fee],
-    [used],
-    [limit],
-    [junkConfig, , junkLevels],
-    [spawn],
-  ] = await batch([
-    ...["activeWorld", "activeSeason", "isSeasonOpen"].map((method) =>
-      call(PASS, passAbi, method),
-    ),
-    call(PASS, passAbi, "isPlayerInActiveSeason", [player]),
+  return [
+    call(world, worldAbi, "df__gameEnded"),
+    call(world, worldAbi, "df__proofField"),
     call(MULTICALL, multicallAbi, "getEthBalance", [player]),
     ...[
       "Ticker",
@@ -405,15 +379,31 @@ async function takeSnapshot(save) {
     ...["PlayerJunk", "PlayerJunkLimit", "JunkConfig", "SpawnPlanet"].map(
       (name) => record(name, name === "JunkConfig" ? [] : [word(player)]),
     ),
-  ]);
-  if (
-    !open ||
-    !joined ||
-    activeWorld !== world ||
-    number(activeSeason) !== season
-  ) {
-    throw new Error("Wallet is not in the saved world's active season");
-  }
+  ];
+}
+
+async function takeSnapshot(save) {
+  const { player, world } = save;
+  if (number(await rpc("eth_chainId")) !== CHAIN)
+    throw new Error("Wrong chain");
+  const block = await rpc("eth_getBlockByNumber", ["latest", false]);
+  const batch = await verifiedBatch(block.number, world);
+  const record = (name, keys) => recordCall(world, name, keys);
+  const [
+    [ended],
+    [field],
+    [balance],
+    [ticker],
+    [circle],
+    [universe],
+    [snark],
+    [fee],
+    [used],
+    [limit],
+    [junkConfig, , junkLevels],
+    [spawn],
+  ] = await batch(roundSnapshotCalls(world, player));
+  if (ended) throw new Error("Game ended");
   if (!save.points.some((p) => "0x" + p.hash === spawn))
     throw new Error("On-chain home is missing from the save");
   if (!Buffer.from(junkConfig.slice(2), "hex")[0])
@@ -431,7 +421,11 @@ async function takeSnapshot(save) {
   const innerRadius = projectedInnerRadius(circle, elapsed);
   const radius = number(bytes(universe, 16).readBigUInt64BE(8));
   const config = bytes(snark, 34);
+  const modulus = BigInt(field.toString());
+  if (modulus !== FIELD && modulus !== BLS_FIELD)
+    throw new Error("Unexpected proof field");
   const proofConfig = {
+    bls: modulus === BLS_FIELD,
     PLANETHASH_KEY: String(config.readBigUInt64BE(0)),
     BIOMEBASE_KEY: String(config.readBigUInt64BE(8)),
     SPACETYPE_KEY: String(config.readBigUInt64BE(16)),
@@ -654,7 +648,10 @@ export async function checkPlanOwnership(plan, tx) {
     return;
   }
 
-  const [, input] = worldAbi.decodeFunctionData("df__move", tx.data);
+  const move = worldAbi.parseTransaction({ data: tx.data });
+  if (!["df__move", "df__moveBls"].includes(move.name))
+    throw new Error("Expected fleet movement");
+  const [, input] = move.args;
   const targetCall = isInitialized
     ? at(targetId)
     : call(tx.to, worldAbi, "df__readPlanet(uint256,uint256,uint256)", [
@@ -750,7 +747,45 @@ export function readEvacuationReceipt(receipt, tx, action) {
   throw new Error("Confirmed evacuation receipt has no matching fleet");
 }
 
-async function prove(circuit, inputs, expected) {
+async function prove(circuit, inputs, expected, bls) {
+  if (bls) {
+    const { groth16 } = await import(
+      new URL("public/zk/bls12-381/snarkjs.mjs", client).href
+    );
+    const path = new URL("public/zk/bls12-381/", client);
+    const { proof, publicSignals } = await groth16.fullProve(
+      inputs,
+      await readFile(new URL(circuit + ".wasm", path)),
+      circuit === "move"
+        ? Buffer.concat(
+            await Promise.all(
+              ["move.zkey.0", "move.zkey.1"].map((name) =>
+                readFile(new URL(name, path)),
+              ),
+            ),
+          )
+        : await readFile(new URL(circuit + ".zkey", path)),
+    );
+    if (
+      publicSignals.length !== expected.length ||
+      publicSignals.some(
+        (v, i) =>
+          expected[i] !== undefined && BigInt(v) !== BigInt(expected[i]),
+      )
+    )
+      throw new Error("Proof public signals do not match the planned action");
+    const words = [
+      ...proof.pi_a.slice(0, 2),
+      ...proof.pi_b.slice(0, 2).flat(),
+      ...proof.pi_c.slice(0, 2),
+    ];
+    return {
+      proof:
+        "0x" +
+        words.map((v) => BigInt(v).toString(16).padStart(128, "0")).join(""),
+      publicSignals,
+    };
+  }
   // The client ships a browser bundle. Run its curve engine in single-threaded mode in Node.
   const source = await readFile(
     new URL("public/snarkjs.min.js", client),
@@ -813,9 +848,6 @@ async function prove(circuit, inputs, expected) {
   };
 }
 
-const fieldCoordinate = (coordinate) =>
-  ((BigInt(coordinate) + FIELD) % FIELD).toString();
-
 export async function prepareAction(snapshot, action) {
   const {
     PLANETHASH_KEY,
@@ -824,7 +856,11 @@ export async function prepareAction(snapshot, action) {
     SCALE,
     xMirror,
     yMirror,
+    bls,
   } = snapshot.proofConfig;
+  const modulus = bls ? BLS_FIELD : FIELD;
+  const fieldCoordinate = (coordinate) =>
+    ((BigInt(coordinate) + modulus) % modulus).toString();
   const { from, target, sent, proofDistance } = action;
   if (from && !canSendRoute(from, target)) {
     throw new Error(
@@ -853,8 +889,9 @@ export async function prepareAction(snapshot, action) {
         xMirror,
         yMirror,
       ],
+      bls,
     );
-    data = worldAbi.encodeFunctionData("df__addJunk", [
+    data = worldAbi.encodeFunctionData(bls ? "df__addJunkBls" : "df__addJunk", [
       "0x" + target.hash,
       publicSignals[1],
       proof,
@@ -888,14 +925,23 @@ export async function prepareAction(snapshot, action) {
         targetDistFromOriginSquare: String(square),
       },
       signals,
+      bls,
     );
-    data = worldAbi.encodeFunctionData("df__move", [
+    data = worldAbi.encodeFunctionData(bls ? "df__moveBls" : "df__move", [
       proof,
       signals,
       sent,
       action.silver ?? 0,
       0,
-      action.materials ?? [],
+      ...(bls
+        ? [
+            0,
+            utils.defaultAbiCoder.encode(
+              ["tuple(uint8 resourceId,uint256 amount)[]"],
+              [action.materials ?? []],
+            ),
+          ]
+        : [action.materials ?? []]),
     ]);
   }
   const tx = {

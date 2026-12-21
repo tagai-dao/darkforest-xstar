@@ -11,29 +11,30 @@ import {
   TowardsCenterPattern,
   TowardsCenterPatternV2,
 } from "../../packages/client/src/Backend/Miner/MiningPatterns.ts";
-import {
-  LOCATION_ID_UB,
-  MIN_CHUNK_SIZE as side,
-} from "../../packages/client/src/Frontend/Utils/constants.ts";
+import { MIN_CHUNK_SIZE as side } from "../../packages/client/src/Frontend/Utils/constants.ts";
 import {
   mimcHash,
+  planetField,
   perlin,
 } from "../../packages/client/src/Shared/hashing/index.ts";
 import { openBoardWriter } from "./board-writer.mjs";
 
+import { roundMap } from "./round-map.mjs";
+
 const worldRadius = 100000;
 
 function workerLoop() {
-  const cutoff = LOCATION_ID_UB.divide(16384);
-  const hash = mimcHash(20261119);
+  const cutoff = planetField(roundMap.bls).divide(16384);
+  const hash = mimcHash(roundMap.planetHashKey, roundMap.bls);
   const space = {
-    key: 20261120,
-    scale: 8192,
+    key: roundMap.spaceTypeKey,
+    bls: roundMap.bls,
+    scale: roundMap.perlinLengthScale,
     mirrorX: false,
     mirrorY: false,
     floor: true,
   };
-  const biome = { ...space, key: 20261121 };
+  const biome = { ...space, key: roundMap.biomeBaseKey };
   parentPort.on("message", ({ x, y, s }) => {
     const planets = [];
     for (let px = x; px < x + s; px += 1) {
@@ -96,10 +97,28 @@ async function explore() {
   )
     throw new Error("Invalid radius, core count, chunk limit or duration");
 
+  const game = JSON.parse(await readFile(resolve(wallet, "game.json"), "utf8"));
+  if (
+    game.chainId !== roundMap.chainId ||
+    game.world?.toLowerCase() !== roundMap.world
+  )
+    throw new Error(
+      "Save belongs to another World. Use this round's wallet folder.",
+    );
   const homes = JSON.parse(
     await readFile(resolve(wallet, "homeLocations.json"), "utf8"),
   );
   if (!homes[0]?.coords) throw new Error("The wallet has no saved home");
+  const home = homes[0];
+  const { x, y } = home.coords;
+  if (
+    !Number.isSafeInteger(x) ||
+    !Number.isSafeInteger(y) ||
+    mimcHash(roundMap.planetHashKey, roundMap.bls)(x, y)
+      .toString(16)
+      .padStart(64, "0") !== home.hash?.toLowerCase().replace(/^0x/, "")
+  )
+    throw new Error("Saved home does not match this round's map");
   if (values.center !== undefined && !/^-?\d+,-?\d+$/.test(values.center)) {
     throw new Error("Use --center=x,y with integer coordinates");
   }

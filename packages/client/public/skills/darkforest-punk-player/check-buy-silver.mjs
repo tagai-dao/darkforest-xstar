@@ -15,7 +15,7 @@ const ZERO_WORD = "0x" + "0".repeat(64);
 const MAX_UINT = 2n ** 256n - 1n;
 const AIPRO_UNITS = 10n ** 18n;
 const SILVER_UNITS = 1000n;
-const BUY_SIGNATURE = "buySilver(uint256,uint8)";
+const BUY_SIGNATURE = "buySilver(uint256,uint8,uint256,uint256)";
 const QUOTE_SIGNATURE = "quoteBuySilver(uint256,uint8)";
 const AGGREGATE_SIGNATURE = "aggregate3((address,bool,bytes)[])";
 
@@ -146,6 +146,15 @@ function validateOrder(order) {
   );
   const price = uint(order.priceWei, "priceWei");
   const priceWhole = uint(order.priceWhole, "priceWhole");
+  const maxPrice = uint(order.maxPriceWei, "maxPriceWei");
+  requireValue(
+    maxPrice === price,
+    "Price cap must match the approved order price",
+  );
+  requireValue(
+    Number.isSafeInteger(order.deadline) && order.deadline > 0,
+    "Invalid deadline",
+  );
   const silverDisplay = uint(order.silverDisplay, "silverDisplay");
   requireValue(
     price > 0n && priceWhole * AIPRO_UNITS === price && silverDisplay > 0n,
@@ -153,8 +162,8 @@ function validateOrder(order) {
   );
   return {
     planet,
-    price,
-    priceWhole,
+    maxPrice,
+    deadline: order.deadline,
     silverDisplay,
     tier: order.tier,
     entryFee: uint(order.entryFeeWei, "entryFeeWei"),
@@ -165,7 +174,10 @@ function validateOrder(order) {
 
 async function requireContractCode(rpc, target, blockNumber, label) {
   const code = await rpc("eth_getCode", [target, blockNumber]);
-  requireValue(hexData(code) && code !== "0x", `Missing ${label} contract code`);
+  requireValue(
+    hexData(code) && code !== "0x",
+    `Missing ${label} contract code`,
+  );
   return code;
 }
 
@@ -195,6 +207,57 @@ async function aggregate(rpc, blockNumber, calls) {
   return rows.map(([, data]) => data);
 }
 
+export {
+  address,
+  aggregate,
+  cast,
+  createRpc,
+  decode,
+  recordAddress,
+  recordCall,
+  requireContractCode,
+  requireValue,
+  resourceId,
+  routeKey,
+  staticRecord,
+  uint,
+};
+
+export async function worldSnapshot(rpc) {
+  return verifiedSnapshot(rpc, CHAIN_ID, WORLD);
+}
+export async function verifiedSnapshot(rpc, chainId, world) {
+  requireValue(
+    (await rpc("eth_chainId", [])) === "0x" + chainId.toString(16),
+    chainId === CHAIN_ID
+      ? "RPC chain does not match BSC"
+      : "RPC chain does not match local fork",
+  );
+
+  const block = await rpc("eth_getBlockByNumber", ["latest", false]);
+  requireValue(
+    block &&
+      typeof block.number === "string" &&
+      /^0x(?:0|[1-9a-f][0-9a-f]*)$/i.test(block.number) &&
+      hexData(block.hash, 32),
+    "Could not anchor a World snapshot",
+  );
+  const blockNumber = block.number;
+  const code = await requireContractCode(
+    rpc,
+    MULTICALL3,
+    blockNumber,
+    "Multicall3",
+  );
+  requireValue(
+    cast("keccak", code) === MULTICALL3_CODE_HASH,
+    "Invalid Multicall3 runtime bytecode on BSC",
+  );
+  await requireContractCode(rpc, world, blockNumber, "World");
+
+  return block;
+}
+
 export async function verifyBuySilverOrder({
   order,
   player,
@@ -207,47 +270,55 @@ export async function verifyBuySilverOrder({
     signerChainId === CHAIN_ID,
     "Active signer chain does not match BSC",
   );
-  requireValue(
-    (await rpc("eth_chainId", [])) === "0x38",
-    "RPC chain does not match BSC",
-  );
-
-  const block = await rpc("eth_getBlockByNumber", ["latest", false]);
-  requireValue(
-    block &&
-      typeof block.number === "string" &&
-      /^0x(?:0|[1-9a-f][0-9a-f]*)$/i.test(block.number) &&
-      hexData(block.hash, 32),
-    "Could not anchor a World snapshot",
-  );
+  const block = await worldSnapshot(rpc);
   const blockNumber = block.number;
-  const code = await requireContractCode(rpc, MULTICALL3, blockNumber, "Multicall3");
-  requireValue(
-    cast("keccak", code) === MULTICALL3_CODE_HASH,
-    "Invalid Multicall3 runtime bytecode on BSC",
-  );
-  await requireContractCode(rpc, WORLD, blockNumber, "World");
 
+  requireValue(
+    typeof block.timestamp === "string" &&
+      /^0x[0-9a-f]+$/i.test(block.timestamp),
+    "Missing block timestamp",
+  );
+  const remaining = BigInt(intent.deadline) - BigInt(block.timestamp);
+  requireValue(remaining >= 0n, "Silver order expired. Request a new quote.");
+  requireValue(remaining <= 300n, "Silver deadline exceeds five minutes");
   const worldBuy = "df__" + BUY_SIGNATURE;
   const worldQuote = "df__" + QUOTE_SIGNATURE;
-  const [configData, feeData, systemData, buyRoute, quoteRoute, quoteData] =
-    await aggregate(rpc, blockNumber, [
-      recordCall(DFX_STAR),
-      recordCall(ENTRY_FEE),
-      recordCall(SYSTEMS, [BUY_SYSTEM]),
-      recordCall(SELECTORS, [routeKey(worldBuy)]),
-      recordCall(SELECTORS, [routeKey(worldQuote)]),
-      [
-        WORLD,
-        cast(
-          "calldata",
-          worldQuote,
-          intent.planet.toString(),
-          intent.tier.toString(),
-        ),
-      ],
-    ]);
+  const [
+    configData,
+    feeData,
+    systemData,
+    buyRoute,
+    quoteRoute,
+    quoteData,
+    tickerData,
+    ended,
+  ] = await aggregate(rpc, blockNumber, [
+    recordCall(DFX_STAR),
+    recordCall(ENTRY_FEE),
+    recordCall(SYSTEMS, [BUY_SYSTEM]),
+    recordCall(SELECTORS, [routeKey(worldBuy)]),
+    recordCall(SELECTORS, [routeKey(worldQuote)]),
+    [
+      WORLD,
+      cast(
+        "calldata",
+        worldQuote,
+        intent.planet.toString(),
+        intent.tier.toString(),
+      ),
+    ],
+    recordCall(resourceId("tb", "df", "Ticker")),
+    [WORLD, cast("calldata", "df__gameEnded()")],
+  ]);
+  const ticker = staticRecord(tickerData, 25, "Ticker");
+  requireValue(
+    ticker.endsWith("00") && ended === ZERO_WORD,
+    "World paused or ended",
+  );
   const config = staticRecord(configData, 102, "DFXStarConfig");
+  const pool = recordAddress(config, 0, "score pool");
+  const burnBps = parseInt(config.slice(-4), 16);
+  requireValue(burnBps <= 10000, "Invalid burn rate");
   const paymentToken = recordAddress(config, 20, "configured payment token");
   const configuredSpender = recordAddress(config, 80, "configured spender");
   const system = staticRecord(systemData, 21, "Systems");
@@ -275,20 +346,38 @@ export async function verifyBuySilverOrder({
     quoteData,
   ).map(BigInt);
   requireValue(
-    price === intent.price && silver === intent.silverDisplay * SILVER_UNITS,
-    "Order does not match the live World quote",
+    price > 0n &&
+      price <= intent.maxPrice &&
+      price % AIPRO_UNITS === 0n &&
+      silver === intent.silverDisplay * SILVER_UNITS,
+    `Invalid live World quote (price ${price} wei, maximum ${intent.maxPrice} wei, silver ${silver}). Request a fresh order.`,
   );
 
   await requireContractCode(rpc, spender, blockNumber, "registered spender");
   await requireContractCode(rpc, paymentToken, blockNumber, "payment token");
-  const [binding, balance, allowance] = await aggregate(rpc, blockNumber, [
-    [spender, cast("calldata", "trustedWorld()")],
-    [paymentToken, cast("calldata", "balanceOf(address)", buyer)],
+  const [binding, balance, allowance, poolWorld, totalStake] = await aggregate(
+    rpc,
+    blockNumber,
     [
-      paymentToken,
-      cast("calldata", "allowance(address,address)", buyer, spender),
+      [spender, cast("calldata", "trustedWorld()")],
+      [paymentToken, cast("calldata", "balanceOf(address)", buyer)],
+      [
+        paymentToken,
+        cast("calldata", "allowance(address,address)", buyer, spender),
+      ],
+      [pool, cast("calldata", "world()")],
+      [pool, cast("calldata", "getTotalStakedAmount()")],
     ],
-  ]);
+  );
+  requireValue(
+    hexData(poolWorld, 32) &&
+      address(decode("world()(address)", poolWorld)[0], "score pool World") ===
+        WORLD,
+    "Wrong score pool World",
+  );
+  requireValue(hexData(totalStake, 32), "Missing total stake");
+  const empty = BigInt(totalStake) === 0n;
+  const burn = empty ? 0n : (price * BigInt(burnBps)) / 10000n;
   requireValue(
     hexData(binding, 32) &&
       address(
@@ -321,17 +410,47 @@ export async function verifyBuySilverOrder({
     planetHash: intent.planet.toString(),
     tier: intent.tier,
     priceWei: price.toString(),
-    priceWhole: intent.priceWhole.toString(),
+    priceWhole: (price / AIPRO_UNITS).toString(),
+    maxPriceWei: intent.maxPrice.toString(),
+    deadline: intent.deadline,
+    buyCalldata: cast(
+      "calldata",
+      worldBuy,
+      intent.planet.toString(),
+      intent.tier.toString(),
+      intent.maxPrice.toString(),
+      String(intent.deadline),
+    ),
     silverDisplay: intent.silverDisplay.toString(),
     entryFeeWei: entryFee.toString(),
     balanceWei: balanceWei.toString(),
     allowanceWei: allowanceWei.toString(),
+    distributionAtBlock: {
+      pool,
+      burnBps,
+      totalStaked: BigInt(totalStake).toString(),
+      communityWei: empty ? price.toString() : "0",
+      burnedWei: burn.toString(),
+      poolWei: empty ? "0" : (price - burn).toString(),
+    },
   };
 }
 
 function createRpc(endpoint) {
   const url = new URL(endpoint);
   requireValue(url.protocol === "https:", "Use a BSC HTTPS RPC endpoint");
+  return rpcTransport(url);
+}
+
+export function createLocalMarketRpc(endpoint) {
+  requireValue(
+    /^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/.test(endpoint),
+    "Expected trusted loopback fork RPC",
+  );
+  return rpcTransport(new URL(endpoint));
+}
+
+function rpcTransport(url) {
   let id = 0;
   return async (method, params) => {
     const requestId = ++id;

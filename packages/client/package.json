@@ -10,7 +10,7 @@
     "dev": "pnpm sync:skill && wait-port localhost:8545 && vite",
     "format": "prettier --write .",
     "preview": "vite preview",
-    "test": "vitest run",
+    "test": "vitest run src && node --test scripts/*.node-test.mjs scripts/early-center/early-center.test.mjs",
     "lint": "pnpm lint:eslint && pnpm lint:typecheck",
     "lint:eslint": "eslint .",
     "lint-fix": "pnpm lint-fix:eslint",

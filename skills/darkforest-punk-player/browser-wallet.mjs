@@ -166,6 +166,7 @@ if (command === "create") {
     code: delegate.slice(-8).toUpperCase(),
     expires: new Date(pair.grantUntil * 1000).toISOString(),
     requestedBNB: formatEther(BigInt(pair.funding)),
+    gameplayScope: "Includes clearing junk, abandoning owned planets carrying artifacts with fleets, charging, activating and shutting down artifacts, and pink bomb destruction.",
     current,
   });
   prepare("registerDelegation", [

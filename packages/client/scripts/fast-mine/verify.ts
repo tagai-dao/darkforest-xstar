@@ -1,14 +1,18 @@
 import { spawnSync } from "node:child_process";
-import bigInt from "big-integer";
-import { mimcHash } from "../../src/Shared/hashing/index.ts";
 
-const bin = "/private/tmp/df-fast-mine-31337/hash-worker";
-const constants = "/private/tmp/df-fast-mine-31337/mimc-constants.txt";
-const threshold = bigInt(
-  "21888242871839275222246405745257275088548364400416034343698204186575808495617",
-).divide(16384);
-const hash = mimcHash(1729);
+import { mimcHash, planetField } from "../../src/Shared/hashing/index.ts";
+
+const output = process.env.DF_MINER_DIR || "/private/tmp/df-fast-mine-31337";
+const bin = output + "/hash-worker";
+const constants = output + "/mimc-constants.txt";
+const bls = process.argv.includes("--bls");
+const threshold = planetField(bls).divide(16384);
+const key = Number(process.argv[2]);
+if (!Number.isSafeInteger(key) || key < 1)
+  throw Error("Pass the current World planetHashKey");
+const hash = mimcHash(key, bls);
 const chunks = [
+  [76048, -6016],
   [77216, 3744],
   [75000, 0],
   [68000, 12000],
@@ -17,10 +21,14 @@ const chunks = [
   [-76000, -1000],
   ...Array.from({ length: 14 }, (_, i) => [76000 - i * 80, 3400 + i * 16]),
 ];
-const result = spawnSync(bin, [constants], {
-  input: chunks.map(([x, y], i) => `${i} ${x} ${y} 16`).join("\n") + "\n",
-  encoding: "utf8",
-});
+const result = spawnSync(
+  bin,
+  [constants, String(key), ...(bls ? ["--bls"] : [])],
+  {
+    input: chunks.map(([x, y], i) => `${i} ${x} ${y} 16`).join("\n") + "\n",
+    encoding: "utf8",
+  },
+);
 if (result.status !== 0) throw Error(result.stderr);
 const lines = result.stdout.trim().split("\n").map(JSON.parse);
 if (lines.length !== chunks.length) throw Error("chunk count mismatch");

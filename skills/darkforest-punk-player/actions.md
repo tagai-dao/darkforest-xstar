@@ -12,7 +12,7 @@ The `strategy` field is the current filename, such as `aggressive.md`. An order 
 
 A pasted order is the owner's own call. Write its line after the receipt with `time`, `action`, `detail`, and `tx`, and `to` on a move. `detail` carries every parameter the block carried, so the owner can read what was sent without opening the block. Write amounts in display units: a chain amount in the block divided by 1000, and `pendingWei` or a price in wei divided by 10^18 as AIPRO. `valueWei` on a junk purchase divided by 10^18 is BNB. Do not write `circuit`, a proof, or `entryFeeWei`.
 
-Write a planet as `(x, y)` so the page can jump to it. A block that carries coordinates in `circuit` gives them as field elements. A value above half of `21888242871839275222246405745257275088548364400416034343698204186575808495617` is a negative coordinate: subtract that number. When the block has no coordinates, use them from a planet file this turn already read, such as `owned.json` or `homeLocations.json`. If none has that planet, write its `planetHashHex`.
+Write a planet as `(x, y)` so the page can jump to it. A block that carries coordinates in `circuit` gives them as field elements. Read [Proof system](SKILL.md#proof-system) first. A value above half of the selected field modulus is a negative coordinate. Subtract that modulus. Use the BLS proof bytes and BLS call names for all BLS actions below. When the block has no coordinates, use them from a planet file this turn already read, such as `owned.json` or `homeLocations.json`. If none has that planet, write its `planetHashHex`.
 
 | Order                          | `action`                                                                    | `detail`                                                                                                                                                                                   |
 | ------------------------------ | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -54,6 +54,7 @@ These are the player calls. `legacyMove`, `legacyUpgradePlanet`, `legacyRevealLo
 | Stake an AIPRO NFT                  | NFT `approve`, locker `stake` in [SKILL.md](SKILL.md)                | yes            |
 | Register, spawn                     | `df__registerPlayer`, `df__spawnPlayer` in [home.md](home.md)        | no             |
 | Rename                              | `df__changePlayerName`                                               | no             |
+| Authorize separate burner | `df__authorizeBurnerFor` | no |
 | Change burner                       | `df__changeBurnerWallet`                                             | no             |
 | Move                                | `df__move`                                                           | no             |
 | Recall a fleet                      | `df__revertMove`                                                     | no             |
@@ -78,9 +79,9 @@ Do not call these. They are closed or limited to the namespace owner: `Initializ
 
 ## Move
 
-**Send.** Capture, reinforce, and attack are one World call. Prove with `packages/client/src/Shared/snarks/move.wasm` and `move.zkey`, from `packages/client`, using the browser bundle `packages/client/public/snarkjs.min.js`. Circuit inputs are strings: `x1`, `y1`, `x2`, `y2`, `r` (world radius `100000`), `distMax` (ceil of the distance), `PLANETHASH_KEY` `20261119`, `SPACETYPE_KEY` `20261120`, `SCALE` `8192`, `xMirror` `0`, `yMirror` `0`, `targetDistFromOriginSquare` (`x2^2 + y2^2`).
+**Send.** Capture, reinforce, and attack are one World call. Prove with `packages/client/src/Shared/snarks/move.wasm` and `move.zkey`, from `packages/client`, using the browser bundle `packages/client/public/snarkjs.min.js`. Circuit inputs are strings: `x1`, `y1`, `x2`, `y2`, `r` (world radius `100000`), `distMax` (ceil of the distance), `PLANETHASH_KEY` `roundMap.planetHashKey`, `SPACETYPE_KEY` `roundMap.spaceTypeKey`, `SCALE` `roundMap.perlinLengthScale`, `xMirror` `0`, `yMirror` `0`, `targetDistFromOriginSquare` (`x2^2 + y2^2`).
 
-World `df__move` takes the Groth16 proof, the 11 public signals in this order, then population, silver, artifact id, and a materials array: from hash, to hash, perlin at the destination, world radius, distMax, `20261119`, `20261120`, `8192`, `0`, `0`, destination radius square. It reverts with `PlanetOwnershipMismatch` when the source owner and junk owner differ. The destination's junk owner is not checked.
+World `df__move` takes the Groth16 proof, the 11 public signals in this order, then population, silver, artifact id, and a materials array: from hash, to hash, perlin at the destination, world radius, distMax, `roundMap.planetHashKey`, `roundMap.spaceTypeKey`, `roundMap.perlinLengthScale`, `0`, `0`, destination radius square. It reverts with `PlanetOwnershipMismatch` when the source owner and junk owner differ. The destination's junk owner is not checked.
 
 **Pasted order.** The page copies a `DARKFOREST_MOVE` block when the owner drags from one planet to another. That block is the move to send. Follow [SKILL.md](SKILL.md) under Pasted fleet and send it in the same turn it is read. Use its `circuit` as the prover input, its `population`, `silver`, `artifactId`, and `materials` as the call arguments, and its `entryFeeWei` as the transaction value. `population` is the departure energy. Do not ask for another amount. Do not choose another planet. When `artifactId` is not `0`, the owner selected that artifact and dragged it with the fleet. Do not clear it. Record `to` as `toHashHex`.
 
@@ -100,9 +101,9 @@ World `df__move` takes the Groth16 proof, the 11 public signals in this order, t
 
 ## Buy silver
 
-**Send.** For a strategy buy, create a candidate order in the same format as a pasted order using the selected tier and the planned price within the owner's existing cap. Before either transaction, run the purchase preflight in [nutbox.md](nutbox.md#verify-a-buy-before-signing). It verifies the chain and World, reads the configured token and actual registered spender, checks the spender's World binding, and fetches the on-chain quote and entry fee. The allowance target is the verified spender. If approval is needed, approve the exact verified price and refresh the full preflight after its receipt before calling World `df__buySilver(uint256 planetHash, uint8 tier)`. Skip level 0, spacetime rips, packs that exceed silver capacity, and strategy buys beyond the token balance or remaining AIPRO cap.
+**Send.** For a strategy buy, set maxPriceWei to the approved quoted wei and deadline to the pinned block timestamp plus 300 seconds. Check the maximum against the remaining spending cap. Never change those fields after approval. Create a candidate order in the same format as a pasted order using the selected tier and the planned price within the owner's existing cap. Before either transaction, run the purchase preflight in [nutbox.md](nutbox.md#verify-a-buy-before-signing). It verifies the chain and World, reads the configured token and actual registered spender, checks the spender's World binding, and fetches the on-chain quote and entry fee. The allowance target is the verified spender. If approval is needed, approve the exact verified price and refresh the full preflight after its receipt before calling World `df__buySilver(uint256 planetHash, uint8 tier, uint256 maxPriceWei, uint256 deadline)`. Skip level 0, spacetime rips, packs that exceed silver capacity, and strategy buys beyond the token balance or remaining AIPRO cap.
 
-**Effect.** The contract adds the pack's chain silver, display amount times 1000. The payment token moves from this wallet to `BuySilverSystem`. That system burns `price × burnBps / 10000`, rounded down, to `0x000000000000000000000000000000000000dEaD`, and injects the remainder into the Nutbox pool. Read `burnBps` from `DFXStarConfig`; deploy writes 5000. The call reverts on a spacetime rip, on level 0, for an unknown tier, when this wallet is not registered or not the owner, when the junk owner differs, when `addJunkTick` is 0, or when the added silver would pass the cap. It also reverts when the remainder is above 0 and the pool's total stake is zero. A `burnBps` of 10000 leaves a zero remainder and does not need stakers.
+**Effect.** The planet gains the purchased silver. When total score stake is zero the entire payment goes to the community calculator for 168-hour release. Otherwise apply the current owner-configured burnBps (0–10000, initially 2000) and inject the remainder into the game pool. The first staker receives no retroactive game injection.
 
 **Impact.** Stakers can later claim their share of the injected remainder. The burned part is not claimable. A wallet that owns all of the stake mostly receives that remainder back on claim. The planet's level does not change, so a later pack on the same planet uses the same row unless the frontier has risen. Registering while the stored tick is 0 leaves `addJunkTick` at 0, so buy silver on that planet keeps reverting until a later registration sees a non-zero tick. Record the discounted whole-token amount in `spends.ndjson` and record `buy-silver`.
 
@@ -110,17 +111,17 @@ World `df__move` takes the Groth16 proof, the 11 public signals in this order, t
 
 ## Withdraw silver
 
-**Send.** World `df__withdrawSilver(uint256 planetHash, uint256 amount)`. The amount is chain units, display times 1000, and must be at least one fifth of the silver cap. The planet must be an owned spacetime rip with this wallet as junk owner.
+**Send.** World `df__withdrawSilver(uint256 planetHash, uint256 amount)`. The amount is chain units, display times 1000, and must be at least 10% of the silver cap. The planet must be an owned spacetime rip with this wallet as junk owner.
 
-**Effect.** Silver on the planet falls. `PlayerScore` rises by that amount. The same amount is staked with `depositFromGame`. No AIPRO moves. It reverts when the pool has no code or the World is not a factory admin. Those checks are in [nutbox.md](nutbox.md).
+**Effect.** Silver falls by the amount withdrawn. Without a staked NFT, withdrawals only increase PlayerScore. Staking immediately deposits the beneficiary’s current score. Subsequent conversions add the difference. Withdrawal at any time clears shares and preserves points and pending rewards. Restaking earns only from reentry.
 
-**Impact.** This is how the pool gets its first stake. Until some wallet has done it, a buy whose remainder is above 0 reverts. A larger stake takes a larger share of later injections. If this wallet is in a guild, the guild silver rises by the same amount. Record `withdraw-silver`.
+**Impact.** Record withdraw-silver and update the guild silver total when applicable.
 
 **Pasted order.** The page copies a `DARKFOREST_WITHDRAW_SILVER` block when the owner copies a spacetime-rip silver conversion. That block is the withdrawal to send. Follow [SKILL.md](SKILL.md) under Pasted silver score and send it in the same turn it is read. Use its `planetHash` and `amount` as the call arguments, and its `entryFeeWei` as the transaction value. `amount` is already chain units. Do not ask for another amount. Do not choose another planet. A silver mine cannot take this call.
 
 ## Add junk
 
-**Send.** World `df__addJunk(uint256 planetHash, uint256 biomebase, Proof proof)`. The caller must own the planet after the call settles, as [rules.md](rules.md) describes. The call ticks, applies a due inbound fleet, then checks the owner. A table read that still shows the zero address is the last write, not that check. Compute the settlement off chain and send this call when it leaves this wallet as the owner. Prove with `packages/client/src/Shared/snarks/biomebase.wasm` and `biomebase.zkey`, from `packages/client`, using `packages/client/public/snarkjs.min.js`. Circuit inputs are strings: `x`, `y`, `PLANETHASH_KEY` `20261119`, `BIOMEBASE_KEY` `20261121`, `SCALE` `8192`, `xMirror` `0`, `yMirror` `0`. `biomebase` is the perlin value at that coordinate with key `20261121`. The proof's public signals are the planet hash, that biomebase, `20261119`, `20261121`, `8192`, `0`, `0`. Pass that same biomebase as the second argument. A value of 0 is valid only when the perlin value is 0.
+**Send.** World `df__addJunk(uint256 planetHash, uint256 biomebase, Proof proof)`. The caller must own the planet after the call settles, as [rules.md](rules.md) describes. The call ticks, applies a due inbound fleet, then checks the owner. A table read that still shows the zero address is the last write, not that check. Compute the settlement off chain and send this call when it leaves this wallet as the owner. Prove with `packages/client/src/Shared/snarks/biomebase.wasm` and `biomebase.zkey`, from `packages/client`, using `packages/client/public/snarkjs.min.js`. Circuit inputs are strings: `x`, `y`, `PLANETHASH_KEY` `roundMap.planetHashKey`, `BIOMEBASE_KEY` `roundMap.biomeBaseKey`, `SCALE` `roundMap.perlinLengthScale`, `xMirror` `0`, `yMirror` `0`. `biomebase` is the perlin value at that coordinate with key `roundMap.biomeBaseKey`. The proof's public signals are the planet hash, that biomebase, `roundMap.planetHashKey`, `roundMap.biomeBaseKey`, `roundMap.perlinLengthScale`, `0`, `0`. Pass that same biomebase as the second argument. A value of 0 is valid only when the perlin value is 0.
 
 **Effect.** The level cost is `50, 55, 60, 65, 75, 100, 200, 250, 300, 500` for levels 0 through 9. The call reverts when used junk plus that cost is above the limit. On success this wallet's used junk rises by the cost, this wallet becomes the junk owner, and `addJunkTick` becomes the current tick. A previous junk owner's used junk falls by the same cost. The first registration of an asteroid field initializes its materials. No AIPRO moves.
 
@@ -134,7 +135,7 @@ World `df__move` takes the Groth16 proof, the 11 public signals in this order, t
 
 **Effect.** Used junk falls by that planet's level cost and the junk owner becomes the zero address. When this wallet also owns the planet, the owner becomes the zero address too. Energy and silver stay on the planet.
 
-**Impact.** Clearing a planet this wallet still owns abandons it. Anyone can capture what is left. Clearing a planet someone else owns only returns the quota; they keep the planet and still cannot launch until they register. Record `clear-junk` and say whether the planet was abandoned.
+**Impact.** Clearing a planet this wallet still owns abandons it and permanently resets its upgrades without a silver refund. Move artifacts away first. Anyone can capture what is left. Clearing a planet someone else owns only returns the quota; they keep the planet and still cannot launch until they register. Record `clear-junk` and say whether the planet was abandoned.
 
 **Pasted order.** The page copies a `DARKFOREST_CLEAR_JUNK` block when the owner copies a clear. Follow [SKILL.md](SKILL.md) under Pasted junk clear and send it in the same turn it is read. Call `df__clearJunk` with `planetHash` and attach `entryFeeWei`. There is no proof. When `ownsPlanet` is true, the planet was abandoned.
 
@@ -172,15 +173,15 @@ World `df__move` takes the Groth16 proof, the 11 public signals in this order, t
 
 **Send.** `df__changePlayerName(string newName)` requires a registered player and a name hash nobody owns. `df__changeBurnerWallet(address newBurner)` requires a burner that is not already mapped. Neither spends a token.
 
-**Effect.** The new name or the new burner is saved. The previous name hash and the previous burner mapping are left in place.
+**Effect.** The old name stays reserved. Rotating the burner removes the previous reverse mapping. A separate signing address must first send `df__authorizeBurnerFor(player)` itself. Consent expires after one hour and is consumed at registration or rotation. The burner can revoke pending consent with the zero address. The player can use their own address without consent.
 
-**Impact.** The old name and the old burner address stay taken. A later attempt to reuse either one reverts. Record `rename` or `change-burner`.
+**Impact.** Only the player controls rotation. Check that the old key no longer works. Revoke any independent browser grant separately. Record `rename` or `change-burner` as appropriate.
 
 ## Recall a fleet
 
-**Send.** World `df__revertMove(uint64 moveId, bytes32 toPlanetHash)`. `toPlanetHash` is the destination the fleet is flying toward. The caller must be that fleet's captain, the source must still belong to the captain, and the stored tick must still be in the first half of the trip. The half is `(arrivalTick - departureTick) / 2`, compared with `storedTick - departureTick`. The stored tick is `Ticker.tickNumber`. While the clock is paused that number stays 0, so a fleet sent at tick 0 can be recalled.
+**Send.** Call World `df__revertMove(uint64 moveId, bytes32 toPlanetHash)` with the current destination. The captain must still own the source. Check the running clock and require `2 * (settleTick - departureTick) < arrivalTick - departureTick`. Allow time for confirmation. A paused World rejects recalls.
 
-**Effect.** The fleet leaves the destination queue. A return fleet is pushed onto the source with half the population and half the silver. Materials on that move id are halved. That move id cannot be recalled again.
+**Effect.** The fleet leaves the destination queue. It returns to the source after the elapsed outbound time with its artifact and half the population, silver and materials, rounded down. The same move cannot be recalled twice.
 
 **Impact.** The other half of the energy and silver is gone. The destination no longer has this inbound fleet. Record `revert-move` and set `to` to the source hash the fleet is now returning to.
 
@@ -188,17 +189,27 @@ World `df__move` takes the Groth16 proof, the 11 public signals in this order, t
 
 ## Reveal coordinates
 
-**Send.** Prove with `packages/client/src/Shared/snarks/reveal.wasm` and `reveal.zkey`, from `packages/client`, using `packages/client/public/snarkjs.min.js`. Circuit inputs are strings: `x`, `y`, `PLANETHASH_KEY` `20261119`, `SPACETYPE_KEY` `20261120`, `SCALE` `8192`, `xMirror` `0`, `yMirror` `0`. World `df__revealLocation` takes the Groth16 proof and these 9 public signals, in order: planet hash, perlin, x, y, `20261119`, `20261120`, `8192`, `0`, `0`. x and y are the field elements the circuit uses, including the wrapped form of a negative coordinate.
+**Send.** Prove with `packages/client/src/Shared/snarks/reveal.wasm` and `reveal.zkey`, from `packages/client`, using `packages/client/public/snarkjs.min.js`. Circuit inputs are strings: `x`, `y`, `PLANETHASH_KEY` `roundMap.planetHashKey`, `SPACETYPE_KEY` `roundMap.spaceTypeKey`, `SCALE` `roundMap.perlinLengthScale`, `xMirror` `0`, `yMirror` `0`. World `df__revealLocation` takes the Groth16 proof and these 9 public signals, in order: planet hash, perlin, x, y, `roundMap.planetHashKey`, `roundMap.spaceTypeKey`, `roundMap.perlinLengthScale`, `0`, `0`. x and y are the field elements the circuit uses, including the wrapped form of a negative coordinate.
 
 **Effect.** `RevealedPlanet` stores those coordinates and this wallet as the revealer. The configured cooldown is 14400 stored ticks. A stored last-reveal of 0 counts as never revealed. A reveal while the stored tick is 0 writes 0 again, so the cooldown does not start until a reveal is recorded at a non-zero tick.
 
 **Impact.** Other players and this wallet's later rounds can read the coordinates without mining that chunk. The planet's owner, energy, and junk do not change. Record `reveal`.
 
+## Batch conversion
+
+Use `df__withdrawResources(uint256 planetHash,uint256 silver,uint256[11] amounts)` on the verified World with exactly one current entry fee. The fixed array runs from resource ID 1 to 11. Index 0 is water crystals, index 10 is corrupted crystal. Zero means skip. All amounts and points in the JSON use raw units. To build an order offline for 40 silver, 40 windsteel and 40 pyrosteel:
+
+```bash
+node batch-withdraw.mjs "$PLANET_HASH" "$ENTRY_FEE_WEI" 0=40000 3=40000 9=40000
+```
+
+Require the current chain, World, wallet, active round and registered ownership of the spacetime rip. Check the selector, fee, current stock, capacities, score and NFT status through verified Multicall3 at a single pinned block, including any dependent stages. Require at least one nonzero resource and exactly eleven material slots. Each selected amount must be at least 10% of its own cap and at most its available stock. Reject malformed or duplicate entries. Recompute raw points as silver plus the products of materials and their individual multipliers. Reject a changed quote or score mismatch. Warn only an unstaked player that points stay in the game until they stake an NFT. Simulate the unsigned call from the player, follow wallet authorization, then check the receipt. Record one `withdraw-resources` action with the transaction hash and total score. All items revert together on failure. If this World lacks the selector, report the version mismatch.
+
 ## Withdraw material
 
-**Send.** World `df__withdrawMaterial(uint256 planetHash, uint8 materialType, uint256 amount)`. The planet must be an owned spacetime rip and this wallet must be its junk owner. The amount is chain units and must be at least one fifth of that material's cap. Material ids are 0 unknown, 1 water crystals, 2 living wood, 3 wind steel, 4 aurorium, 5 mycelium, 6 sand glass, 7 cryostone, 8 scrapium, 9 pyrosteel, 10 blackalloy, 11 corrupted crystal.
+**Send.** World `df__withdrawMaterial(uint256 planetHash, uint8 materialType, uint256 amount)`. The planet must be an owned spacetime rip and this wallet must be its junk owner. The amount is chain units and must be at least 10% of that material's cap. Material ids are 0 unknown, 1 water crystals, 2 living wood, 3 wind steel, 4 aurorium, 5 mycelium, 6 sand glass, 7 cryostone, 8 scrapium, 9 pyrosteel, 10 blackalloy, 11 corrupted crystal.
 
-**Effect.** That material on the planet falls by the amount. Score added is `amount * multiplier`, with multipliers 100×, 105×, 110×, 120×, 130×, 150×, 180×, 200×, 250×, 300×, 400×, and 600× for IDs 0 through 11. Apply the factor directly with no division by 100. `PlayerScore` rises by that score and the same delta is staked with `depositFromGame`. No AIPRO moves.
+**Effect.** That material on the planet falls by the amount. Score added is `amount * multiplier`, with multipliers 100×, 105×, 110×, 120×, 130×, 150×, 180×, 200×, 250×, 300×, 400×, and 600× for IDs 0 through 11. Apply the factor directly with no division by 100. `PlayerScore` rises by that score and applies the [NFT settlement rule](nutbox.md). No AIPRO moves.
 
 **Impact.** The score shown on the page rises by the display amount of that score. Stake share rises with it, so later buy-silver payments pay this wallet a larger share. Guild silver rises by the same score when this wallet is in a guild. The material is no longer on the planet to withdraw again. Record `withdraw-material`.
 
@@ -216,7 +227,7 @@ These are two calls. Prospect does not create an artifact. Find does. Send them 
 
 **Find receipt.** Decode the successful find transaction's World-emitted `Store_SetRecord(bytes32,bytes32[],bytes,bytes32,bytes)` for the `df:Artifact` table (`0x7462646600000000000000000000000041727469666163740000000000000000`). Expect one matching record with one key and 28 bytes of packed static data. The key is the new artifact ID as a `uint32`, displayed in decimal. The first two bytes of `staticData` are `artifactIndex` and `rarity`, in that order.
 
-- `artifactIndex` maps 1 to 粉红炸弹, 4 to 布隆过滤器, 5 to 虫洞, and 6 to 火炮.
+- `artifactIndex` maps 1 to 粉红炸弹, 4 to 布隆过滤器, 5 to 虫洞, and 6 to 加农炮.
 - `rarity` maps 1 to 普通, 2 to 稀有, 3 to 史诗, 4 to 传说, and 5 to 神话.
 
 For a receipt with artifact 16777217, index 5 and rarity 1, write the find detail as `(18788, 85911), artifact #16777217 · 普通 虫洞, biomebase 12` when those are the order's coordinates and biomebase. If the expected record or labels are unavailable, record the successful find with the verified details and tell the owner which metadata could not be confirmed.

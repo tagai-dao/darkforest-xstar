@@ -90,6 +90,6 @@ After the choice is clear, run the bundled explorer with those values. Do not as
 }
 ```
 
-`l` contains every planet in that chunk, and may be empty. Chunk `p` is space Perlin. Planet `p` and `b` are floored space and biome Perlin. The published explorer uses the game data for World radius 100000, rarity 16384, hash keys 20261119/20261120/20261121, and Perlin scale 8192. It skips completed squares and squares outside the legal ring based on the point of the square nearest to the origin.
+`l` contains every planet in that chunk, and may be empty. Chunk `p` is space Perlin. Planet `p` and `b` are floored space and biome Perlin. The published explorer uses the game data for World radius 100000, rarity 16384, the proof field, three keys and Perlin scale in [round-map.mjs](round-map.mjs). It skips completed squares and squares outside the legal ring based on the point of the square nearest to the origin.
 
 For the first map records on spawn, see [home.md](home.md). Do not create a separate file per chunk.

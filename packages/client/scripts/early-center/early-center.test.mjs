@@ -10,6 +10,7 @@ import {
   fixedBlockReader,
   readIncomingFleets,
   readMapEvents,
+  roundSnapshotCalls,
   readRpc,
 } from "./early-center.mjs";
 
@@ -595,4 +596,55 @@ test("a full planet reinforces an eligible ally when it has no attack route", ()
   assert.equal(action.target.hash, ally.hash);
   assert.equal(action.sent, source.cap - 1);
   assert.deepEqual(decide([source, { ...ally, level: 0 }]).actions, []);
+});
+
+test("pins proof field, signer balance and map data in the same on-chain batch", async () => {
+  const player = "0x0000000000000000000000000000000000000001";
+  const read = fixedBlockReader(
+    async (method, [tx, block]) => {
+      assert.equal(method, "eth_call");
+      assert.equal(tx.to, multicall);
+      assert.equal(block, "0x321");
+      const [calls] = abi.decodeFunctionData("aggregate3", tx.data);
+      const expected = [
+        [world, utils.id("df__gameEnded()").slice(0, 10)],
+        [world, utils.id("df__proofField()").slice(0, 10)],
+        [multicall, utils.id("getEthBalance(address)").slice(0, 10)],
+        ...Array.from({ length: 9 }, () => [
+          world,
+          utils.id("getRecord(bytes32,bytes32[])").slice(0, 10),
+        ]),
+      ];
+      assert.deepEqual(
+        calls.map((c) => [c.target, c.callData.slice(0, 10)]),
+        expected,
+      );
+      assert.ok(calls.every((c) => !c.allowFailure));
+      const tables = calls
+        .slice(3)
+        .map((c) =>
+          utils.parseBytes32String(
+            "0x" + c.callData.slice(42, 74) + "0".repeat(32),
+          ),
+        );
+      assert.deepEqual(tables, [
+        "Ticker",
+        "InnerCircle",
+        "UniverseConfig",
+        "SnarkConfig",
+        "EntryFee",
+        "PlayerJunk",
+        "PlayerJunkLimit",
+        "JunkConfig",
+        "SpawnPlanet",
+      ]);
+      throw new Error("verified snapshot");
+    },
+    "0x321",
+    world,
+  );
+  await assert.rejects(
+    read(roundSnapshotCalls(world, player)),
+    /verified snapshot/,
+  );
 });

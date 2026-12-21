@@ -40,6 +40,8 @@ const order = {
   tier: 1,
   priceWei: "2500000000000000000000",
   priceWhole: "2500",
+  maxPriceWei: "2500000000000000000000",
+  deadline: 1300,
   silverDisplay: "50",
   entryFeeWei: "1",
   paymentToken: TOKEN,
@@ -53,7 +55,7 @@ function cast(...args) {
 const calldata = (signature, ...args) => cast("calldata", signature, ...args);
 const encoded = (signature, ...args) => cast("abi-encode", signature, ...args);
 const record = (data) => encoded("f(bytes,bytes32,bytes)", data, ZERO, "0x");
-const buySig = cast("sig", "buySilver(uint256,uint8)");
+const buySig = cast("sig", "buySilver(uint256,uint8,uint256,uint256)");
 const quoteSig = cast("sig", "quoteBuySilver(uint256,uint8)");
 
 function fixture(options = {}) {
@@ -69,6 +71,10 @@ function fixture(options = {}) {
     silver = "50000",
     balance = price,
     buyRoute = BUY_SYSTEM + buySig.slice(2),
+    totalStake = "9000",
+    poolWorld = WORLD,
+    paused = false,
+    ended = false,
     failStageOne = false,
     changedBlock = false,
   } = options;
@@ -89,11 +95,15 @@ function fixture(options = {}) {
     record(buyRoute),
     record(BUY_SYSTEM + quoteSig.slice(2)),
     encoded("f(uint256,uint256)", price, silver),
+    record("0x" + "00".repeat(24) + (paused ? "01" : "00")),
+    unsigned(ended ? "1" : "0"),
   ];
   const second = [
     encoded("f(address)", binding),
     unsigned(balance),
     unsigned(7),
+    encoded("f(address)", poolWorld),
+    unsigned(totalStake),
   ];
   const rpc = async (method, params) => {
     asks.push([method, params]);
@@ -103,6 +113,7 @@ function fixture(options = {}) {
       case "eth_getBlockByNumber":
         return {
           number: BLOCK,
+          timestamp: "0x3e8",
           hash: changedBlock && params[0] === BLOCK ? ZERO : HASH,
         };
       case "eth_getCode":
@@ -142,11 +153,28 @@ test("verifies both ordered Multicall stages at the same verified block", async 
     planetHash: order.planetHash,
     priceWei: order.priceWei,
     priceWhole: order.priceWhole,
+    maxPriceWei: order.maxPriceWei,
+    deadline: order.deadline,
+    buyCalldata: calldata(
+      "df__buySilver(uint256,uint8,uint256,uint256)",
+      order.planetHash,
+      "1",
+      order.maxPriceWei,
+      "1300",
+    ),
     tier: order.tier,
     silverDisplay: order.silverDisplay,
     entryFeeWei: order.entryFeeWei,
     balanceWei: order.priceWei,
     allowanceWei: "7",
+    distributionAtBlock: {
+      pool: OTHER,
+      burnBps: 5000,
+      totalStaked: "9000",
+      communityWei: "0",
+      burnedWei: "1250000000000000000000",
+      poolWei: "1250000000000000000000",
+    },
   });
   const routeKey = (sig) => cast("sig", sig).padEnd(66, "0");
   const table = (id, keys = []) =>
@@ -156,7 +184,7 @@ test("verifies both ordered Multicall stages at the same verified block", async 
       "aggregate3((address,bool,bytes)[])",
       `[${calls.map(([target, data]) => `(${target},false,${data})`).join(",")}]`,
     );
-  const buy = "df__buySilver(uint256,uint8)";
+  const buy = "df__buySilver(uint256,uint8,uint256,uint256)";
   const quote = "df__quoteBuySilver(uint256,uint8)";
   assert.deepEqual(asks, [
     ["eth_chainId", []],
@@ -175,6 +203,13 @@ test("verifies both ordered Multicall stages at the same verified block", async 
             [WORLD, table(SELECTORS, [routeKey(buy)])],
             [WORLD, table(SELECTORS, [routeKey(quote)])],
             [WORLD, calldata(quote, order.planetHash, String(order.tier))],
+            [
+              WORLD,
+              table(
+                "0x746264660000000000000000000000005469636b657200000000000000000000",
+              ),
+            ],
+            [WORLD, calldata("df__gameEnded()")],
           ]),
         },
         BLOCK,
@@ -191,6 +226,8 @@ test("verifies both ordered Multicall stages at the same verified block", async 
             [SPENDER, calldata("trustedWorld()")],
             [TOKEN, calldata("balanceOf(address)", PLAYER)],
             [TOKEN, calldata("allowance(address,address)", PLAYER, SPENDER)],
+            [OTHER, calldata("world()")],
+            [OTHER, calldata("getTotalStakedAmount()")],
           ]),
         },
         BLOCK,
@@ -198,6 +235,24 @@ test("verifies both ordered Multicall stages at the same verified block", async 
     ],
     ["eth_getBlockByNumber", [BLOCK, false]],
   ]);
+});
+
+test("an empty DFX pool sends everything to the community regardless of burn rate", async () => {
+  const { rpc } = fixture({ totalStake: "0" });
+  const { distributionAtBlock } = await verifyBuySilverOrder({
+    order,
+    player: PLAYER,
+    signerChainId: 56,
+    rpc,
+  });
+  assert.deepEqual(distributionAtBlock, {
+    pool: OTHER,
+    burnBps: 5000,
+    totalStaked: "0",
+    communityWei: order.priceWei,
+    burnedWei: "0",
+    poolWei: "0",
+  });
 });
 
 test("wrong signer chain, clipboard chain, or clipboard World never reaches RPC", async () => {
@@ -228,9 +283,17 @@ test("wrong signer chain, clipboard chain, or clipboard World never reaches RPC"
 });
 
 for (const [name, options, message, expectedCalls] of [
+  ["paused World", { paused: true }, /World paused or ended/, 1],
+  ["finished World", { ended: true }, /World paused or ended/, 1],
+  ["foreign pool", { poolWorld: OTHER }, /Wrong score pool World/, 2],
   ["RPC chain", { chain: "0xa" }, /RPC chain/, 0],
   ["Multicall3 bytecode", { code: "0x01" }, /Invalid Multicall3/, 0],
-  ["World bytecode", { missingCodeAt: WORLD }, /Missing World contract code/, 0],
+  [
+    "World bytecode",
+    { missingCodeAt: WORLD },
+    /Missing World contract code/,
+    0,
+  ],
   [
     "spender bytecode",
     { missingCodeAt: SPENDER },
@@ -283,5 +346,41 @@ for (const [name, options, message, expectedCalls] of [
           to === MULTICALL3 && blockNumber === BLOCK,
       ),
     );
+  });
+}
+
+test("a cheaper live price reduces the approval and keeps the original cap and expiry", async () => {
+  const { rpc } = fixture({ price: "2000000000000000000000" });
+  const result = await verifyBuySilverOrder({
+    order,
+    player: PLAYER,
+    signerChainId: 56,
+    rpc,
+  });
+  assert.equal(result.priceWhole, "2000");
+  assert.equal(result.priceWei, "2000000000000000000000");
+  assert.equal(result.maxPriceWei, order.maxPriceWei);
+  assert.equal(result.deadline, order.deadline);
+  assert.equal(result.distributionAtBlock.poolWei, "1000000000000000000000");
+});
+for (const [patch, reason] of [
+  [{ deadline: 999 }, /expired/],
+  [{ deadline: 1301 }, /five minutes/],
+  [{ deadline: undefined }, /deadline/],
+  [{ maxPriceWei: undefined }, /maxPriceWei/],
+  [{ maxPriceWei: "2600000000000000000000" }, /cap/],
+]) {
+  test("rejects an unsafe order " + reason, async () => {
+    const { rpc, asks } = fixture();
+    await assert.rejects(
+      verifyBuySilverOrder({
+        order: { ...order, ...patch },
+        player: PLAYER,
+        signerChainId: 56,
+        rpc,
+      }),
+      reason,
+    );
+    assert(!asks.some(([method]) => method === "eth_call"));
   });
 }
