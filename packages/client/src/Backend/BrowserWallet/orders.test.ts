@@ -24,6 +24,25 @@ import {
   submitBrowserOrder,
 } from "./orders";
 import * as sessions from "./session";
+import * as gameSigner from "./spawnSigner";
+
+const localRound = vi.hoisted(() => ({
+  enabled: false,
+  player: "0x1111111111111111111111111111111111111111" as const,
+  world: "0x2222222222222222222222222222222222222222" as const,
+}));
+vi.mock("./tagai", async (original) => {
+  const tagai = await original<typeof import("./tagai")>();
+  return {
+    ...tagai,
+    get localGame() {
+      return localRound.enabled;
+    },
+    roundWorld: localRound.world,
+    identity: () =>
+      localRound.enabled ? { address: localRound.player } : undefined,
+  };
+});
 
 const player = getAddress("0x1111111111111111111111111111111111111111");
 const world = getAddress("0x2222222222222222222222222222222222222222");
@@ -38,9 +57,54 @@ beforeEach(() => {
 });
 afterEach(() => {
   sessions.switchSession();
+  localRound.enabled = false;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
+
+it.each([true, false])(
+  "checks a local round proxy before signing an upgrade (authorized=%s)",
+  async (authorized) => {
+    localRound.enabled = true;
+    const account = privateKeyToAccount(generatePrivateKey());
+    sessions.switchSession({ player, world, account, expires: 123 });
+    const mainWallet = vi.spyOn(gameSigner, "openGameSigner");
+    const grant = vi.spyOn(sessions, "grantState").mockResolvedValue({
+      control: world,
+      authorized,
+      balance: 999n,
+      expires: 123,
+    });
+    const simulate = vi
+      .spyOn(sessions.chain, "simulateContract")
+      .mockResolvedValue({ request: {} } as never);
+    const send = vi
+      .spyOn(sessions.wallet, "writeContract")
+      .mockResolvedValue(zeroHash);
+    vi.spyOn(sessions.chain, "waitForTransactionReceipt").mockResolvedValue({
+      status: "success",
+    } as never);
+
+    expect(submitBrowserOrder(ui, upgrade)).toBe(true);
+    await vi.waitFor(() => {
+      expect(grant).toHaveBeenCalledOnce();
+      expect(pendingAction()).toBeUndefined();
+    });
+    expect(mainWallet).not.toHaveBeenCalled();
+    if (authorized) {
+      expect(simulate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          account,
+          functionName: "callFrom",
+          address: world,
+        }),
+      );
+      expect(send).toHaveBeenCalledOnce();
+    } else {
+      expect(send).not.toHaveBeenCalled();
+    }
+  },
+);
 it("routes eligible orders only from a matching, unlocked device through World.callFrom", async () => {
   expect(submitBrowserOrder(ui, upgrade)).toBe(false);
   const account = privateKeyToAccount(generatePrivateKey());

@@ -1,13 +1,22 @@
 import { SpawnMap, inRing } from "./SpawnMap";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import styled from "styled-components";
-import { identity, login, roundWorld } from "@backend/BrowserWallet/tagai";
+import styled, { css } from "styled-components";
+import { GameToolbarButton } from "@frontend/Components/GameToolbarButton";
+import { mapPanel, PlanetSection } from "@frontend/Styles/mapPanel";
+import {
+  identity,
+  login,
+  refreshWalletType,
+} from "@backend/BrowserWallet/tagai";
+import { openSpawnSigner } from "@backend/BrowserWallet/spawnSigner";
 import {
   folder,
   explore,
+  savedRoundDirectory,
   spawnAt,
   type GameFolder,
+  type RoundDirectory,
 } from "@backend/Save/BrowserRound";
 import type { Chunk, WorldLocation } from "@df/types";
 
@@ -47,83 +56,148 @@ const Overlay = styled.div`
   position: fixed;
   inset: 0;
   z-index: 20000;
-  background: #020713cf;
   display: grid;
   place-items: center;
+  overflow: auto;
   overscroll-behavior: contain;
+  background:
+    linear-gradient(135deg, #06091bc2, #090e27aa 60%, #050819e0),
+    #060a18 url("/cosmos-2048.webp") center / cover no-repeat;
+
   > section {
     box-sizing: border-box;
-    width: min(96vw, 1440px);
-    height: 94dvh;
+    width: min(calc(100% - 48px), 1440px);
+    height: 92dvh;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 290px;
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 336px);
     align-items: center;
-    gap: 22px;
-    padding: 18px;
-    border-radius: 16px;
-    background: #091622;
-    border: 1px solid #356079;
-    overflow: auto;
+    gap: 18px;
   }
-  h2 {
-    font-size: 22px;
-    margin: 0 0 8px;
-  }
-  aside {
-    display: grid;
-    gap: 10px;
-    width: 100%;
-    text-align: left;
-  }
-  aside label {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    color: #91e6fb;
-    font: 15px monospace;
-  }
-  input {
-    box-sizing: border-box;
-    width: 100%;
-    min-width: 0;
-    font: 16px monospace;
-    color: white;
-    background: #04121e;
-    border: 1px solid #41617b;
-    border-radius: 6px;
-    padding: 10px;
-  }
-  aside small {
-    font-size: 13px;
-    line-height: 1.6;
-  }
-  aside [role="alert"] {
-    color: #ffb89d;
-  }
+
   @media (max-width: 820px) {
+    place-items: start center;
+
     > section {
-      width: 100vw;
-      height: 100dvh;
-      border: none;
-      border-radius: 0;
-      grid-template-columns: 100%;
+      width: 100%;
+      height: auto;
+      min-height: 100dvh;
+      padding: 12px;
+      grid-template-columns: minmax(0, 1fr);
       grid-template-rows: max(49dvh, 320px) auto;
-      gap: 12px;
-      padding: 10px;
       align-items: start;
-    }
-    aside {
-      grid-template-columns: 1fr 1fr;
-    }
-    aside small {
-      grid-column: 1/-1;
-    }
-    h2 {
-      font-size: 18px;
-      margin: 0;
+      gap: 12px;
     }
   }
 `;
+
+const SpawnPanel = styled.div`
+  ${mapPanel}
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  max-height: 100%;
+  box-sizing: border-box;
+  overflow: auto;
+  padding: 18px;
+  scrollbar-width: thin;
+
+  h2 {
+    margin: 0;
+    color: #f0f6ff;
+    font-size: 20px;
+    line-height: 1.4;
+  }
+
+  aside {
+    padding: 12px;
+    gap: 8px;
+  }
+
+  aside label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: #78f8df;
+    font:
+      13px ui-monospace,
+      monospace;
+  }
+
+  input,
+  select {
+    box-sizing: border-box;
+    min-height: 36px;
+    padding: 6px 9px;
+    border: 1px solid #29505d;
+    border-radius: 7px;
+    background: #102e3b;
+    color: #edf6ff;
+    font: inherit;
+  }
+
+  input {
+    width: 100%;
+    min-width: 0;
+  }
+
+  select {
+    justify-self: start;
+  }
+
+  input:focus-visible,
+  select:focus-visible {
+    outline: 2px solid #78f8df;
+    outline-offset: 2px;
+  }
+
+  small,
+  [role="status"] {
+    color: #b8c7dd;
+    font-size: 13px;
+    line-height: 1.55;
+  }
+
+  [role="status"]:empty {
+    display: none;
+  }
+
+  [role="alert"] {
+    color: #ffb89d;
+  }
+
+  strong {
+    color: #82eee3;
+    font-size: 14px;
+  }
+
+  @media (max-width: 820px) {
+    padding: 14px;
+  }
+`;
+
+const SpawnActions = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+
+  > button {
+    flex: 1 1 auto;
+  }
+`;
+
+const SpawnAction = styled(GameToolbarButton)<{ $primary?: boolean }>`
+  min-height: 38px;
+
+  ${({ $primary }) =>
+    $primary &&
+    css`
+      border-color: #8394db;
+      background: #302e64;
+      color: #f1f4ff;
+      font-weight: 650;
+    `}
+`;
+
 export function TagEntry({
   ready,
   enter,
@@ -157,18 +231,57 @@ export function TagEntry({
   const [busy, setBusy] = useState(false);
   const [search, setSearch] = useState(false);
   const [message, setMessage] = useState("");
-  const tried = useRef(sessionStorage.getItem("df.lobby") === roundWorld);
+  const [walletRefresh, setWalletRefresh] = useState<
+    "pending" | "ready" | "failed"
+  >("pending");
+  const walletRefreshStarted = useRef(false);
+  const [directoryState, setDirectoryState] = useState<{
+    player: string;
+    saved: RoundDirectory;
+  }>();
+  const player = user?.walletType ? user.address : undefined;
+  const directory =
+    directoryState?.player === player ? directoryState?.saved : undefined;
+  const legacyWallet = user && !user.walletType ? user.address : undefined;
+  useEffect(() => {
+    if (!legacyWallet || walletRefreshStarted.current) return;
+    walletRefreshStarted.current = true;
+    void refreshWalletType(legacyWallet)
+      .then(() => setWalletRefresh("ready"))
+      .catch((error: unknown) => {
+        setMessage(error instanceof Error ? error.message : String(error));
+        setWalletRefresh("failed");
+      });
+  }, [legacyWallet]);
+  useEffect(() => {
+    if (!player) return;
+    let active = true;
+    void savedRoundDirectory(player)
+      .then((saved) => {
+        if (active) setDirectoryState({ player, saved });
+      })
+      .catch((error: unknown) => {
+        if (active)
+          setMessage(error instanceof Error ? error.message : String(error));
+      });
+    return () => {
+      active = false;
+    };
+  }, [player]);
   function failed(e: unknown) {
     setMessage(e instanceof Error ? e.message : String(e));
     setSearch(false);
     setBusy(false);
   }
-  async function open(pick: boolean) {
-    if (!user) return;
+  async function open() {
+    if (!player || !directory || busy) return;
     sessionStorage.removeItem("df.lobby");
     setBusy(true);
     try {
-      const data = await folder(user.address, pick);
+      const data = await folder(player, directory);
+      if (!directory.directory) {
+        setDirectoryState({ player, saved: await savedRoundDirectory(player) });
+      }
       if (data?.home) enter(data);
       else if (data) {
         setGame(data);
@@ -188,12 +301,6 @@ export function TagEntry({
       setBusy(false);
     }
   }
-  useEffect(() => {
-    if (ready && user && !tried.current) {
-      tried.current = true;
-      void open(false);
-    }
-  }, [ready, user?.address]);
   useEffect(() => {
     if (!game || !search) return;
     const previous = scanned;
@@ -224,20 +331,33 @@ export function TagEntry({
   async function confirm() {
     if (!user || !game || !candidate) return;
     setBusy(true);
+    let signer: ReturnType<typeof openSpawnSigner> | undefined;
     try {
-      await spawnAt(user.address, game.dir, candidate, setMessage);
+      signer = openSpawnSigner(user.address);
+      await spawnAt(user.address, game.dir, candidate, setMessage, signer.sign);
+      setGame(undefined);
+      setMessage("");
       enter({ dir: game.dir, round: game.round, home: candidate });
     } catch (e) {
       failed(e);
+    } finally {
+      signer?.close();
+      setBusy(false);
     }
   }
-  if (!user)
+  if (legacyWallet && walletRefresh === "pending")
+    return (
+      <Box>
+        <span role="status">正在核对 TagAI 登录信息</span>
+      </Box>
+    );
+  if (!user?.walletType)
     return (
       <Box>
         <button className="primary" onClick={() => login().catch(failed)}>
           TagAI 登录
         </button>
-        <small>本地测试局 · 交易由 Anvil 模拟</small>
+        <small>本地测试局</small>
         {message}
       </Box>
     );
@@ -248,12 +368,12 @@ export function TagEntry({
       </strong>
       <button
         className="primary"
-        disabled={!ready || busy}
-        onClick={() => open(true)}
+        disabled={!ready || busy || !directory}
+        onClick={open}
       >
-        {!ready ? "同步游戏中" : busy ? "正在读取" : "初次游玩 / 选择存档目录"}
+        {directory?.directory ? "开始游戏" : "初次游玩"}
       </button>
-      <small>本地测试局 · 交易由 Anvil 模拟</small>
+      <small>本地测试局 · 注册和出生需要钱包确认</small>
       <button
         onClick={() => {
           sessionStorage.removeItem("df.tagai");
@@ -276,7 +396,7 @@ export function TagEntry({
                 disabled={busy || search}
                 select={selectPoint}
               />
-              <Box>
+              <SpawnPanel>
                 <h2>
                   {search
                     ? "正在搜索出生星球"
@@ -286,7 +406,7 @@ export function TagEntry({
                         ? "已找到出生星球"
                         : "选择出生区域"}
                 </h2>
-                <aside>
+                <PlanetSection as="aside">
                   <small>
                     {search
                       ? "青色网格表示已搜索区域。请保持页面打开，找到星球后将自动暂停。"
@@ -324,7 +444,7 @@ export function TagEntry({
                       请填写整数坐标，距中心须大于 75,000 且小于 87,500。
                     </small>
                   )}
-                </aside>
+                </PlanetSection>
                 <select
                   disabled={busy || search}
                   value={cores}
@@ -354,12 +474,7 @@ export function TagEntry({
                   </strong>
                 )}
                 {(search || paused || scanned > 0) && (
-                  <strong
-                    style={{
-                      color: "#82eee3",
-                      fontVariantNumeric: "tabular-nums",
-                    }}
-                  >
+                  <strong>
                     {scanned
                       ? "已搜索 " + scanned.toLocaleString() + " 个坐标"
                       : search
@@ -368,46 +483,48 @@ export function TagEntry({
                   </strong>
                 )}
                 <span role="status">{message}</span>
-                {candidate && (
-                  <button className="primary" disabled={busy} onClick={confirm}>
-                    确认出生
-                  </button>
-                )}
-                <button
-                  className={candidate ? undefined : "primary"}
-                  disabled={busy || !inRing(point)}
-                  onClick={() => {
-                    setCandidate(undefined);
-                    setMessage("");
-                    setPaused(search);
-                    setSearch(!search);
-                  }}
-                >
-                  {search
-                    ? "暂停搜索"
-                    : candidate || paused
-                      ? "继续搜索"
-                      : "搜索出生星球"}
-                </button>
-                <button
-                  disabled={busy}
-                  onClick={() => {
-                    if (
-                      search &&
-                      !window.confirm(
-                        "正在搜索出生星球，返回首页会暂停搜索。确定返回吗？",
+                <SpawnActions>
+                  {candidate && (
+                    <SpawnAction $primary disabled={busy} onClick={confirm}>
+                      确认出生
+                    </SpawnAction>
+                  )}
+                  <SpawnAction
+                    $primary={!candidate}
+                    disabled={busy || !inRing(point)}
+                    onClick={() => {
+                      setCandidate(undefined);
+                      setMessage("");
+                      setPaused(search);
+                      setSearch(!search);
+                    }}
+                  >
+                    {search
+                      ? "暂停搜索"
+                      : candidate || paused
+                        ? "继续搜索"
+                        : "搜索出生星球"}
+                  </SpawnAction>
+                  <SpawnAction
+                    disabled={busy}
+                    onClick={() => {
+                      if (
+                        search &&
+                        !window.confirm(
+                          "正在搜索出生星球，返回首页会暂停搜索。确定返回吗？",
+                        )
                       )
-                    )
-                      return;
-                    setSearch(false);
-                    resetProgress();
-                    setGame(undefined);
-                    setMessage("");
-                  }}
-                >
-                  {search ? "暂停并返回首页" : "返回首页"}
-                </button>
-              </Box>
+                        return;
+                      setSearch(false);
+                      resetProgress();
+                      setGame(undefined);
+                      setMessage("");
+                    }}
+                  >
+                    {search ? "暂停并返回首页" : "返回首页"}
+                  </SpawnAction>
+                </SpawnActions>
+              </SpawnPanel>
             </section>
           </Overlay>,
           document.body,

@@ -2,83 +2,16 @@ import runtime from "../../../../contracts/script/multicall3.bytecode?raw";
 import { expect, it, vi } from "vitest";
 import { padHex, stringToHex, type Hex } from "viem";
 import { bsc } from "viem/chains";
-import { explore, isExplorableChunk, snapshot } from "./BrowserRound";
+import {
+  explore,
+  folder,
+  isExplorableChunk,
+  savedRoundDirectory,
+  snapshot,
+  spawnAt,
+} from "./BrowserRound";
 import { assets } from "../../Frontend/Components/LocalStake";
 vi.mock("../Utils/SnarkArgsHelper", () => ({ default: {} }));
-vi.mock("../BrowserWallet/tagai", () => ({
-  roundWorld: "0x1111111111111111111111111111111111111111",
-}));
-vi.mock("../BrowserWallet/session", () => ({ chain: {} }));
-const world = "0x1111111111111111111111111111111111111111";
-const user = "0x2222222222222222222222222222222222222222";
-const locker = "0x3333333333333333333333333333333333333333";
-const nft = "0x4444444444444444444444444444444444444444";
-const fixed = {
-  multicallAddress: bsc.contracts.multicall3.address,
-  allowFailure: false,
-  blockNumber: 123n,
-};
-const code = runtime.trim() as Hex;
-const calls = vi.fn();
-const client = {
-  getChainId: async () => 31337,
-  getCode: async () => code,
-  getBlockNumber: async () => 123n,
-  multicall: calls,
-} as unknown as Parameters<typeof snapshot>[1];
-it("pins World and NFT stages to verified Multicall3 and ordered target/argument sets", async () => {
-  const zero = (size: number) => padHex("0x00", { size });
-  calls
-    .mockResolvedValueOnce([
-      [zero(34)],
-      [zero(32)],
-      [zero(32)],
-      false,
-      [zero(25)],
-      [locker],
-    ])
-    .mockResolvedValueOnce([nft, user])
-    .mockResolvedValueOnce([user, 1n])
-    .mockResolvedValueOnce([0n]);
-  expect((await snapshot(user, client, world)).spawn).toBe(0n);
-  expect((await assets(locker, user, client)).id).toBe(0n);
-  const row = (name: string, keys: Hex[] = []) => [
-    world,
-    "getRecord",
-    [stringToHex("tbdf" + "\0".repeat(12) + name, { size: 32 }), keys],
-  ];
-  for (const [request] of calls.mock.calls)
-    expect(request).toMatchObject(fixed);
-  expect(
-    calls.mock.calls.map(([request]) =>
-      request.contracts.map(
-        (item: { address: string; functionName: string; args: unknown }) => [
-          item.address,
-          item.functionName,
-          item.args,
-        ],
-      ),
-    ),
-  ).toEqual([
-    [
-      row("SnarkConfig"),
-      row("Player", [padHex(user)]),
-      row("SpawnPlanet", [padHex(user)]),
-      [world, "df__gameEnded", undefined],
-      row("Ticker"),
-      row("GamePassNFT"),
-    ],
-    [
-      [locker, "nft", undefined],
-      [locker, "handleRegistry", undefined],
-    ],
-    [
-      [nft, "owner", undefined],
-      [nft, "balanceOf", [user]],
-    ],
-    [[nft, "tokenOfOwnerByIndex", [user, 0n]]],
-  ]);
-});
 
 it("excludes chunks that cross into the inner circle even when their centers are outside", () => {
   const square = (x: number, y: number) => ({
@@ -131,4 +64,189 @@ it("starts at the first unmined position in an existing spiral", () => {
   } finally {
     vi.unstubAllGlobals();
   }
+});
+const directoryStore = vi.hoisted(() => ({
+  get: vi.fn(),
+  put: vi.fn(),
+  close: vi.fn(),
+}));
+vi.mock("idb", () => ({ openDB: async () => directoryStore }));
+vi.mock("../BrowserWallet/tagai", () => ({
+  roundWorld: "0x1111111111111111111111111111111111111111",
+}));
+vi.mock("../BrowserWallet/session", () => ({
+  chain: {
+    getChainId: async () => 31337,
+    getCode: async () => code,
+    getBlockNumber: async () => 123n,
+    multicall: (...args: unknown[]) => calls(...args),
+  },
+}));
+const world = "0x1111111111111111111111111111111111111111";
+const user = "0x2222222222222222222222222222222222222222";
+const locker = "0x3333333333333333333333333333333333333333";
+const nft = "0x4444444444444444444444444444444444444444";
+const fixed = {
+  multicallAddress: bsc.contracts.multicall3.address,
+  allowFailure: false,
+  blockNumber: 123n,
+};
+const code = runtime.trim() as Hex;
+const calls = vi.fn();
+const zero = (size: number) => padHex("0x00", { size });
+const client = {
+  getChainId: async () => 31337,
+  getCode: async () => code,
+  getBlockNumber: async () => 123n,
+  multicall: calls,
+} as unknown as Parameters<typeof snapshot>[1];
+it("pins World and NFT stages to verified Multicall3 and ordered target/argument sets", async () => {
+  calls
+    .mockResolvedValueOnce([
+      [zero(34)],
+      [zero(32)],
+      [zero(32)],
+      false,
+      [zero(25)],
+      [locker],
+    ])
+    .mockResolvedValueOnce([nft, user])
+    .mockResolvedValueOnce([user, 1n])
+    .mockResolvedValueOnce([0n]);
+  expect((await snapshot(user, client, world)).spawn).toBe(0n);
+  expect((await assets(locker, user, client)).id).toBe(0n);
+  const row = (name: string, keys: Hex[] = []) => [
+    world,
+    "getRecord",
+    [stringToHex("tbdf" + "\0".repeat(12) + name, { size: 32 }), keys],
+  ];
+  for (const [request] of calls.mock.calls)
+    expect(request).toMatchObject(fixed);
+  expect(
+    calls.mock.calls.map(([request]) =>
+      request.contracts.map(
+        (item: { address: string; functionName: string; args: unknown }) => [
+          item.address,
+          item.functionName,
+          item.args,
+        ],
+      ),
+    ),
+  ).toEqual([
+    [
+      row("SnarkConfig"),
+      row("Player", [padHex(user)]),
+      row("SpawnPlanet", [padHex(user)]),
+      [world, "df__gameEnded", undefined],
+      row("Ticker"),
+      row("GamePassNFT"),
+    ],
+    [
+      [locker, "nft", undefined],
+      [locker, "handleRegistry", undefined],
+    ],
+    [
+      [nft, "owner", undefined],
+      [nft, "balanceOf", [user]],
+    ],
+    [[nft, "tokenOfOwnerByIndex", [user, 0n]]],
+  ]);
+});
+
+it("restores a confirmed home without sending another spawn transaction", async () => {
+  const hash = padHex("0x01");
+  const home = {
+    hash: hash.slice(2),
+    coords: { x: 337, y: -76078 },
+  } as Parameters<typeof spawnAt>[2];
+  const stream = { write: vi.fn(), close: vi.fn() };
+  const getFileHandle = vi.fn(async () => ({
+    createWritable: async () => stream,
+  }));
+  const dir = { getFileHandle } as unknown as FileSystemDirectoryHandle;
+  calls.mockResolvedValueOnce([
+    [zero(34)],
+    [zero(32)],
+    [hash],
+    false,
+    [zero(25)],
+    [locker],
+  ]);
+
+  const sign = vi.fn();
+  await spawnAt(user, dir, home, vi.fn(), sign);
+
+  expect(getFileHandle).toHaveBeenCalledExactlyOnceWith("homeLocations.json", {
+    create: true,
+  });
+  expect(stream.write).toHaveBeenCalledExactlyOnceWith(JSON.stringify([home]));
+  expect(stream.close).toHaveBeenCalledOnce();
+  expect(sign).not.toHaveBeenCalled();
+});
+
+it("requests permission on the saved account directory without reopening the picker", async () => {
+  const requestPermission = vi.fn(async () => "granted" as const);
+  const showDirectoryPicker = vi.fn();
+  vi.stubGlobal("window", { showDirectoryPicker });
+  const directory = {
+    queryPermission: vi.fn(async () => "prompt"),
+    requestPermission,
+    getFileHandle: vi.fn(async (name: string) => {
+      if (name === "game.json" || name === "agent.json")
+        return {
+          getFile: async () => ({
+            text: async () =>
+              JSON.stringify(
+                name === "game.json"
+                  ? { chainId: 31337, world }
+                  : { address: user },
+              ),
+          }),
+        };
+      throw new DOMException("Missing file", "NotFoundError");
+    }),
+  };
+  try {
+    directoryStore.get.mockResolvedValueOnce(directory);
+    const saved = await savedRoundDirectory(user);
+    expect(saved.directory).toBe(directory);
+    expect(directoryStore.get).toHaveBeenLastCalledWith(
+      "parents",
+      `31337-${world}/${user}`,
+    );
+    expect(requestPermission).not.toHaveBeenCalled();
+    calls.mockResolvedValueOnce([
+      [zero(34)],
+      [zero(32)],
+      [zero(32)],
+      false,
+      [zero(25)],
+      [locker],
+    ]);
+    const opening = folder(user, saved);
+    expect(requestPermission).toHaveBeenCalledExactlyOnceWith({
+      mode: "readwrite",
+    });
+    const result = await opening;
+    expect(result.dir).toBe(directory);
+    expect(showDirectoryPicker).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("does not use a previous root as evidence of a save for the current World", async () => {
+  const previousRoot = {
+    queryPermission: vi.fn(async () => "granted"),
+    getDirectoryHandle: vi.fn(async () => {
+      throw new DOMException("Missing round", "NotFoundError");
+    }),
+  };
+  directoryStore.get
+    .mockResolvedValueOnce(undefined)
+    .mockResolvedValueOnce(previousRoot);
+  expect(await savedRoundDirectory(user)).toEqual({ previousRoot });
+  expect(previousRoot.getDirectoryHandle).toHaveBeenCalledExactlyOnceWith(
+    `31337-${world}`,
+  );
 });

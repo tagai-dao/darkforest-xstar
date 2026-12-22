@@ -1,4 +1,5 @@
-import { identity, localGame, copyMode, localSend, roundWorld } from "./tagai";
+import { identity, localGame, copyMode, roundWorld } from "./tagai";
+import { openGameSigner, type GameSigner } from "./spawnSigner";
 import { parseAbi } from "viem";
 import {
   describeOrderError,
@@ -49,6 +50,7 @@ import {
   session,
   announce,
   grantState,
+  matches,
   switchSession,
   type Session,
 } from "./session";
@@ -246,6 +248,7 @@ async function send(
   o: Order,
   name: string,
   valid = () => true,
+  signer?: GameSigner,
 ) {
   announce(t("正在准备交易…"));
   const args = await argsFor(name, o);
@@ -261,13 +264,13 @@ async function send(
   const value = BigInt(o.entryFeeWei ?? o.valueWei ?? "0");
   if (!s) {
     const player = identity()?.address;
-    if (!player || copyMode) throw Error("请先登录");
+    if (!player || copyMode || !signer) throw Error("请先登录");
     const callData = encodeFunctionData({
       abi: parseAbi(["function call(bytes32,bytes) payable returns(bytes)"]),
       functionName: "call",
       args: [target, data],
     });
-    const hash = await localSend(roundWorld, callData, value);
+    const hash = await signer.send(roundWorld, callData, value);
     await waitForAction(
       { player, world: roundWorld },
       browserAction(name, hash, o),
@@ -364,10 +367,15 @@ export function submitBrowserOrder(
   text: string,
   action?: string,
 ) {
-  const s = session();
   if (localGame && copyMode) return false;
   const main = identity();
-  const scope = s ?? (main && { player: main.address, world: roundWorld });
+  const mainScope = main && { player: main.address, world: roundWorld };
+  const current = session();
+  const s =
+    current && (!localGame || (mainScope && matches(current, mainScope)))
+      ? current
+      : undefined;
+  const scope = s ?? mainScope;
   if (
     !scope ||
     ui.getAccount()?.toLowerCase() !== scope.player.toLowerCase() ||
@@ -420,8 +428,14 @@ export function submitBrowserOrder(
     return true;
   }
   const run = async () => {
-    if (o.phase === "prospect-then-find") await send(s, o, "prospectPlanet");
-    await send(s, o, impact ? o.call : o.call.slice(4));
+    const signer = localGame && !s ? openGameSigner(main?.address) : undefined;
+    try {
+      if (o.phase === "prospect-then-find")
+        await send(s, o, "prospectPlanet", undefined, signer);
+      await send(s, o, impact ? o.call : o.call.slice(4), undefined, signer);
+    } finally {
+      signer?.close();
+    }
   };
   void run()
     .catch((e) => announce(describeOrderError(e)))

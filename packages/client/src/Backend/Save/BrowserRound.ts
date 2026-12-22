@@ -10,7 +10,8 @@ import {
 } from "viem";
 import { bsc } from "viem/chains";
 import { chain } from "../BrowserWallet/session";
-import { roundWorld, localSend } from "../BrowserWallet/tagai";
+import { roundWorld } from "../BrowserWallet/tagai";
+import type { SpawnSigner } from "../BrowserWallet/spawnSigner";
 import { modPBigInt } from "@df/hashing";
 import { buildContractCallArgs } from "@df/snarks";
 import { encodeBlsProof } from "@df/snarks/bls";
@@ -23,7 +24,7 @@ import {
 } from "../Miner/MiningPatterns";
 import { toPersistedChunk } from "../Miner/ChunkUtils";
 import { openDB } from "idb";
-import { gameFolderName } from "./GameSave";
+import { gameFolderName, walletFolderName } from "./GameSave";
 
 const abi = parseAbi([
   "function getRecord(bytes32,bytes32[]) view returns(bytes,bytes32,bytes)",
@@ -123,55 +124,155 @@ async function read(dir: FileSystemDirectoryHandle, name: string) {
     throw e;
   }
 }
-export async function folder(player: Address, pick: boolean) {
-  const game = { chainId: 31337, world: roundWorld.toLowerCase() };
-  const root = pick
-    ? await (window as any).showDirectoryPicker({ mode: "readwrite" })
-    : undefined;
-  const db = await openDB("df-browser-games", 1, {
-    upgrade: (d) => {
-      d.createObjectStore("parents");
+type WritableDirectory = FileSystemDirectoryHandle & {
+  queryPermission(options: { mode: "readwrite" }): Promise<PermissionState>;
+  requestPermission?(options: { mode: "readwrite" }): Promise<PermissionState>;
+};
+type DirectoryPicker = (options: {
+  mode: "readwrite";
+  startIn?: FileSystemDirectoryHandle;
+}) => Promise<WritableDirectory>;
+
+export type RoundDirectory = {
+  directory?: WritableDirectory;
+  previousRoot?: WritableDirectory;
+};
+
+const permission = { mode: "readwrite" } as const;
+
+function roundDirectories() {
+  return openDB("df-browser-games", 1, {
+    upgrade(db) {
+      db.createObjectStore("parents");
     },
   });
-  const parent = root ?? (await db.get("parents", player.toLowerCase()));
+}
+
+function saveLocation(player: Address) {
+  const game = { chainId: 31337, world: roundWorld.toLowerCase() };
+  return { game, key: walletFolderName({ game, wallet: player }) };
+}
+
+async function readBinding(dir: FileSystemDirectoryHandle, player: Address) {
+  const game = await read(dir, "game.json");
+  const agent = await read(dir, "agent.json");
   if (
-    !parent ||
-    (await parent.queryPermission({ mode: "readwrite" })) !== "granted"
-  )
-    return;
-  const base = await parent.getDirectoryHandle(gameFolderName(game), {
-    create: true,
-  });
-  const dir: FileSystemDirectoryHandle = await base.getDirectoryHandle(
-    player.toLowerCase(),
-    { create: true },
-  );
-  const old = await read(dir, "game.json"),
-    agent = await read(dir, "agent.json");
-  if (
-    (old &&
-      (old.chainId !== game.chainId ||
-        old.world.toLowerCase() !== game.world)) ||
-    (agent && agent.address.toLowerCase() !== player.toLowerCase())
+    (game &&
+      (game.chainId !== 31337 ||
+        game.world?.toLowerCase() !== roundWorld.toLowerCase())) ||
+    (agent && agent.address?.toLowerCase() !== player.toLowerCase())
   )
     throw Error("存档不属于当前账号或 World");
-  if (!old) await write(dir, "game.json", game);
-  if (!agent) await write(dir, "agent.json", { address: player });
-  await db.put("parents", parent, player.toLowerCase());
+  return { game, agent };
+}
+
+export async function savedRoundDirectory(
+  player: Address,
+): Promise<RoundDirectory> {
+  const { game, key } = saveLocation(player);
+  const db = await roundDirectories();
+  try {
+    const saved: WritableDirectory | undefined = await db.get("parents", key);
+    if (saved) {
+      if ((await saved.queryPermission(permission)) !== "granted")
+        return { directory: saved };
+      const binding = await readBinding(saved, player);
+      if (binding.game && binding.agent) return { directory: saved };
+    }
+
+    const previousRoot: WritableDirectory | undefined = await db.get(
+      "parents",
+      player.toLowerCase(),
+    );
+    if (
+      previousRoot &&
+      (await previousRoot.queryPermission(permission)) === "granted"
+    ) {
+      try {
+        const world = await previousRoot.getDirectoryHandle(
+          gameFolderName(game),
+        );
+        const directory = (await world.getDirectoryHandle(
+          player.toLowerCase(),
+        )) as WritableDirectory;
+        const binding = await readBinding(directory, player);
+        if (binding.game && binding.agent) {
+          await db.put("parents", directory, key);
+          return { directory };
+        }
+      } catch (error) {
+        if (!(error instanceof DOMException && error.name === "NotFoundError"))
+          throw error;
+      }
+    }
+    return { previousRoot };
+  } finally {
+    db.close();
+  }
+}
+
+export async function folder(player: Address, saved: RoundDirectory) {
+  const picker = (window as Window & { showDirectoryPicker?: DirectoryPicker })
+    .showDirectoryPicker;
+  const { game, key } = saveLocation(player);
+  let dir: FileSystemDirectoryHandle;
+  let root: WritableDirectory | undefined;
+  const existing = saved.directory;
+  // These calls need the activation from clicking the game entry button.
+  if (existing?.requestPermission) {
+    if ((await existing.requestPermission(permission)) !== "granted")
+      throw Error("请允许浏览器访问当前游戏存档目录");
+    dir = existing;
+  } else {
+    if (!picker) throw Error("这个浏览器没有目录选择窗口");
+    const startIn = existing ?? saved.previousRoot;
+    const chosen = await picker.call(
+      window,
+      startIn ? { ...permission, startIn } : permission,
+    );
+    if (existing) {
+      if (!(await existing.isSameEntry(chosen)))
+        throw Error("请选择当前账号在本局的原存档目录");
+      dir = chosen;
+    } else {
+      root = chosen;
+      const base = await root.getDirectoryHandle(gameFolderName(game), {
+        create: true,
+      });
+      dir = await base.getDirectoryHandle(player.toLowerCase(), {
+        create: true,
+      });
+    }
+  }
+
+  const binding = await readBinding(dir, player);
+  if (existing && (!binding.game || !binding.agent))
+    throw Error("当前存档目录缺少游戏信息");
   const round = await snapshot(player);
   const homes: WorldLocation[] = (await read(dir, "homeLocations.json")) ?? [];
   const candidate: WorldLocation | undefined = await read(
     dir,
     "candidate.json",
   );
-  if (round.spawn) {
-    const home = [...homes, candidate].find(
-      (h) => h && BigInt("0x" + h.hash) === round.spawn,
-    );
-    if (!home) throw Error("本局已出生，请选择原存档所在的父目录。");
-    if (!homes.includes(home)) await write(dir, "homeLocations.json", [home]);
-    return { round, dir, home };
+  const home = round.spawn
+    ? [...homes, candidate].find(
+        (h) => h && BigInt("0x" + h.hash) === round.spawn,
+      )
+    : undefined;
+  if (round.spawn && !home)
+    throw Error("本局已出生，请选择原存档所在的父目录。");
+  if (!binding.game) await write(dir, "game.json", game);
+  if (!binding.agent) await write(dir, "agent.json", { address: player });
+  if (home && !homes.includes(home))
+    await write(dir, "homeLocations.json", [home]);
+  const db = await roundDirectories();
+  try {
+    if (root) await db.put("parents", root, player.toLowerCase());
+    await db.put("parents", dir, key);
+  } finally {
+    db.close();
   }
+  if (home) return { round, dir, home };
   return { round, dir, candidate };
 }
 export type GameFolder = NonNullable<Awaited<ReturnType<typeof folder>>>;
@@ -180,14 +281,20 @@ export async function spawnAt(
   dir: FileSystemDirectoryHandle,
   home: WorldLocation,
   status: (message: string) => void,
+  sign: SpawnSigner,
 ) {
   const { registered, spawn, map } = await snapshot(player);
-  if (spawn) throw Error("本局已有出生记录，请重新进入");
+  const homeHash = BigInt("0x" + home.hash);
+  if (spawn) {
+    if (spawn !== homeHash) throw Error("本局已有其他出生记录，请重新进入");
+    status("出生已确认，正在保存进度");
+    await write(dir, "homeLocations.json", [home]);
+    return;
+  }
   await write(dir, "candidate.json", home);
   if (!registered) {
-    status("正在注册玩家");
-    await localSend(
-      roundWorld,
+    status("请确认钱包中的玩家注册交易");
+    await sign(
       encodeFunctionData({
         abi,
         functionName: "df__registerPlayer",
@@ -215,15 +322,11 @@ export async function spawnAt(
     base + "zkey",
     true,
   );
-  if (
-    BigInt(publicSignals[0]) !== BigInt("0x" + home.hash) ||
-    publicSignals.length !== 9
-  )
+  if (BigInt(publicSignals[0]) !== homeHash || publicSignals.length !== 9)
     throw Error("出生证明与本局地图不匹配");
   const encoded = encodeBlsProof(buildContractCallArgs(proof, publicSignals));
-  status("正在确认出生交易");
-  await localSend(
-    roundWorld,
+  status("请确认钱包中的出生交易");
+  await sign(
     encodeFunctionData({
       abi,
       functionName: "df__spawnPlayerBls",
@@ -243,8 +346,10 @@ export async function spawnAt(
       ],
     }),
   );
-  if ((await snapshot(player)).spawn !== BigInt(publicSignals[0]))
+  status("正在核对链上出生记录");
+  if ((await snapshot(player)).spawn !== homeHash)
     throw Error("未确认出生记录");
+  status("出生已确认，正在保存进度");
   await write(dir, "homeLocations.json", [home]);
 }
 

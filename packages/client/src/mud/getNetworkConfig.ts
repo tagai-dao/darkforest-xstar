@@ -124,9 +124,14 @@ export function getNetworkConfig() {
    * on the URL (as initialBlockNumber) or in the worlds.json
    * file. If neither has it, it starts at the first block, zero.
    */
+  const localInitialBlock = import.meta.env.VITE_LOCAL_WORLD
+    ? import.meta.env.VITE_LOCAL_INITIAL_BLOCK
+    : undefined;
   const initialBlockNumber = params.has("initialBlockNumber")
     ? Number(params.get("initialBlockNumber"))
-    : (world?.blockNumber ?? -1); // -1 will attempt to find the block number from RPC
+    : localInitialBlock !== undefined
+      ? Number(localInitialBlock)
+      : (world?.blockNumber ?? -1); // -1 will attempt to find the block number from RPC
 
   const useBurner =
     (import.meta.env.DEV && !params.has("useExternalWallet")) ||

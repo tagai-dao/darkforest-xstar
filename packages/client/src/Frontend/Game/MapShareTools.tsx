@@ -1,6 +1,4 @@
 import UIEmitter, { UIEmitterEvent } from "../Utils/UIEmitter";
-import { RoundControls } from "./RoundControls";
-import { localGame } from "@backend/BrowserWallet/tagai";
 import type { CanvasCoords, Chunk } from "@df/types";
 import { t } from "@frontend/i18n/locale";
 import {
@@ -336,7 +334,6 @@ export function MapShareTools({
               </GameToolbarButton>
             </>
           )}
-          {localGame && <RoundControls />}
         </Buttons>
         <input
           ref={input}

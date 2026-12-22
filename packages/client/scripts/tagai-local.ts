@@ -4,6 +4,42 @@ import { createReadStream } from "node:fs";
 import { join } from "node:path";
 import { randomBytes, createHash } from "node:crypto";
 
+const tagaiApi = "https://bsc-api.tagai.fun";
+const walletPattern = /^0x[0-9a-f]{40}$/i;
+
+async function walletTypeForAddress(address: string, accountId?: string) {
+  const profile = async (path: string, params: Record<string, string>) => {
+    const response = await fetch(
+      tagaiApi + path + "?" + new URLSearchParams(params),
+      {
+        redirect: "error",
+        signal: AbortSignal.timeout(10000),
+      },
+    );
+    if (!response.ok) throw Error();
+    const payload = await response.json();
+    return payload.data ?? payload;
+  };
+  const matched = await profile("/user/checkEthUsed", { ethAddr: address });
+  if (
+    !matched?.twitterId ||
+    matched.ethAddr?.toLowerCase() !== address.toLowerCase()
+  )
+    throw Error();
+  const user = await profile("/user/getUserProfile", {
+    twitterId: String(matched.twitterId),
+  });
+  if (
+    (accountId !== undefined && String(user.accountId) !== accountId) ||
+    String(user.twitterId) !== String(matched.twitterId) ||
+    Number(user.isDel) !== 0 ||
+    user.ethAddr?.toLowerCase() !== address.toLowerCase() ||
+    !["0", "1"].includes(String(user.walletType))
+  )
+    throw Error();
+  return String(user.walletType) === "1" ? "privy" : "injected";
+}
+
 export function localTagAI(): Plugin {
   const random = () => randomBytes(32).toString("hex");
   const attempts = new Map<string, { verifier: string; expires: number }>();
@@ -20,7 +56,10 @@ export function localTagAI(): Plugin {
           /^\/redpill\/0x[0-9a-f]{40}\/?$/i.test(path) &&
           path.split("/")[2].toLowerCase() !== world.toLowerCase()
         ) {
-          res.writeHead(302, { Location: "/redpill/" + world, "Cache-Control": "no-store" });
+          res.writeHead(302, {
+            Location: "/redpill/" + world,
+            "Cache-Control": "no-store",
+          });
           return res.end();
         }
         if (path.startsWith("/zk/bls12-381/") && process.env.DF_BLS_ASSETS) {
@@ -47,7 +86,7 @@ export function localTagAI(): Plugin {
         if (path === "/tagclaw/desktop/callback") {
           res.setHeader("Content-Type", "text/html; charset=utf-8");
           res.setHeader("Cache-Control", "no-store");
-          return res.end(`<!doctype html><meta charset=utf-8><p>正在验证 TagAI 账号…</p><script>
+          return res.end(`<!doctype html><meta charset=utf-8><p>正在验证 TagAI 账号…</p><a href="/" hidden>返回游戏</a><script>
           const params = new URLSearchParams(location.hash.slice(1));
           history.replaceState(null,"",location.pathname);
           if(params.get("state")!==sessionStorage.getItem("df.login")) document.querySelector("p").textContent="登录请求不匹配";
@@ -56,7 +95,10 @@ export function localTagAI(): Plugin {
             sessionStorage.removeItem("df.login");
             sessionStorage.setItem("df.tagai",JSON.stringify(await r.json()));
             location.replace("/");
-          }).catch(e=>document.querySelector("p").textContent=e.message);
+          }).catch(e=>{
+            document.querySelector("p").textContent=e.message;
+            document.querySelector("a").hidden=false;
+          });
         </script>`);
         }
         if (!path.startsWith("/df-auth/")) return next();
@@ -76,7 +118,10 @@ export function localTagAI(): Plugin {
               if (item.expires < Date.now()) attempts.delete(key);
             const state = random(),
               verifier = random();
-            attempts.set(state, { verifier, expires: Date.now() + 300000 });
+            attempts.set(state, {
+              verifier,
+              expires: Date.now() + 300000,
+            });
             const challenge = createHash("sha256")
               .update(verifier)
               .digest("hex");
@@ -91,11 +136,21 @@ export function localTagAI(): Plugin {
           let body = "";
           for await (const part of req) {
             body += part;
-            if (body.length > 512) throw Error();
+            if (body.length > 2048) throw Error();
           }
-          const params = new URLSearchParams(body),
-            state = params.get("state") || "",
-            code = params.get("code") || "";
+          const params = new URLSearchParams(body);
+          if (path === "/df-auth/wallet-type") {
+            const address = params.get("address") || "";
+            if (!walletPattern.test(address)) throw Error();
+            return res.end(
+              JSON.stringify({
+                walletType: await walletTypeForAddress(address),
+              }),
+            );
+          }
+          if (path !== "/df-auth/exchange") return next();
+          const state = params.get("state") || "";
+          const code = params.get("code") || "";
           const attempt = attempts.get(state);
           attempts.delete(state);
           if (
@@ -123,11 +178,16 @@ export function localTagAI(): Plugin {
             !/^0x[0-9a-f]{40}$/i.test(account.walletAddress)
           )
             throw Error();
+          const walletType = await walletTypeForAddress(
+            account.walletAddress,
+            String(account.id),
+          );
           res.end(
             JSON.stringify({
               name: account.name,
               address: account.walletAddress,
               expiresAt,
+              walletType,
             }),
           );
         } catch {

@@ -8,7 +8,7 @@ import {
   zeroAddress,
 } from "viem";
 import { foundry } from "viem/chains";
-import { chain, wallet } from "./session";
+import { chain, matches, session, wallet } from "./session";
 
 export const localGame =
   import.meta.env.VITE_TAGAI_LOCAL === "true" &&
@@ -16,6 +16,12 @@ export const localGame =
 export const roundWorld = import.meta.env.VITE_LOCAL_WORLD as Address;
 export let copyMode = false;
 export function setCopyMode(value: boolean) {
+  if (localGame && value) {
+    const player = identity()?.address;
+    const active = session();
+    if (!player || !active || !matches({ player, world: roundWorld }, active))
+      return;
+  }
   copyMode = value;
   window.dispatchEvent(new Event("df-mode"));
 }
@@ -31,24 +37,49 @@ export function identity() {
     isAddress(saved.address) &&
     saved.address !== zeroAddress
   )
-    return saved as { name: string; address: Address; expiresAt: number };
+    return saved as {
+      name: string;
+      address: Address;
+      expiresAt: number;
+      walletType?: "privy" | "injected";
+    };
 }
+export async function refreshWalletType(address: Address) {
+  const saved = sessionStorage.getItem("df.tagai");
+  if (!saved || identity()?.address.toLowerCase() !== address.toLowerCase())
+    throw Error("无法核对当前 TagAI 钱包");
+  const response = await fetch("/df-auth/wallet-type", {
+    method: "POST",
+    body: new URLSearchParams({ address }),
+  });
+  if (!response.ok) throw Error("暂时无法读取 TagAI 钱包类型");
+  const { walletType } = await response.json();
+  if (
+    !["privy", "injected"].includes(walletType) ||
+    sessionStorage.getItem("df.tagai") !== saved
+  )
+    throw Error("TagAI 钱包信息已变化");
+  sessionStorage.setItem(
+    "df.tagai",
+    JSON.stringify({ ...JSON.parse(saved), walletType }),
+  );
+}
+
 export async function login() {
   const response = await fetch("/df-auth/start", { method: "POST" });
   if (!response.ok) throw Error("无法启动 TagAI 登录");
   const params = await response.json();
   sessionStorage.setItem("df.login", params.studio_state);
-  location.assign(
-    "https://tagai.fun/bsc/account/login?" + new URLSearchParams(params),
-  );
+  const loginUrl = new URL("https://tagai.fun/bsc/account/login");
+  loginUrl.search = new URLSearchParams(params).toString();
+  location.assign(loginUrl.href);
 }
-export async function localSend(
+export async function localFixtureSend(
   to: Address,
   data: Hex,
-  value = 0n,
-  fixtureOwner?: Address,
+  fixtureOwner: Address,
 ) {
-  const from = identity() && (fixtureOwner ?? identity()?.address);
+  const from = identity() && fixtureOwner;
   const url = import.meta.env.VITE_DEFAULT_RPC;
   if (
     !localGame ||
@@ -71,7 +102,7 @@ export async function localSend(
         account: from,
         to,
         data,
-        value,
+        value: 0n,
         chain: wallet.chain,
         gas: 12000000n,
       });

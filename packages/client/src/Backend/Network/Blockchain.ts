@@ -34,7 +34,9 @@ export function getEthConnection(): Promise<EthConnection> {
 
   let url: string;
 
-  if (isProd) {
+  if (import.meta.env.VITE_TAGAI_LOCAL === "true") {
+    url = defaultUrl;
+  } else if (isProd) {
     url = localStorage.getItem("RPC_ENDPOINT_v5") || defaultUrl;
   } else {
     url = "http://localhost:8545";

@@ -1,8 +1,11 @@
+import {
+  openGameSigner,
+  type GameSigner,
+} from "@backend/BrowserWallet/spawnSigner";
 import { LocalStake } from "./LocalStake";
 import {
   localGame,
   copyMode,
-  localSend,
   subscribeMode,
 } from "@backend/BrowserWallet/tagai";
 import { useSyncExternalStore as useMode } from "react";
@@ -610,9 +613,11 @@ export function PublicGameStatus({
         worldAddress.toLowerCase() &&
       uiManager.getAccount()?.toLowerCase() === account;
 
+    let signer: GameSigner | undefined;
     try {
       if (!isActiveGame())
         throw new RewardClaimQuoteError(t("当前钱包或 World 已变化，请重试"));
+      if (manual) signer = openGameSigner();
       const quote = await readRewardClaimQuote(publicClient, {
         kind,
         worldAddress: worldAddress as Address,
@@ -622,9 +627,9 @@ export function PublicGameStatus({
       if (!isActiveGame())
         throw new RewardClaimQuoteError(t("当前钱包或 World 已变化，请重试"));
 
-      if (manual) {
+      if (signer) {
         if (kind === "game")
-          await localSend(
+          await signer.send(
             quote.pool,
             encodeClaim({
               abi: claimAbi(["function claimExternalRewards() payable"]),
@@ -633,7 +638,7 @@ export function PublicGameStatus({
             quote.valueWei,
           );
         else
-          await localSend(
+          await signer.send(
             quote.community,
             encodeClaim({
               abi: claimAbi([
@@ -669,6 +674,7 @@ export function PublicGameStatus({
         });
       }
     } finally {
+      signer?.close();
       if (claimRequest.current === request) claimRequest.current = undefined;
     }
   };

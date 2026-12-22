@@ -3,7 +3,11 @@ import { useState } from "react";
 import { encodeFunctionData, parseAbi, parseEther, type Address } from "viem";
 import { bsc } from "viem/chains";
 import { chain } from "@backend/BrowserWallet/session";
-import { identity, localSend } from "@backend/BrowserWallet/tagai";
+import { identity, localFixtureSend } from "@backend/BrowserWallet/tagai";
+import {
+  openGameSigner,
+  type GameSigner,
+} from "@backend/BrowserWallet/spawnSigner";
 const abi = parseAbi([
   "function nft() view returns(address)",
   "function handleRegistry() view returns(address)",
@@ -76,13 +80,15 @@ export function LocalStake({
     }
     setBusy(true);
     setMessage("");
+    let signer: GameSigner | undefined;
     try {
+      signer = openGameSigner(player);
       if (staked !== null) {
         if (
           !confirm("取回 NFT #" + staked + "？矿池份额将清零，已赚奖励保留。")
         )
           return;
-        await localSend(
+        await signer.send(
           locker,
           encodeFunctionData({ abi, functionName: "withdraw", args: [staked] }),
         );
@@ -93,27 +99,25 @@ export function LocalStake({
       if (id === undefined) {
         if (!confirm("在本地测试链领取测试币并铸造一枚 NFT？")) return;
         const cost = parseEther("100000");
-        await localSend(
+        await localFixtureSend(
           registry,
           encodeFunctionData({
             abi,
             functionName: "setHandle",
             args: [player, "local"],
           }),
-          0n,
           owner,
         );
-        await localSend(
+        await localFixtureSend(
           token,
           encodeFunctionData({
             abi,
             functionName: "transfer",
             args: [player, cost],
           }),
-          0n,
           owner,
         );
-        await localSend(
+        await signer.send(
           token,
           encodeFunctionData({
             abi,
@@ -121,7 +125,7 @@ export function LocalStake({
             args: [nft, cost],
           }),
         );
-        await localSend(
+        await signer.send(
           nft,
           encodeFunctionData({ abi, functionName: "mint", args: [0n] }),
           parseEther("0.01"),
@@ -133,7 +137,7 @@ export function LocalStake({
         !confirm(t("确认质押 NFT #{0}？你的当前积分将立即入池。", String(id)))
       )
         return;
-      await localSend(
+      await signer.send(
         nft,
         encodeFunctionData({
           abi,
@@ -141,7 +145,7 @@ export function LocalStake({
           args: [locker, id],
         }),
       );
-      await localSend(
+      await signer.send(
         locker,
         encodeFunctionData({
           abi,
@@ -153,6 +157,7 @@ export function LocalStake({
     } catch (e) {
       setMessage(String(e).slice(0, 100));
     } finally {
+      signer?.close();
       setBusy(false);
       refresh();
     }

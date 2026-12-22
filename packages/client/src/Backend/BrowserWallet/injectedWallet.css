@@ -1,0 +1,99 @@
+.df-wallet-picker {
+  box-sizing: border-box;
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  inline-size: min(400px, calc(100% - 32px));
+  max-block-size: calc(100dvh - 32px);
+  overflow: auto;
+  padding: 24px;
+  border: 1px solid #31566d;
+  border-radius: 16px;
+  background: #0c1d2b;
+  box-shadow: 0 20px 80px #020914bd;
+  color: #e7f6fc;
+  color-scheme: dark;
+  font:
+    15px/1.5 system-ui,
+    sans-serif;
+}
+
+.df-wallet-picker[open] {
+  display: grid;
+  gap: 18px;
+}
+
+.df-wallet-picker::backdrop {
+  background: #020a13ba;
+  backdrop-filter: blur(4px);
+}
+
+.df-wallet-picker h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.df-wallet-picker-options {
+  display: grid;
+  gap: 8px;
+}
+
+.df-wallet-picker button {
+  box-sizing: border-box;
+  min-block-size: 44px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.df-wallet-picker-options button {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  inline-size: 100%;
+  padding: 10px 14px;
+  border-color: #284a60;
+  background: #112a3d;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+.df-wallet-picker-logo,
+.df-wallet-picker-logo img {
+  display: block;
+  inline-size: 24px;
+  block-size: 24px;
+}
+
+.df-wallet-picker-logo img {
+  border-radius: 5px;
+  object-fit: contain;
+}
+
+.df-wallet-picker-options button:hover {
+  border-color: #6fb3c9;
+  background: #18384b;
+}
+
+.df-wallet-picker button:focus-visible {
+  outline: 2px solid #83e0ee;
+  outline-offset: 2px;
+}
+
+.df-wallet-picker .df-wallet-picker-cancel {
+  justify-self: end;
+  padding: 6px 12px;
+  background: transparent;
+  color: #b5d4e4;
+}
+
+.df-wallet-picker-cancel:hover {
+  background: #193246;
+  color: #eff9fe;
+}
