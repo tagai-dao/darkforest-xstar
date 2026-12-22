@@ -1951,15 +1951,17 @@ export function RedPillLandingPage() {
     }
     let stopped = false;
     let centeredOnHome = false;
+    const cursor = boardCursorRef.current;
 
     const watch = async () => {
       while (!stopped) {
         try {
           const manager = gameManagerRef.current;
           if (manager) {
+            const nextCursor = { ...cursor };
             const { chunks, replace, homeText } = await readWalletTail(
               handle,
-              boardCursorRef.current,
+              nextCursor,
             );
             if (stopped) return;
             if (replace) {
@@ -1988,6 +1990,16 @@ export function RedPillLandingPage() {
                 // Viewport 尚未初始化。
               }
             }
+            // Advance only after applying the batch. A cancelled effect or a
+            // failed ingest must leave these rows available to the next poll.
+            cursor.offset = nextCursor.offset;
+            cursor.boardPrefix = nextCursor.boardPrefix;
+            cursor.boardModified = nextCursor.boardModified;
+            cursor.boardSize = nextCursor.boardSize;
+            cursor.homeModified = nextCursor.homeModified;
+            cursor.homeSize = nextCursor.homeSize;
+            cursor.priceModified = nextCursor.priceModified;
+            cursor.priceSize = nextCursor.priceSize;
           }
         } catch (error) {
           console.error(error);
@@ -2031,6 +2043,12 @@ export function RedPillLandingPage() {
         (e) => {
           console.error(e);
           alert("地图写入失败，探索已暂停");
+        },
+        {
+          innerRadius: () => gameManager.getInnerRadius(),
+          outerRadius: gameManager.getWorldRadius(),
+          hasChunk: (chunk) =>
+            gameManager.persistentChunkStore.hasMinedChunk(chunk),
         },
       );
     }

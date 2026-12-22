@@ -14,7 +14,7 @@ import { roundWorld, localSend } from "../BrowserWallet/tagai";
 import { modPBigInt } from "@df/hashing";
 import { buildContractCallArgs } from "@df/snarks";
 import { encodeBlsProof } from "@df/snarks/bls";
-import type { Chunk, WorldLocation, WorldCoords } from "@df/types";
+import type { Chunk, Rectangle, WorldLocation, WorldCoords } from "@df/types";
 import SnarkArgsHelper from "../Utils/SnarkArgsHelper";
 import {
   SpiralPattern,
@@ -248,6 +248,32 @@ export async function spawnAt(
   await write(dir, "homeLocations.json", [home]);
 }
 
+type ExplorationBounds = {
+  innerRadius: () => number;
+  outerRadius: number;
+  hasChunk: (chunk: Rectangle) => boolean;
+};
+
+export function isExplorableChunk(
+  chunk: Rectangle,
+  inner: number,
+  outer: number,
+) {
+  const {
+    bottomLeft: { x, y },
+    sideLength,
+  } = chunk;
+  const right = x + sideLength - 1,
+    top = y + sideLength - 1;
+  const nearX = Math.max(0, x, -right),
+    nearY = Math.max(0, y, -top);
+  const farX = Math.max(Math.abs(x), Math.abs(right));
+  const farY = Math.max(Math.abs(y), Math.abs(top));
+  return (
+    nearX ** 2 + nearY ** 2 >= inner ** 2 && farX ** 2 + farY ** 2 <= outer ** 2
+  );
+}
+
 export function explore(
   game: GameFolder,
   center: WorldCoords,
@@ -259,6 +285,7 @@ export function explore(
     home?: WorldLocation,
   ) => void,
   fail: (error: unknown) => void,
+  bounds?: ExplorationBounds,
 ) {
   const Pattern =
     pattern === "稀疏探索"
@@ -279,8 +306,20 @@ export function explore(
     center.x,
     center.y,
   ].join(":");
-  const last = localStorage.getItem(progressKey);
+  const last = bounds ? undefined : localStorage.getItem(progressKey);
   if (last) next = JSON.parse(last);
+  if (bounds && pattern === "宇宙中心") {
+    // Entire square rings inside the exclusion zone can be skipped at the origin.
+    const ring = Math.max(
+      0,
+      Math.floor(bounds.innerRadius() / Math.SQRT2 / 32) - 1,
+    );
+    if (ring > 0)
+      next = {
+        bottomLeft: { x: (1 - ring) * 32, y: ring * 32 },
+        sideLength: 32,
+      };
+  }
   let issued = 0,
     completed = 0;
   const finished = new Map<number, typeof next>();
@@ -289,7 +328,27 @@ export function explore(
     workers.forEach((w) => w.terminate());
   };
   let writing = Promise.resolve();
-  const issue = (worker: Worker) => {
+  const issue = async (worker: Worker) => {
+    let skipped = 0;
+    while (bounds && !stopped) {
+      const { x, y } = next.bottomLeft;
+      if (
+        Math.max(Math.abs(x - center.x), Math.abs(y - center.y)) >
+        bounds.outerRadius +
+          Math.max(Math.abs(center.x), Math.abs(center.y)) +
+          next.sideLength
+      )
+        return;
+      if (
+        isExplorableChunk(next, bounds.innerRadius(), bounds.outerRadius) &&
+        !bounds.hasChunk(next)
+      )
+        break;
+      next = route.nextChunk(next);
+      if (++skipped % 256 === 0)
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    }
+    if (stopped) return;
     worker.postMessage(
       JSON.stringify({
         ...game.round.map,
@@ -329,13 +388,15 @@ export function explore(
             },
           );
           if (stopped) return;
-          finished.set(jobId, chunk.chunkFootprint);
-          while (finished.has(completed)) {
-            localStorage.setItem(
-              progressKey,
-              JSON.stringify(route.nextChunk(finished.get(completed)!)),
-            );
-            finished.delete(completed++);
+          if (!bounds) {
+            finished.set(jobId, chunk.chunkFootprint);
+            while (finished.has(completed)) {
+              localStorage.setItem(
+                progressKey,
+                JSON.stringify(route.nextChunk(finished.get(completed)!)),
+              );
+              finished.delete(completed++);
+            }
           }
           count += 1024;
           const home = game.home
@@ -353,14 +414,21 @@ export function explore(
             await write(game.dir, "candidate.json", home);
           }
           progress(count, chunk.chunkFootprint, home);
-          if (!stopped) issue(worker);
+          if (!stopped) schedule(worker);
         })
         .catch((e) => {
           stop();
           fail(e);
         });
     };
-    issue(worker);
+    schedule(worker);
+  }
+  function schedule(worker: Worker) {
+    void issue(worker).catch((error) => {
+      if (stopped) return;
+      stop();
+      fail(error);
+    });
   }
   return stop;
 }

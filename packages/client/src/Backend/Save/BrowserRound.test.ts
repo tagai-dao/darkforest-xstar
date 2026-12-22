@@ -2,7 +2,7 @@ import runtime from "../../../../contracts/script/multicall3.bytecode?raw";
 import { expect, it, vi } from "vitest";
 import { padHex, stringToHex, type Hex } from "viem";
 import { bsc } from "viem/chains";
-import { snapshot } from "./BrowserRound";
+import { explore, isExplorableChunk, snapshot } from "./BrowserRound";
 import { assets } from "../../Frontend/Components/LocalStake";
 vi.mock("../Utils/SnarkArgsHelper", () => ({ default: {} }));
 vi.mock("../BrowserWallet/tagai", () => ({
@@ -78,4 +78,57 @@ it("pins World and NFT stages to verified Multicall3 and ordered target/argument
     ],
     [[nft, "tokenOfOwnerByIndex", [user, 0n]]],
   ]);
+});
+
+it("excludes chunks that cross into the inner circle even when their centers are outside", () => {
+  const square = (x: number, y: number) => ({
+    bottomLeft: { x, y },
+    sideLength: 32,
+  });
+  expect(isExplorableChunk(square(64, 0), 80, 160)).toBe(false);
+  expect(isExplorableChunk(square(96, 0), 80, 160)).toBe(true);
+  expect(isExplorableChunk(square(-128, -32), 80, 160)).toBe(true);
+  expect(isExplorableChunk(square(128, 32), 80, 160)).toBe(false);
+});
+
+it("starts at the first unmined position in an existing spiral", () => {
+  const postMessage = vi.fn();
+  const terminate = vi.fn();
+  vi.stubGlobal(
+    "Worker",
+    class {
+      postMessage = postMessage;
+      terminate = terminate;
+    },
+  );
+  try {
+    const game = {
+      dir: { name: "test" },
+      round: { map: {} },
+      home: {},
+    } as Parameters<typeof explore>[0];
+    const stop = explore(
+      game,
+      { x: 320, y: 0 },
+      1,
+      "螺旋探索",
+      vi.fn(),
+      vi.fn(),
+      {
+        innerRadius: () => 160,
+        outerRadius: 1000,
+        hasChunk: ({ bottomLeft: { x, y } }) =>
+          x === 320 && (y === 0 || y === 32),
+      },
+    );
+    const { chunkFootprint } = JSON.parse(postMessage.mock.calls[0][0]);
+    expect(chunkFootprint).toEqual({
+      bottomLeft: { x: 352, y: 32 },
+      sideLength: 32,
+    });
+    stop();
+    expect(terminate).toHaveBeenCalledOnce();
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
