@@ -1,3 +1,11 @@
+import { OrderButton } from "./OrderSpinner";
+import { usePendingOrder } from "../Utils/useBrowserMode";
+import {
+  buyJunkWithMainWallet,
+  handleMainWalletError,
+  junkPurchaseAction,
+} from "@backend/BrowserWallet/mainWalletActions";
+import { localGame } from "@backend/BrowserWallet/tagai";
 import { t } from "@frontend/i18n/locale";
 import { useId, useState } from "react";
 import styled from "styled-components";
@@ -93,7 +101,6 @@ const QuoteFeedback = styled.div<{ $invalid: boolean }>`
 
 /**
  * 购买垃圾额度的价格弹窗。
- * 每一档的按钮把对应的购买命令复制出来，粘贴给 agent 就会发出这笔购买。
  * 价格用链上读到的配置计算，和合约扣的钱一致。
  */
 export function BuyJunkOrderPanel({
@@ -108,6 +115,7 @@ export function BuyJunkOrderPanel({
 }) {
   const uiManager = useUIManager();
   const game = uiManager.getGameManager();
+  const pending = usePendingOrder();
   const [customLimit, setCustomLimit] = useState("");
   const inputId = useId();
   const feedbackId = `${inputId}-quote`;
@@ -127,8 +135,19 @@ export function BuyJunkOrderPanel({
     currentAllocation === undefined
       ? {}
       : customJunkQuote(customLimit, currentAllocation, maxAllocation, feeOf);
-  const handleCopyQuote = (quote: JunkTierQuote) => {
+  const handleCopyQuote = (quote: JunkTierQuote, custom = false) => {
     if (currentAllocation === undefined) return;
+    if (localGame) {
+      void buyJunkWithMainWallet(
+        game.getContractAddress(),
+        uiManager.getAccount(),
+        currentAllocation,
+        quote.allocation,
+        quote.priceWei,
+        custom,
+      ).catch(handleMainWalletError);
+      return;
+    }
     onCopy(
       formatBuyJunkOrder({
         currentAllocation,
@@ -156,9 +175,11 @@ export function BuyJunkOrderPanel({
       toolbar={
         currentAllocation !== undefined && (
           <Hint>
-            {t(
-              "价格为升到该档所需的 BNB。点击购买后，将复制的命令粘贴给 agent。",
-            )}
+            {localGame
+              ? t("价格为升到该档所需的 BNB。购买时请在主钱包确认。")
+              : t(
+                  "价格为升到该档所需的 BNB。点击购买后，将复制的命令粘贴给 agent。",
+                )}
           </Hint>
         )
       }
@@ -185,13 +206,19 @@ export function BuyJunkOrderPanel({
                       {quote.owned ? (
                         <Owned>{t("已拥有")}</Owned>
                       ) : (
-                        <ListButton
+                        <OrderButton
+                          button={ListButton}
+                          action={
+                            localGame
+                              ? junkPurchaseAction(quote.allocation)
+                              : undefined
+                          }
                           type="button"
                           data-guide-target="buy-junk-tier"
                           onClick={() => handleCopyQuote(quote)}
                         >
                           {t("购买")}
-                        </ListButton>
+                        </OrderButton>
                       )}
                     </td>
                   </tr>
@@ -211,22 +238,30 @@ export function BuyJunkOrderPanel({
                 max={maxAllocation * JUNK_LIMIT_STEP}
                 step={JUNK_LIMIT_STEP}
                 value={customLimit}
-                disabled={currentAllocation >= maxAllocation}
+                disabled={
+                  currentAllocation >= maxAllocation || (localGame && !!pending)
+                }
                 aria-describedby={feedbackId}
                 aria-invalid={Boolean(customError)}
                 onChange={(event) => setCustomLimit(event.currentTarget.value)}
               />
-              <ListButton
+              <OrderButton
+                button={ListButton}
+                action={
+                  localGame && customQuote
+                    ? junkPurchaseAction(customQuote.allocation, true)
+                    : undefined
+                }
                 type="button"
                 aria-label={t("购买自定义额度")}
                 data-guide-target="buy-junk-tier"
                 disabled={!customQuote}
                 onClick={() => {
-                  if (customQuote) handleCopyQuote(customQuote);
+                  if (customQuote) handleCopyQuote(customQuote, true);
                 }}
               >
                 {t("购买")}
-              </ListButton>
+              </OrderButton>
             </CustomActions>
             <QuoteFeedback
               id={feedbackId}

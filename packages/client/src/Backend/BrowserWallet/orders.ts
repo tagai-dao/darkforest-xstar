@@ -1,4 +1,4 @@
-import { identity, localGame, copyMode, roundWorld } from "./tagai";
+import { identity, localGame, roundWorld } from "./tagai";
 import { openGameSigner, type GameSigner } from "./spawnSigner";
 import { parseAbi } from "viem";
 import {
@@ -8,6 +8,7 @@ import {
 } from "./orderFailure";
 export { describeOrderError } from "./orderFailure";
 import { scoreBatch } from "../GameLogic/batchWithdrawal";
+import type { ActionSource } from "../Save/FileChunkSource";
 import { browserAction, waitForAction } from "./history";
 import { beginAction } from "./pending";
 import { confirmedExchange } from "./exchange";
@@ -37,6 +38,7 @@ import {
   parseAbiParameters,
   encodeFunctionData,
   concatHex,
+  formatEther,
   toHex,
   type Hex,
 } from "viem";
@@ -249,6 +251,7 @@ async function send(
   name: string,
   valid = () => true,
   signer?: GameSigner,
+  source: ActionSource = "browser",
 ) {
   announce(t("正在准备交易…"));
   const args = await argsFor(name, o);
@@ -264,7 +267,7 @@ async function send(
   const value = BigInt(o.entryFeeWei ?? o.valueWei ?? "0");
   if (!s) {
     const player = identity()?.address;
-    if (!player || copyMode || !signer) throw Error("请先登录");
+    if (!player || !signer) throw Error("请先登录");
     const callData = encodeFunctionData({
       abi: parseAbi(["function call(bytes32,bytes) payable returns(bytes)"]),
       functionName: "call",
@@ -273,7 +276,7 @@ async function send(
     const hash = await signer.send(roundWorld, callData, value);
     await waitForAction(
       { player, world: roundWorld },
-      browserAction(name, hash, o),
+      browserAction(name, hash, o, "tagai"),
     );
     announce("本地交易已确认 · " + hash.slice(0, 10));
     return hash;
@@ -284,6 +287,21 @@ async function send(
     throw Error(t("授权已失效"));
   }
   const floor = gasFloor(name);
+  const gasPrice =
+    localGame && floor !== undefined ? await chain.getGasPrice() : undefined;
+  const checkLocalGas = (limit: bigint) => {
+    if (gasPrice === undefined) return;
+    const required = limit * gasPrice + value;
+    if (state.balance < required)
+      throw Error(
+        t(
+          "代理钱包 Gas 不足。余额 {0}，按当前 Gas 报价和操作费至少需要 {1}。请在设置中充值 Gas。",
+          formatEther(state.balance),
+          formatEther(required),
+        ),
+      );
+  };
+  if (floor !== undefined) checkLocalGas(floor);
   const call = {
     address: s.world,
     abi: worldAbi,
@@ -307,10 +325,11 @@ async function send(
           await chain.estimateContractGas({ ...call, ...pending }),
           floor,
         );
+  if (gas !== undefined && gas !== floor) checkLocalGas(gas);
   if (!valid() || session() !== s) throw Error(t("授权已失效"));
   const hash = await wallet.writeContract(gas ? { ...request, gas } : request);
   announce(t("已提交，等待链上确认") + " · " + hash.slice(0, 10));
-  const receipt = await waitForAction(s, browserAction(name, hash, o));
+  const receipt = await waitForAction(s, browserAction(name, hash, o, source));
   if (receipt.status !== "success") {
     throw Error(
       await receiptFailure(
@@ -367,7 +386,12 @@ export function submitBrowserOrder(
   text: string,
   action?: string,
 ) {
-  if (localGame && copyMode) return false;
+  const unavailable = (message: string) => {
+    if (!localGame) return false;
+    announce(message);
+    return true;
+  };
+  const invalidOrder = () => unavailable(t("操作参数已变化，请重新发起操作。"));
   const main = identity();
   const mainScope = main && { player: main.address, world: roundWorld };
   const current = session();
@@ -381,7 +405,7 @@ export function submitBrowserOrder(
     ui.getAccount()?.toLowerCase() !== scope.player.toLowerCase() ||
     ui.getContractAddress().toLowerCase() !== scope.world.toLowerCase()
   )
-    return false;
+    return unavailable(t("当前钱包或 World 已变化，请重试"));
   const o = JSON.parse(text.slice(text.indexOf("\n") + 1)) as Order;
   const impact = o.call === "destroyBls" || o.call === "destroy";
   if (impact || o.action === "land") {
@@ -396,9 +420,9 @@ export function submitBrowserOrder(
       o.entryFeeWei !== undefined ||
       (o.call === "destroyBls") !== !!ui.getHashConfig().bls
     )
-      return false;
+      return invalidOrder();
   } else if (o.call === "df__destroy" || o.call === "df__destroyBls")
-    return false;
+    return invalidOrder();
   if (
     (!impact && !o.call.startsWith("df__")) ||
     ((o.call === "df__move" || o.call === "df__moveBls") &&
@@ -406,11 +430,12 @@ export function submitBrowserOrder(
         !/^(0|[1-9][0-9]{0,9})$/.test(o.artifactId) ||
         BigInt(o.artifactId) > 0xffffffffn))
   )
-    return false;
+    return invalidOrder();
   if (o.circuit) {
     const bls = !!ui.getHashConfig().bls;
-    if (bls !== (o.proofSystem === "groth16-bls12-381")) return false;
-    if (o.dataKind !== "reveal" && bls !== o.call.endsWith("Bls")) return false;
+    if (bls !== (o.proofSystem === "groth16-bls12-381")) return invalidOrder();
+    if (o.dataKind !== "reveal" && bls !== o.call.endsWith("Bls"))
+      return invalidOrder();
   }
   // Cancelling must not fall through to copying an Agent order.
   if (
@@ -462,7 +487,7 @@ export async function agentOrder(order: Order, valid: () => boolean) {
   const release = beginAction(order.call);
   if (!release) throw Error("有待确认交易");
   try {
-    return await send(s, order, order.call.slice(4), valid);
+    return await send(s, order, order.call.slice(4), valid, undefined, "agent");
   } finally {
     release();
   }

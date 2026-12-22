@@ -1,3 +1,4 @@
+import { localGame } from "@backend/BrowserWallet/tagai";
 import { CONTRACT_PRECISION } from "@df/constants";
 import { GuildRole, GuildStatus } from "@df/types";
 import { t } from "@frontend/i18n/locale";
@@ -13,7 +14,7 @@ import styled from "styled-components";
 import type { Address } from "viem";
 
 import type { GuildAction } from "../../Backend/GameLogic/moveOrder";
-import { ActionButton, List, roleName } from "./GuildPanelUI";
+import { GuildTransactionButton, List, roleName } from "./GuildPanelUI";
 
 export const GuildButtons = styled.div`
   display: flex;
@@ -108,7 +109,9 @@ function GuildMemberRow({
       </small>
       {submit && !isSelf && role !== GuildRole.LEADER && (
         <GuildButtons>
-          <ActionButton
+          <GuildTransactionButton
+            call="df__setMemberRole"
+            target={addr}
             type="button"
             onClick={() =>
               submit({
@@ -118,21 +121,25 @@ function GuildMemberRow({
             }
           >
             {role === GuildRole.OFFICER ? t("设为成员") : t("设为官员")}
-          </ActionButton>
-          <ActionButton
+          </GuildTransactionButton>
+          <GuildTransactionButton
+            call="df__transferGuildLeadership"
+            target={addr}
             type="button"
             onClick={() =>
               submit({ call: "df__transferGuildLeadership", args: [addr] })
             }
           >
             {t("转让会长")}
-          </ActionButton>
-          <ActionButton
+          </GuildTransactionButton>
+          <GuildTransactionButton
+            call="df__kickMember"
+            target={addr}
             type="button"
             onClick={() => submit({ call: "df__kickMember", args: [addr] })}
           >
             {t("移除成员")}
-          </ActionButton>
+          </GuildTransactionButton>
         </GuildButtons>
       )}
     </li>
@@ -173,14 +180,16 @@ function GuildDelegation({
       </p>
       <GuildButtons>
         {GRANTS.map(({ role, label }) => (
-          <ActionButton
+          <GuildTransactionButton
+            call="df__setGrant"
+            target={role}
             key={role}
             type="button"
             disabled={role === grant}
             onClick={() => submit({ call: "df__setGrant", args: [role] })}
           >
             {label}
-          </ActionButton>
+          </GuildTransactionButton>
         ))}
       </GuildButtons>
       <h3>{t("可代管我星球的成员")}</h3>
@@ -285,13 +294,14 @@ export function GuildDetails({
         <GrantDetails>
           <summary>{t("解散公会")}</summary>
           <p>{t("公会只剩会长时可以解散。")}</p>
-          <ActionButton
+          <GuildTransactionButton
+            call="df__disbandGuild"
             type="button"
             disabled={guild.number !== 1}
             onClick={() => manage({ call: "df__disbandGuild", args: [] })}
           >
-            {t("复制解散指令")}
-          </ActionButton>
+            {localGame ? t("解散公会") : t("复制解散指令")}
+          </GuildTransactionButton>
         </GrantDetails>
       )}
       {submit &&
@@ -305,12 +315,13 @@ export function GuildDetails({
                 {t("tick 才能申请或接受邀请。")}
               </p>
             )}
-            <ActionButton
+            <GuildTransactionButton
+              call="df__leaveGuild"
               type="button"
               onClick={() => submit({ call: "df__leaveGuild", args: [] })}
             >
-              {t("复制退出指令")}
-            </ActionButton>
+              {localGame ? t("退出公会") : t("复制退出指令")}
+            </GuildTransactionButton>
           </GrantDetails>
         )}
     </section>
@@ -348,14 +359,16 @@ export function GuildCandidateLists({
             {applicants.sort().map((player) => (
               <li key={player}>
                 <code>{player}</code>
-                <ActionButton
+                <GuildTransactionButton
+                  call="df__approveApplication"
+                  target={player}
                   type="button"
                   onClick={() =>
                     submit({ call: "df__approveApplication", args: [player] })
                   }
                 >
                   {t("批准申请")}
-                </ActionButton>
+                </GuildTransactionButton>
               </li>
             ))}
           </List>

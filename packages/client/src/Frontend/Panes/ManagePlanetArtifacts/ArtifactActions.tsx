@@ -1,3 +1,6 @@
+import { OrderButton } from "@frontend/Components/OrderSpinner";
+import { artifactActionKey } from "@backend/BrowserWallet/assetWalletActions";
+import { localGame } from "@backend/BrowserWallet/tagai";
 import {
   canDepositArtifact,
   canWithdrawArtifact,
@@ -28,7 +31,7 @@ import { useMUD } from "@mud/MUDContext";
 import { useCallback } from "react";
 import type { Hex } from "viem";
 
-import { artifactOrder } from "../../Components/artifactOrders";
+import { submitArtifactAction } from "../../Components/artifactOrders";
 import { Btn } from "../../Components/Btn";
 import { Spacer } from "../../Components/CoreUI";
 import { ArtifactRarityLabelAnim } from "../../Components/Labels/ArtifactLabels";
@@ -41,7 +44,6 @@ import {
   usePlanet,
   useUIManager,
 } from "../../Utils/AppHooks";
-import { copyWithNotice } from "../../Utils/copyNotice";
 import { DropBombPane } from "../DropBombPane";
 import type { TooltipTriggerProps } from "../Tooltip";
 import { TooltipTrigger } from "../Tooltip";
@@ -71,8 +73,16 @@ export function ArtifactActions({
   const onPlanet = onPlanetWrapper.value;
   const artifactWithdrawalDisabled = uiManager.getArtifactWithdrawalDisabled();
 
-  const depositLabel = useAgent ? t("复制存入指令") : "Deposit";
-  const withdrawLabel = useAgent ? t("复制取回指令") : "Withdraw";
+  const depositLabel = localGame
+    ? t("存入")
+    : useAgent
+      ? t("复制存入指令")
+      : "Deposit";
+  const withdrawLabel = localGame
+    ? t("取出")
+    : useAgent
+      ? t("复制取回指令")
+      : "Withdraw";
 
   // const currentBlockNumber = useEmitterValue(uiManager.getEthConnection().blockNumber$, undefined);
   // //active artifact
@@ -224,7 +234,11 @@ export function ArtifactActions({
         </>
       ),
       children: (
-        <Btn
+        <OrderButton
+          button={Btn}
+          action={
+            localGame ? artifactActionKey("deposit", artifact.id) : undefined
+          }
           disabled={
             depositing ||
             !canHandleDeposit ||
@@ -232,13 +246,17 @@ export function ArtifactActions({
           }
           onClick={(e) => {
             e.stopPropagation();
-            if (useAgent) {
+            if (localGame || useAgent) {
               if (chainId && depositPlanet)
-                void copyWithNotice(
-                  artifactOrder("deposit", chainId, worldAddress, account, {
+                void submitArtifactAction(
+                  "deposit",
+                  chainId,
+                  worldAddress,
+                  account,
+                  {
                     id: artifact.id,
                     planetId: depositPlanet.locationId,
-                  }),
+                  },
                   t("神器存入指令已复制"),
                 );
               return;
@@ -251,7 +269,7 @@ export function ArtifactActions({
           ) : (
             depositLabel
           )}
-        </Btn>
+        </OrderButton>
       ),
     });
   }
@@ -282,17 +300,25 @@ export function ArtifactActions({
         </>
       ),
       children: (
-        <Btn
+        <OrderButton
+          button={Btn}
+          action={
+            localGame ? artifactActionKey("withdraw", artifact.id) : undefined
+          }
           disabled={withdrawing || !canHandleWithdraw || (useAgent && !chainId)}
           onClick={(e) => {
             e.stopPropagation();
-            if (useAgent) {
+            if (localGame || useAgent) {
               if (chainId)
-                void copyWithNotice(
-                  artifactOrder("withdraw", chainId, worldAddress, account, {
+                void submitArtifactAction(
+                  "withdraw",
+                  chainId,
+                  worldAddress,
+                  account,
+                  {
                     id: artifact.id,
                     planetId: onPlanet.locationId,
-                  }),
+                  },
                   t("神器取回指令已复制"),
                 );
               return;
@@ -305,7 +331,7 @@ export function ArtifactActions({
           ) : (
             withdrawLabel
           )}
-        </Btn>
+        </OrderButton>
       ),
     });
   }

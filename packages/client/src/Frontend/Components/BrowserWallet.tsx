@@ -94,7 +94,7 @@ const Overlay = styled.div`
 `;
 export const StatusStack = styled.div`
   position: fixed;
-  top: 52px;
+  top: 12px;
   right: 16px;
   z-index: 6;
   width: min(288px, calc(100vw - 32px));
@@ -108,6 +108,10 @@ export const StatusStack = styled.div`
   pointer-events: none;
   > * {
     pointer-events: auto;
+  }
+  > [data-public-status]:first-child {
+    // Leave the top row clear when there is no wallet status button.
+    margin-top: 40px;
   }
 `;
 const Badge = styled.button`

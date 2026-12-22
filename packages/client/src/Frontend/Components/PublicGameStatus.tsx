@@ -1,14 +1,11 @@
+import { beginAction } from "@backend/BrowserWallet/pending";
+import { OrderButton } from "./OrderSpinner";
 import {
   openGameSigner,
   type GameSigner,
 } from "@backend/BrowserWallet/spawnSigner";
 import { LocalStake } from "./LocalStake";
-import {
-  localGame,
-  copyMode,
-  subscribeMode,
-} from "@backend/BrowserWallet/tagai";
-import { useSyncExternalStore as useMode } from "react";
+import { localGame } from "@backend/BrowserWallet/tagai";
 import { encodeFunctionData as encodeClaim, parseAbi as claimAbi } from "viem";
 import { confirmedExchange } from "@backend/BrowserWallet/exchange";
 import { CONTRACT_PRECISION, EMPTY_ADDRESS } from "@df/constants";
@@ -480,8 +477,7 @@ export function PublicGameStatus({
     });
   }, [revealedOpen, revealedEntities, uiManager]);
   const closeRevealed = useCallback(() => setRevealedOpen(false), []);
-  const copying = useMode(subscribeMode, () => copyMode);
-  const manual = localGame && !copying;
+  const manual = localGame;
   const star = useComponentValue(DFXStarConfig, singletonEntity);
   const ended = useComponentValue(GameEnded, singletonEntity)?.ended;
   const pass = useComponentValue(GamePassNFT, singletonEntity);
@@ -605,6 +601,8 @@ export function PublicGameStatus({
   const copyClaimOrder = async (kind: RewardClaimKind) => {
     if (!account || !canCheckClaim || claimRequest.current) return;
 
+    const release = manual ? beginAction(`claim-reward:${kind}`) : undefined;
+    if (manual && !release) return;
     const request = Symbol();
     claimRequest.current = request;
     setClaimCopy({ key: claimKey, kind });
@@ -675,6 +673,7 @@ export function PublicGameStatus({
       }
     } finally {
       signer?.close();
+      release?.();
       if (claimRequest.current === request) claimRequest.current = undefined;
     }
   };
@@ -812,14 +811,16 @@ export function PublicGameStatus({
                 <span>
                   {reward ? wholeAipro(reward.game) : "..."} {tokenSymbol}
                 </span>
-                <ClaimButton
+                <OrderButton
+                  button={ClaimButton}
+                  action={manual ? "claim-reward:game" : undefined}
                   type="button"
                   data-guide-target="claim-game-rewards"
                   disabled={!canCheckClaim || currentClaim?.kind !== undefined}
                   onClick={() => void copyClaimOrder("game")}
                 >
                   {currentClaim?.kind === "game" ? t("核对中…") : t("领取")}
-                </ClaimButton>
+                </OrderButton>
               </RewardLine>
               <RewardLine>
                 <span>{t("社区奖励")}</span>
@@ -829,7 +830,9 @@ export function PublicGameStatus({
                     : wholeAipro(reward.communityPending)}{" "}
                   {tokenSymbol}
                 </span>
-                <ClaimButton
+                <OrderButton
+                  button={ClaimButton}
+                  action={manual ? "claim-reward:community" : undefined}
                   type="button"
                   disabled={!canCheckClaim || currentClaim?.kind !== undefined}
                   onClick={() => void copyClaimOrder("community")}
@@ -837,7 +840,7 @@ export function PublicGameStatus({
                   {currentClaim?.kind === "community"
                     ? t("核对中…")
                     : t("领取")}
-                </ClaimButton>
+                </OrderButton>
               </RewardLine>
               {currentClaim?.error && (
                 <div role="alert">{currentClaim.error}</div>
@@ -940,14 +943,18 @@ export function PublicGameStatus({
                   locker &&
                   (typeof stakedNftId === "bigint" ||
                     (!ended && stakedNftId === null)) &&
-                  (manual && aipro ? (
-                    <LocalStake
-                      player={account}
-                      locker={locker as Address}
-                      token={aipro as Address}
-                      staked={stakedNftId}
-                      refresh={refresh}
-                    />
+                  (manual ? (
+                    aipro ? (
+                      <LocalStake
+                        player={account}
+                        locker={locker as Address}
+                        token={aipro as Address}
+                        staked={stakedNftId}
+                        refresh={refresh}
+                      />
+                    ) : (
+                      <span>{t("链上 DFXStar 配置未完成")}</span>
+                    )
                   ) : (
                     <WalletAction
                       type="button"

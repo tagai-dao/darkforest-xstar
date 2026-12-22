@@ -1,3 +1,8 @@
+import { OrderSpinner } from "../Components/OrderSpinner";
+import { usePendingOrder } from "../Utils/useBrowserMode";
+import { tradeArtifactWithMainWallet } from "@backend/BrowserWallet/assetWalletActions";
+import { identity, localGame } from "@backend/BrowserWallet/tagai";
+import { describeOrderError } from "@backend/BrowserWallet/orderFailure";
 import { marketOrder, marketAction } from "./marketOrder";
 import { marketSplit, type Offer } from "@backend/GameLogic/artifactMarket";
 import { copyText } from "@backend/GameLogic/moveOrder";
@@ -222,10 +227,12 @@ function Trade({
   row,
   data,
   owner,
+  refresh,
 }: {
   row: Offer;
   data: Snapshot;
   owner: Address;
+  refresh: () => void;
 }) {
   const {
     network: { publicClient, worldAddress },
@@ -233,6 +240,8 @@ function Trade({
   const [amount, setAmount] = useState("");
   const [message, setMessage] = useState("");
   const [manual, setManual] = useState("");
+  const [busy, setBusy] = useState(false);
+  const pending = usePendingOrder();
   const price =
     row.price ??
     (/^\d{1,58}(\.\d{1,16})?$/.test(amount) ? parseEther(amount) : 0n);
@@ -241,6 +250,36 @@ function Trade({
   const copyOrder = async () => {
     const chain = publicClient.chain?.id;
     if (!chain || !price || owner === zeroAddress) return;
+    if (localGame) {
+      if (busy) return;
+      setBusy(true);
+      setMessage("");
+      try {
+        await tradeArtifactWithMainWallet({
+          action,
+          player: owner,
+          world: worldAddress,
+          market: data.market,
+          nft: data.nft,
+          token: data.token,
+          id: row.id,
+          seller: row.seller,
+          nonce: row.nonce,
+          price,
+          burnBps: data.burnBps,
+        });
+        refresh();
+      } catch (error) {
+        setMessage(
+          describeOrderError(
+            error instanceof Error ? error : Error(String(error)),
+          ),
+        );
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     const order = marketOrder(chain, worldAddress, owner, data, row, price);
     const copied = await copyText(order);
     setMessage(
@@ -308,15 +347,27 @@ function Trade({
         </>
       )}
       <ListButton
-        disabled={!price || owner === zeroAddress}
+        disabled={
+          busy ||
+          (localGame && !!pending) ||
+          !price ||
+          owner === zeroAddress ||
+          (localGame &&
+            owner.toLowerCase() !== identity()?.address.toLowerCase())
+        }
         onClick={() => void copyOrder()}
+        aria-busy={busy}
       >
-        {t("复制交易")} ·{" "}
-        {action === "list"
-          ? t("挂单出售")
-          : action === "cancel"
-            ? t("撤单取回")
-            : t("购买")}
+        {!localGame && <>{t("复制交易")} · </>}
+        {busy ? (
+          <OrderSpinner />
+        ) : action === "list" ? (
+          t("挂单出售")
+        ) : action === "cancel" ? (
+          t("撤单取回")
+        ) : (
+          t("购买")
+        )}
       </ListButton>
       {message && <div role="status">{message}</div>}
       {manual && (
@@ -329,7 +380,11 @@ function Trade({
 export function ArtifactMarketPage() {
   const { pathname, hash } = useLocation();
   const [value, setValue] = useState(() =>
-    isAddress(hash.slice(1)) ? hash.slice(1) : "",
+    isAddress(hash.slice(1))
+      ? hash.slice(1)
+      : localGame
+        ? (identity()?.address ?? "")
+        : "",
   );
   const owner = isAddress(value) ? getAddress(value) : zeroAddress;
   const selling = pathname === "/market/sell";
@@ -402,7 +457,9 @@ export function ArtifactMarketPage() {
             <ListEmpty>
               {value
                 ? t("请输入有效的主钱包地址")
-                : t("浏览无需连接钱包。输入主钱包地址后可生成交易指令。")}
+                : localGame
+                  ? t("请登录 TagAI 后使用主钱包交易。")
+                  : t("浏览无需连接钱包。输入主钱包地址后可生成交易指令。")}
             </ListEmpty>
           )}
           {gallery ? (
@@ -413,12 +470,13 @@ export function ArtifactMarketPage() {
               owner={owner}
               inventory={selling}
               empty={empty}
-              renderCard={(row, data) => (
+              renderCard={(row, data, refresh) => (
                 <Trade
                   key={String(row.id)}
                   row={row}
                   owner={owner}
                   data={data}
+                  refresh={refresh}
                 />
               )}
             />

@@ -1181,7 +1181,7 @@ export class GameUIManager extends EventEmitter {
           const materials = this.getMaterialsSending(from.locationId) ?? [];
           const artifact = this.getArtifactSending(from.locationId);
           const hashConfig = this.getHashConfig();
-          // 页面不再发交易。这里的文本就是 agent 的整张出兵单。
+          // The browser and the external Agent use the same move order format.
           const orderText = formatMoveOrder({
             bls: hashConfig.bls,
             fromId: from.locationId,
@@ -1203,7 +1203,7 @@ export class GameUIManager extends EventEmitter {
             mirrorY: hashConfig.perlinMirrorY,
             entryFeeWei: this.gameManager.getTransactionFee(),
           });
-          if (!submitBrowserOrder(this, orderText)) {
+          if (!submitBrowserOrder(this, orderText, `move:${from.locationId}`)) {
             this.terminal.current?.printShellLn(orderText);
             this.playClickSound();
             void copyText(orderText).then((copied) => {

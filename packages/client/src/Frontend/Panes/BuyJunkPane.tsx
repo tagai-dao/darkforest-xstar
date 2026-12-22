@@ -1,3 +1,11 @@
+import { OrderSpinner } from "../Components/OrderSpinner";
+import { usePendingOrder } from "../Utils/useBrowserMode";
+import {
+  buyJunkWithMainWallet,
+  handleMainWalletError,
+  junkPurchaseAction,
+} from "@backend/BrowserWallet/mainWalletActions";
+import { localGame } from "@backend/BrowserWallet/tagai";
 import React, { useState, useEffect } from "react";
 import styled from "styled-components";
 import { utils } from "ethers";
@@ -6,8 +14,7 @@ import { weiToEth } from "@df/network";
 import { useUIManager } from "../Utils/AppHooks";
 import { useEmitterValue } from "../Utils/EmitterHooks";
 import { Btn } from "../Components/Btn";
-import { Green, Red, Text } from "../Components/Text";
-import { Spacer } from "../Components/CoreUI";
+import { Green, Red } from "../Components/Text";
 import dfstyles from "../Styles/dfstyles";
 
 const Container = styled.div`
@@ -109,6 +116,7 @@ const ButtonContainer = styled.div`
 
 export function BuyJunkPane(): React.ReactElement {
   const uiManager = useUIManager();
+  const pending = usePendingOrder();
   const gameManager = uiManager.getGameManager();
   const account = gameManager.getAccount();
 
@@ -122,7 +130,10 @@ export function BuyJunkPane(): React.ReactElement {
   const playerJunkLimit = gameManager.getPlayerSpaceJunkLimit(account);
   const currentLimit = playerJunkLimit ? Math.round(playerJunkLimit) : 0;
   const lowerBound = currentLimit;
-  const upperBound = 500 * 500;
+  const upperBound = localGame
+    ? gameManager.getContractConstants().SPACE_JUNK_QUADRATIC_MAX_PURCHASE *
+      1000
+    : 500 * 500;
 
   // Get balance
   const balanceEth = weiToEth(
@@ -133,9 +144,11 @@ export function BuyJunkPane(): React.ReactElement {
   );
 
   // Calculate fees and costs
+  const currentAllocation = Math.round(lowerBound / 1000);
+  const nextAllocation = Math.round(amount / 1000);
   const buyJunkFee =
-    gameManager.getBuyJunkFee(Math.round(amount / 1000)) -
-    gameManager.getBuyJunkFee(Math.round(lowerBound / 1000));
+    gameManager.getBuyJunkFee(nextAllocation) -
+    gameManager.getBuyJunkFee(currentAllocation);
   const buyJunkFeeEth = Number(utils.formatEther(buyJunkFee));
   const balanceCheckPassed = balanceEth >= buyJunkFeeEth;
 
@@ -167,7 +180,7 @@ export function BuyJunkPane(): React.ReactElement {
   };
 
   const buyJunk = async () => {
-    if (!balanceCheckPassed || amount <= lowerBound) {
+    if (!canBuy) {
       return;
     }
 
@@ -175,11 +188,22 @@ export function BuyJunkPane(): React.ReactElement {
     setTxStatus("idle");
 
     try {
-      await gameManager.buyJunk(amount);
+      if (localGame) {
+        await buyJunkWithMainWallet(
+          gameManager.getContractAddress(),
+          account,
+          currentAllocation,
+          nextAllocation,
+          buyJunkFee,
+        );
+      } else {
+        await gameManager.buyJunk(amount);
+      }
       setTxStatus("success");
       setTimeout(() => setTxStatus("idle"), 3000);
     } catch (error) {
-      console.error("Error buying space junk:", error);
+      if (localGame) handleMainWalletError(error);
+      else console.error("Error buying space junk:", error);
       setTxStatus("error");
       setTimeout(() => setTxStatus("idle"), 3000);
     } finally {
@@ -187,7 +211,11 @@ export function BuyJunkPane(): React.ReactElement {
     }
   };
 
-  const canBuy = balanceCheckPassed && amount > lowerBound && !isLoading;
+  const canBuy =
+    balanceCheckPassed &&
+    (localGame ? nextAllocation > currentAllocation : amount > lowerBound) &&
+    !isLoading &&
+    (!localGame || !pending);
 
   return (
     <Container>
@@ -273,14 +301,17 @@ export function BuyJunkPane(): React.ReactElement {
         <Btn
           onClick={buyJunk}
           disabled={!canBuy}
-          style={{
-            opacity: canBuy ? 1 : 0.5,
-            cursor: canBuy ? "pointer" : "not-allowed",
-          }}
+          aria-busy={
+            isLoading ||
+            (localGame && pending === junkPurchaseAction(nextAllocation))
+          }
         >
-          {isLoading
-            ? "Processing..."
-            : `Buy ${spaceJunkIncrease.toLocaleString()} Space Junk`}
+          {isLoading ||
+          (localGame && pending === junkPurchaseAction(nextAllocation)) ? (
+            <OrderSpinner />
+          ) : (
+            `Buy ${spaceJunkIncrease.toLocaleString()} Space Junk`
+          )}
         </Btn>
       </ButtonContainer>
 

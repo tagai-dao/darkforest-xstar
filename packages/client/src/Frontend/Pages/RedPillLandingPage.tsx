@@ -1015,7 +1015,8 @@ export function RedPillLandingPage() {
   }, []);
 
   const leaveGame = useCallback(() => {
-    if (localGame) sessionStorage.setItem("df.lobby", getNetworkConfig().worldAddress);
+    if (localGame)
+      sessionStorage.setItem("df.lobby", getNetworkConfig().worldAddress);
     sessionRef.current += 1;
     try {
       gameUIManagerRef.current?.destroy();

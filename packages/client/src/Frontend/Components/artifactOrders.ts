@@ -1,3 +1,7 @@
+import { moveArtifactWithMainWallet } from "@backend/BrowserWallet/assetWalletActions";
+import { handleMainWalletError } from "@backend/BrowserWallet/mainWalletActions";
+import { localGame } from "@backend/BrowserWallet/tagai";
+import { copyWithNotice } from "../Utils/copyNotice";
 import type { ArtifactPosition } from "@backend/GameLogic/artifactReads";
 import type { Address } from "viem";
 
@@ -39,6 +43,27 @@ export function artifactOrder(
     context +
     request +
     "核对合约与模拟结果，征得我确认后再签名，完成后核对持有人。"
+  );
+}
+
+export function submitArtifactAction(
+  action: ArtifactAction,
+  chainId: number,
+  world: string,
+  wallet: string,
+  row: Pick<OwnedArtifactLine, "id" | "planetId">,
+  label: string,
+  onConfirmed?: () => void,
+) {
+  if (localGame) {
+    void moveArtifactWithMainWallet(action, world, wallet, positionOf(row))
+      .then(onConfirmed)
+      .catch(handleMainWalletError);
+    return;
+  }
+  void copyWithNotice(
+    artifactOrder(action, chainId, world, wallet, row),
+    label,
   );
 }
 

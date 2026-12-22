@@ -1,3 +1,11 @@
+import { OrderSpinner } from "../Components/OrderSpinner";
+import { usePendingOrder } from "../Utils/useBrowserMode";
+import {
+  buySilverWithMainWallet,
+  handleMainWalletError,
+  silverPurchaseAction,
+} from "@backend/BrowserWallet/mainWalletActions";
+import { localGame } from "@backend/BrowserWallet/tagai";
 import { EMPTY_ADDRESS } from "@df/constants";
 import { quoteSilverPurchase } from "@df/silverMarket";
 import type { Planet } from "@df/types";
@@ -85,6 +93,7 @@ type Props = {
 export function BuySilverPane({
   planetWrapper,
 }: Props): React.ReactElement | null {
+  const pending = usePendingOrder();
   const uiManager = useUIManager();
   const gameManager = uiManager.getGameManager();
   const account = useAccount(uiManager);
@@ -197,13 +206,12 @@ export function BuySilverPane({
   );
   const pricePercent = tiers[0]?.percent ?? 100;
 
-  // 页面不购买。复制购银单，agent 读到后授权并调用 df__buySilver。
   const copyTier = (tier: number, price: bigint, silver: number) => {
     if (!planet || !paymentToken || !buySilverSpender) return;
     if (planet.silver + silver > planet.silverCap) return;
     const quote = quoteSilverPurchase(level, tier, frontier, bps);
     if (!quote || quote.priceWei !== price) return;
-    const text = formatBuySilverOrder({
+    const input = {
       deadline: gameManager.getSilverPurchaseDeadline(),
       chainId: mudClient.chain.id,
       worldAddress,
@@ -215,7 +223,12 @@ export function BuySilverPane({
       paymentToken,
       buySilverSystem: buySilverSpender,
       entryFeeWei: gameManager.getTransactionFee(),
-    });
+    };
+    if (localGame) {
+      void buySilverWithMainWallet(account, input).catch(handleMainWalletError);
+      return;
+    }
+    const text = formatBuySilverOrder(input);
     void copyText(text).then((copied) => {
       UIEmitter.getInstance().emit(UIEmitterEvent.MoveOrderCopied, {
         text,
@@ -245,24 +258,39 @@ export function BuySilverPane({
               )
             : t("当前矿池无人质押，购银款将全额注入 Nutbox 社区。")}
       </Text>
-      {/* 四档直接是按钮。主标题是银，副标题是要付的代币。点下去仍只复制购银单。 */}
       <SilverTiers>
         {tiers.map(({ tier, price, silver, priceLabel }) => {
           const overCap = planet.silver + silver > planet.silverCap;
-          const disabled = totalStaked === null || !configReady || overCap;
+          const disabled =
+            totalStaked === null ||
+            !configReady ||
+            overCap ||
+            (localGame && !!pending);
+          const loading =
+            localGame &&
+            pending === silverPurchaseAction(planet.locationId, tier);
           return (
             <SilverTierButton
               key={tier}
               type="button"
               disabled={disabled}
-              title={overCap ? t("容量不足") : t("复制购买")}
+              aria-busy={loading}
+              title={
+                overCap ? t("容量不足") : localGame ? t("购买") : t("复制购买")
+              }
               onClick={() => copyTier(tier, price, silver)}
             >
               <SilverTierAmount>
                 {silver.toLocaleString()} {t("银")}
               </SilverTierAmount>
               <SilverTierCost>
-                {priceLabel} {tokenSymbol}
+                {loading ? (
+                  <OrderSpinner />
+                ) : (
+                  <>
+                    {priceLabel} {tokenSymbol}
+                  </>
+                )}
               </SilverTierCost>
             </SilverTierButton>
           );

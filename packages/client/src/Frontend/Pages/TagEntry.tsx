@@ -1,3 +1,6 @@
+import { beginAction } from "@backend/BrowserWallet/pending";
+import { usePendingOrder } from "../Utils/useBrowserMode";
+import { OrderSpinner } from "../Components/OrderSpinner";
 import { SpawnMap, inRing } from "./SpawnMap";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -229,6 +232,7 @@ export function TagEntry({
     () => JSON.parse(localStorage.getItem("df.exploration") || "{}").cores ?? 4,
   );
   const [busy, setBusy] = useState(false);
+  const pending = usePendingOrder();
   const [search, setSearch] = useState(false);
   const [message, setMessage] = useState("");
   const [walletRefresh, setWalletRefresh] = useState<
@@ -329,7 +333,9 @@ export function TagEntry({
     };
   }, [game, point, cores, search]);
   async function confirm() {
-    if (!user || !game || !candidate) return;
+    if (!user || !game || !candidate || busy) return;
+    const release = beginAction("spawn-player");
+    if (!release) return;
     setBusy(true);
     let signer: ReturnType<typeof openSpawnSigner> | undefined;
     try {
@@ -342,6 +348,7 @@ export function TagEntry({
       failed(e);
     } finally {
       signer?.close();
+      release();
       setBusy(false);
     }
   }
@@ -485,8 +492,17 @@ export function TagEntry({
                 <span role="status">{message}</span>
                 <SpawnActions>
                   {candidate && (
-                    <SpawnAction $primary disabled={busy} onClick={confirm}>
-                      确认出生
+                    <SpawnAction
+                      $primary
+                      disabled={busy || !!pending}
+                      aria-busy={pending === "spawn-player"}
+                      onClick={confirm}
+                    >
+                      {pending === "spawn-player" ? (
+                        <OrderSpinner />
+                      ) : (
+                        "确认出生"
+                      )}
                     </SpawnAction>
                   )}
                   <SpawnAction

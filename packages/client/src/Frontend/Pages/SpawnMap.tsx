@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import type { Chunk, WorldCoords } from "@df/types";
 import styled from "styled-components";
+import { GameToolbarButton } from "@frontend/Components/GameToolbarButton";
+import { mapPanel } from "@frontend/Styles/mapPanel";
 
 const Chart = styled.div`
+  ${mapPanel}
+  box-sizing: border-box;
   position: relative;
   width: 100%;
   height: 100%;
   min-height: 0;
   overflow: hidden;
-  border: 1px solid #25475b;
-  border-radius: 12px;
-  background: radial-gradient(ellipse at center, #112b41, #030b16);
+  background: radial-gradient(ellipse at center, #101c354d, #090f247d);
   canvas {
     display: block;
     width: 100%;
@@ -96,9 +98,9 @@ const Chart = styled.div`
   }
   output,
   nav {
-    background: #06111fef;
-    border: 1px solid #35566a;
-    border-radius: 7px;
+    background: #121833eb;
+    border: 1px solid #6169a2;
+    border-radius: 8px;
     font: 13px monospace;
     display: flex;
     align-items: center;
@@ -111,22 +113,14 @@ const Chart = styled.div`
   nav {
     color: #d9f6ff;
     pointer-events: auto;
+    gap: 4px;
+    padding: 4px;
   }
   nav button {
-    background: none;
-    color: #d9f6ff;
-    border: none;
-    height: 36px;
+    min-height: 32px;
     min-width: 36px;
-    cursor: pointer;
     padding: 0 8px;
     font: inherit;
-  }
-  nav button:hover {
-    background: #204560;
-  }
-  nav button:disabled {
-    opacity: 0.35;
   }
   @media (max-width: 520px) {
     .radar {
@@ -570,30 +564,32 @@ export function SpawnMap({
       <footer>
         <output>{invalid ? "请在青色环内选点" : "滚轮缩放 · 拖动平移"}</output>
         <nav aria-label="地图缩放">
-          <button
+          <GameToolbarButton
             aria-label="缩小"
             disabled={view.zoom <= 1}
             onClick={() => zoom(0.5)}
           >
             −
-          </button>
+          </GameToolbarButton>
           <span>{Number(view.zoom.toFixed(1))}×</span>
-          <button
+          <GameToolbarButton
             aria-label="放大"
             disabled={view.zoom >= 512}
             onClick={() => zoom(2)}
           >
             +
-          </button>
-          <button onClick={() => zoom(16 / view.zoom)}>定位</button>
-          <button
+          </GameToolbarButton>
+          <GameToolbarButton onClick={() => zoom(16 / view.zoom)}>
+            定位
+          </GameToolbarButton>
+          <GameToolbarButton
             onClick={() => {
               stopZoom();
               setView(overview);
             }}
           >
             全图
-          </button>
+          </GameToolbarButton>
         </nav>
       </footer>
     </Chart>

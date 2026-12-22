@@ -352,9 +352,12 @@ export type BoardCursor = BoardPosition & {
   priceSize?: number;
 };
 
+export type ActionSource = "tagai" | "browser" | "agent";
+
 export type ActionRecord = {
   time?: string;
   strategy?: string;
+  source?: ActionSource;
   action: string;
   detail?: string;
   tx?: string;
@@ -397,10 +400,8 @@ export function asActionRecord(value: unknown): ActionRecord | undefined {
   if (!value || typeof value !== "object") {
     return undefined;
   }
-  const { action, time, at, strategy, detail, tx, from, to } = value as Record<
-    string,
-    unknown
-  >;
+  const { action, time, at, strategy, source, detail, tx, from, to } =
+    value as Record<string, unknown>;
   if (typeof action !== "string" || action === "") {
     return undefined;
   }
@@ -409,6 +410,9 @@ export function asActionRecord(value: unknown): ActionRecord | undefined {
     action,
     time: recordedTime || (typeof at === "string" ? at : undefined),
     strategy: typeof strategy === "string" ? strategy : undefined,
+    ...((source === "tagai" || source === "browser" || source === "agent") && {
+      source,
+    }),
     detail:
       typeof detail === "string" ? detail : JSON.stringify(detail ?? undefined),
     tx: typeof tx === "string" ? tx : undefined,

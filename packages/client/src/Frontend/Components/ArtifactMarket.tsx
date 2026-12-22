@@ -1,3 +1,6 @@
+import { OrderButton } from "@frontend/Components/OrderSpinner";
+import { artifactActionKey } from "@backend/BrowserWallet/assetWalletActions";
+import { localGame } from "@backend/BrowserWallet/tagai";
 import {
   PAGE_SIZE,
   readMarket,
@@ -11,11 +14,10 @@ import { type ReactNode, useEffect, useState } from "react";
 import styled from "styled-components";
 import { getAddress, type Address } from "viem";
 import { useUIManager } from "../Utils/AppHooks";
-import { copyWithNotice } from "../Utils/copyNotice";
 import { ListButton, ListEmpty } from "./GameListPanel";
 import { ownedArtifactName, ownedArtifactRarity } from "./ownedArtifacts";
 import { artifactCardStyle, cardWidth, cardGap } from "./artifactCardStyle";
-import { artifactOrder } from "./artifactOrders";
+import { submitArtifactAction } from "./artifactOrders";
 
 const Grid = styled.div`
   display: grid;
@@ -53,11 +55,13 @@ function DepositCard({
   owner,
   ended,
   timestamp,
+  refresh,
 }: {
   row: Offer;
   owner: Address;
   ended: boolean;
   timestamp: bigint;
+  refresh: () => void;
 }) {
   const ui = useUIManager();
   const {
@@ -118,21 +122,30 @@ function DepositCard({
               </option>
             ))}
           </select>
-          <ListButton
+          <OrderButton
+            button={ListButton}
+            action={
+              localGame ? artifactActionKey("deposit", row.id) : undefined
+            }
             disabled={!rip || !chain || row.available > timestamp}
             onClick={() =>
               chain &&
-              void copyWithNotice(
-                artifactOrder("deposit", chain, worldAddress, owner, {
+              void submitArtifactAction(
+                "deposit",
+                chain,
+                worldAddress,
+                owner,
+                {
                   id: row.id.toString(16),
                   planetId: rip,
-                }),
+                },
                 t("指令已复制，请交给主钱包执行"),
+                refresh,
               )
             }
           >
             {t("存入时空裂隙")}
-          </ListButton>
+          </OrderButton>
         </>
       )}
     </article>
@@ -143,13 +156,14 @@ export function ArtifactInventory({ owner }: { owner: Address }) {
     <ArtifactRows
       owner={owner}
       inventory
-      renderCard={(row, data) => (
+      renderCard={(row, data, refresh) => (
         <DepositCard
           key={String(row.id)}
           owner={owner}
           row={row}
           ended={data.ended}
           timestamp={data.timestamp}
+          refresh={refresh}
         />
       )}
     />
@@ -164,7 +178,7 @@ export function ArtifactRows({
 }: {
   owner: Address;
   inventory: boolean;
-  renderCard: (row: Offer, data: Snapshot) => ReactNode;
+  renderCard: (row: Offer, data: Snapshot, refresh: () => void) => ReactNode;
   empty?: ReactNode;
 }) {
   const {
@@ -241,7 +255,11 @@ export function ArtifactRows({
       ) : !data.rows.length ? (
         (empty ?? <ListEmpty>{t("主钱包暂无本局神器 NFT")}</ListEmpty>)
       ) : (
-        <Grid>{data.rows.map((row) => renderCard(row, data))}</Grid>
+        <Grid>
+          {data.rows.map((row) =>
+            renderCard(row, data, () => setRefresh((revision) => revision + 1)),
+          )}
+        </Grid>
       )}
     </>
   );

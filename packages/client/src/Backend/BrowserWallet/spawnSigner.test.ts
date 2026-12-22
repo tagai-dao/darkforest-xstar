@@ -1,3 +1,4 @@
+import { encodeFunctionData, parseAbi, type Hex } from "viem";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { openSpawnSigner } from "./spawnSigner";
 
@@ -7,6 +8,7 @@ const fixture = vi.hoisted(() => ({
   hash: "0x" + "a".repeat(64),
   block: "0x" + "b".repeat(64),
   data: "0x12345678" as const,
+  transactionInput: undefined as Hex | undefined,
   walletType: "injected" as "injected" | "privy",
   sent: { to: "0x2222222222222222222222222222222222222222", value: 0n },
 }));
@@ -27,7 +29,7 @@ vi.mock("./session", () => ({
     getTransaction: async () => ({
       from: fixture.player,
       to: fixture.sent.to,
-      input: fixture.data,
+      input: fixture.transactionInput ?? fixture.data,
       value: fixture.sent.value,
     }),
   },
@@ -37,6 +39,7 @@ const open = vi.fn();
 beforeEach(() => {
   open.mockReset();
   fixture.walletType = "injected";
+  fixture.transactionInput = undefined;
   fixture.sent = { to: fixture.world, value: 0n };
   const storage = new Map<string, string>();
   vi.stubEnv("VITE_DEFAULT_RPC", "http://127.0.0.1:18666");
@@ -127,4 +130,133 @@ it("rejects another chain at the same chain ID before asking the plugin to sign"
     }),
   );
   expect(open).not.toHaveBeenCalled();
+});
+
+it("settles a pending Privy signature when the trusted popup reports cancellation", async () => {
+  fixture.walletType = "privy";
+  vi.stubEnv(
+    "VITE_TAGAI_SPAWN_SIGNER_URL",
+    "https://tagai.fun/assets/df-spawn-sign.html",
+  );
+  const popup = { closed: false, close: vi.fn(), postMessage: vi.fn() };
+  const addEventListener = vi.fn();
+  const removeEventListener = vi.fn();
+  open.mockReturnValue(popup);
+  vi.stubGlobal("window", { open, addEventListener, removeEventListener });
+
+  const signer = openSpawnSigner(fixture.player);
+  const signing = signer.sign(fixture.data);
+  const rejected = expect(signing).rejects.toThrow("已取消 TagAI 签名");
+  try {
+    await vi.waitFor(() => expect(popup.postMessage).toHaveBeenCalled());
+    const [{ protocol, id }] = popup.postMessage.mock.calls[0];
+    const [, receive] = addEventListener.mock.calls[0];
+    receive({
+      origin: "https://tagai.fun",
+      source: popup,
+      data: { protocol, id, type: "error", error: "已取消 TagAI 签名。" },
+    });
+    await rejected;
+    expect(removeEventListener).toHaveBeenCalledExactlyOnceWith(
+      "message",
+      receive,
+    );
+  } finally {
+    signer.close();
+  }
+});
+
+const token = "0x3333333333333333333333333333333333333333";
+const silverSystem = "0x4444444444444444444444444444444444444444";
+const approvalAbi = parseAbi([
+  "function approve(address,uint256) returns(bool)",
+  "function transfer(address,uint256) returns(bool)",
+]);
+const approval = (spender: `0x${string}`, amount: bigint) =>
+  encodeFunctionData({
+    abi: approvalAbi,
+    functionName: "approve",
+    args: [spender, amount],
+  });
+
+it("accepts a higher amount when the wallet edits an AIPRO approval", async () => {
+  fixture.sent = { to: token, value: 0n };
+  fixture.transactionInput = approval(silverSystem, 1406300n);
+  const request = pluginRequest();
+  const signer = openSpawnSigner(fixture.player, { request });
+  await expect(
+    signer.approveToken(token, silverSystem, 800n, 750n),
+  ).resolves.toBe(fixture.hash);
+  expect(request).toHaveBeenCalledWith({
+    method: "eth_sendTransaction",
+    params: [
+      {
+        from: fixture.player,
+        to: token,
+        data: approval(silverSystem, 800n),
+        value: "0x0",
+      },
+    ],
+  });
+});
+
+it("reports an edited approval below the amount needed for the purchase", async () => {
+  fixture.sent = { to: token, value: 0n };
+  fixture.transactionInput = approval(silverSystem, 749n);
+  const signer = openSpawnSigner(fixture.player, { request: pluginRequest() });
+  await expect(
+    signer.approveToken(token, silverSystem, 800n, 750n),
+  ).rejects.toThrow("授权额度低于");
+});
+
+it.each([
+  {
+    name: "spender",
+    input: approval(fixture.world, 1406300n),
+    to: token,
+    value: 0n,
+  },
+  {
+    name: "token",
+    input: approval(silverSystem, 1406300n),
+    to: fixture.world,
+    value: 0n,
+  },
+  {
+    name: "value",
+    input: approval(silverSystem, 1406300n),
+    to: token,
+    value: 1n,
+  },
+  {
+    name: "function",
+    input: encodeFunctionData({
+      abi: approvalAbi,
+      functionName: "transfer",
+      args: [silverSystem, 1406300n],
+    }),
+    to: token,
+    value: 0n,
+  },
+])(
+  "still rejects changes to the approval $name",
+  async ({ input, to, value }) => {
+    fixture.sent = { to, value };
+    fixture.transactionInput = input;
+    const signer = openSpawnSigner(fixture.player, {
+      request: pluginRequest(),
+    });
+    await expect(
+      signer.approveToken(token, silverSystem, 800n, 750n),
+    ).rejects.toThrow("与本局请求不匹配");
+  },
+);
+
+it("still requires exact calldata for a normal game signer request", async () => {
+  fixture.sent = { to: token, value: 0n };
+  fixture.transactionInput = approval(silverSystem, 1406300n);
+  const signer = openSpawnSigner(fixture.player, { request: pluginRequest() });
+  await expect(
+    signer.send(token, approval(silverSystem, 800n)),
+  ).rejects.toThrow("与本局请求不匹配");
 });

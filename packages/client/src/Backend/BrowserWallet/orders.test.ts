@@ -19,12 +19,14 @@ import {
   PLANET_JUNK_SYSTEM_ABI,
 } from "@df/constants";
 import {
+  agentOrder,
   describeOrderError,
   bufferedGasLimit,
   submitBrowserOrder,
 } from "./orders";
 import * as sessions from "./session";
 import * as gameSigner from "./spawnSigner";
+import * as history from "./history";
 
 const localRound = vi.hoisted(() => ({
   enabled: false,
@@ -54,6 +56,7 @@ const upgrade =
   'DARKFOREST_UPGRADE\n{"call":"df__upgradePlanet","planetHash":"42","rangeTimes":1,"speedTimes":0,"defenseTimes":0,"entryFeeWei":"123"}';
 beforeEach(() => {
   vi.spyOn(sessions.chain, "estimateContractGas").mockResolvedValue(527642n);
+  vi.spyOn(sessions.chain, "getGasPrice").mockResolvedValue(1_000_000_000n);
 });
 afterEach(() => {
   sessions.switchSession();
@@ -72,7 +75,7 @@ it.each([true, false])(
     const grant = vi.spyOn(sessions, "grantState").mockResolvedValue({
       control: world,
       authorized,
-      balance: 999n,
+      balance: 10n ** 18n,
       expires: 123,
     });
     const simulate = vi
@@ -81,6 +84,7 @@ it.each([true, false])(
     const send = vi
       .spyOn(sessions.wallet, "writeContract")
       .mockResolvedValue(zeroHash);
+    const record = vi.spyOn(history, "waitForAction");
     vi.spyOn(sessions.chain, "waitForTransactionReceipt").mockResolvedValue({
       status: "success",
     } as never);
@@ -100,11 +104,96 @@ it.each([true, false])(
         }),
       );
       expect(send).toHaveBeenCalledOnce();
+      expect(record).toHaveBeenCalledWith(
+        expect.objectContaining({ player, world }),
+        expect.objectContaining({ source: "browser" }),
+      );
     } else {
       expect(send).not.toHaveBeenCalled();
     }
   },
 );
+
+it("records a direct TagAI-wallet action as TagAI", async () => {
+  localRound.enabled = true;
+  vi.spyOn(gameSigner, "openGameSigner").mockReturnValue({
+    approveToken: vi.fn(),
+    send: vi.fn().mockResolvedValue(zeroHash),
+    sign: vi.fn(),
+    close: vi.fn(),
+  });
+  const recorded = vi
+    .spyOn(history, "waitForAction")
+    .mockResolvedValue({ status: "success" } as never);
+  expect(submitBrowserOrder(ui, upgrade)).toBe(true);
+  await vi.waitFor(() => expect(pendingAction()).toBeUndefined());
+  expect(recorded).toHaveBeenCalledExactlyOnceWith(
+    { player, world },
+    expect.objectContaining({ source: "tagai" }),
+  );
+});
+
+it("handles an invalid local order in the game without falling through to command copying", () => {
+  localRound.enabled = true;
+  const signer = vi.spyOn(gameSigner, "openGameSigner");
+  expect(
+    submitBrowserOrder(
+      ui,
+      'DARKFOREST_MOVE\n{"call":"df__moveBls","population":"0","artifactId":"0"}',
+    ),
+  ).toBe(true);
+  expect(sessions.getNotice()).toBe("操作参数已变化，请重新发起操作。");
+  expect(signer).not.toHaveBeenCalled();
+});
+
+it("records a paired Agent action as Agent even though the proxy signs it", async () => {
+  localRound.enabled = true;
+  const account = privateKeyToAccount(generatePrivateKey());
+  sessions.switchSession({ player, world, account, expires: 123 });
+  vi.spyOn(sessions, "grantState").mockResolvedValue({
+    control: world,
+    authorized: true,
+    balance: 10n ** 18n,
+    expires: 123,
+  });
+  vi.spyOn(sessions.chain, "simulateContract").mockResolvedValue({
+    request: {},
+  } as never);
+  vi.spyOn(sessions.wallet, "writeContract").mockResolvedValue(zeroHash);
+  const recorded = vi
+    .spyOn(history, "waitForAction")
+    .mockResolvedValue({ status: "success" } as never);
+  await agentOrder(JSON.parse(upgrade.split("\n")[1]), () => true);
+  expect(recorded).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ player, world }),
+    expect.objectContaining({ source: "agent" }),
+  );
+});
+
+it("reports a local proxy's required Gas budget before trying callFrom", async () => {
+  localRound.enabled = true;
+  sessions.switchSession({
+    player,
+    world,
+    account: privateKeyToAccount(generatePrivateKey()),
+    expires: 123,
+  });
+  vi.spyOn(sessions, "grantState").mockResolvedValue({
+    control: world,
+    authorized: true,
+    balance: 700_000_000_000_000n,
+    expires: 123,
+  });
+  const simulate = vi.spyOn(sessions.chain, "simulateContract");
+  const write = vi.spyOn(sessions.wallet, "writeContract");
+  await expect(
+    agentOrder(JSON.parse(upgrade.split("\n")[1]), () => true),
+  ).rejects.toThrow(
+    "余额 0.0007，按当前 Gas 报价和操作费至少需要 0.000900000000000123",
+  );
+  expect(simulate).not.toHaveBeenCalled();
+  expect(write).not.toHaveBeenCalled();
+});
 it("routes eligible orders only from a matching, unlocked device through World.callFrom", async () => {
   expect(submitBrowserOrder(ui, upgrade)).toBe(false);
   const account = privateKeyToAccount(generatePrivateKey());

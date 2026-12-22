@@ -1,3 +1,9 @@
+import {
+  buySilverWithMainWallet,
+  handleMainWalletError,
+  silverPurchaseAction,
+} from "@backend/BrowserWallet/mainWalletActions";
+import { localGame } from "@backend/BrowserWallet/tagai";
 import { BatchWithdrawal } from "../Components/BatchWithdrawal";
 import { OrderSpinner } from "@frontend/Components/OrderSpinner";
 import { useBrowserMode, useBrowserPending } from "../Utils/useBrowserMode";
@@ -588,10 +594,8 @@ function ArtifactCopy({ planet }: { planet: LocatablePlanet }) {
   );
 }
 
-/**
- * 星球本身可以买银时，列出 4 档价格。点击只复制，agent 再去授权和购买。
- */
 function SilverBuyCopy({ planet }: { planet: LocatablePlanet }) {
+  const pending = useBrowserPending();
   const uiManager = useUIManager();
   const gameManager = uiManager.getGameManager();
   const account = useAccount(uiManager);
@@ -632,7 +636,7 @@ function SilverBuyCopy({ planet }: { planet: LocatablePlanet }) {
     if (!quote || planet.silver + quote.silverDisplay > planet.silverCap) {
       return;
     }
-    const text = formatBuySilverOrder({
+    const input = {
       deadline: gameManager.getSilverPurchaseDeadline(),
       chainId: publicClient.chain.id,
       worldAddress,
@@ -644,7 +648,12 @@ function SilverBuyCopy({ planet }: { planet: LocatablePlanet }) {
       paymentToken,
       buySilverSystem,
       entryFeeWei: gameManager.getTransactionFee(),
-    });
+    };
+    if (localGame) {
+      void buySilverWithMainWallet(account, input).catch(handleMainWalletError);
+      return;
+    }
+    const text = formatBuySilverOrder(input);
     void copyText(text).then((copied) => {
       UIEmitter.getInstance().emit(UIEmitterEvent.MoveOrderCopied, {
         text,
@@ -668,28 +677,39 @@ function SilverBuyCopy({ planet }: { planet: LocatablePlanet }) {
           Number(config?.burnBps) / 100,
         )}
       </Amount>
-      {/* 四档直接是按钮。主标题是银，副标题是要付的 AIPRO。点下去仍只复制购银单。 */}
       <SilverTiers>
         {quotes.map(({ tier, quote }) => {
           const overCap =
             planet.silver + quote.silverDisplay > planet.silverCap;
+          const loading =
+            localGame &&
+            pending === silverPurchaseAction(planet.locationId, tier);
           return (
             <SilverTierButton
               key={tier}
               type="button"
-              disabled={overCap}
-              title={overCap ? t("容量不足") : t("复制购买")}
+              disabled={overCap || (localGame && !!pending)}
+              aria-busy={loading}
+              title={
+                overCap ? t("容量不足") : localGame ? t("购买") : t("复制购买")
+              }
               onClick={() => copyTier(tier)}
             >
               <SilverTierAmount>
                 {quote.silverDisplay.toLocaleString("zh-CN")} {t("银")}
               </SilverTierAmount>
               <SilverTierCost>
-                {quote.priceWhole.toLocaleString("zh-CN")}{" "}
-                {paymentToken.toLowerCase() ===
-                "0x935fb3d106c259840d4abe96351867fb63123333"
-                  ? "Starship"
-                  : "AIPRO"}
+                {loading ? (
+                  <OrderSpinner />
+                ) : (
+                  <>
+                    {quote.priceWhole.toLocaleString("zh-CN")}{" "}
+                    {paymentToken.toLowerCase() ===
+                    "0x935fb3d106c259840d4abe96351867fb63123333"
+                      ? "Starship"
+                      : "AIPRO"}
+                  </>
+                )}
               </SilverTierCost>
             </SilverTierButton>
           );

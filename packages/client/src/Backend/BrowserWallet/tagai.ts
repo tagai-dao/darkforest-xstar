@@ -2,13 +2,11 @@ import {
   createTestClient,
   http,
   type Address,
-  type Hex,
   isAddress,
-  parseEther,
   zeroAddress,
 } from "viem";
 import { foundry } from "viem/chains";
-import { chain, matches, session, wallet } from "./session";
+import { chain } from "./session";
 
 export const localGame =
   import.meta.env.VITE_TAGAI_LOCAL === "true" &&
@@ -56,21 +54,6 @@ export function runLocalGameClock() {
     clearTimeout(timer);
   };
 }
-export let copyMode = false;
-export function setCopyMode(value: boolean) {
-  if (localGame && value) {
-    const player = identity()?.address;
-    const active = session();
-    if (!player || !active || !matches({ player, world: roundWorld }, active))
-      return;
-  }
-  copyMode = value;
-  window.dispatchEvent(new Event("df-mode"));
-}
-export function subscribeMode(fn: () => void) {
-  window.addEventListener("df-mode", fn);
-  return () => window.removeEventListener("df-mode", fn);
-}
 export function identity() {
   if (!localGame) return;
   const saved = JSON.parse(sessionStorage.getItem("df.tagai") || "null");
@@ -115,48 +98,4 @@ export async function login() {
   const loginUrl = new URL("https://tagai.fun/bsc/account/login");
   loginUrl.search = new URLSearchParams(params).toString();
   location.assign(loginUrl.href);
-}
-export async function localFixtureSend(
-  to: Address,
-  data: Hex,
-  fixtureOwner: Address,
-) {
-  const from = identity() && fixtureOwner;
-  const url = import.meta.env.VITE_DEFAULT_RPC;
-  if (
-    !localGame ||
-    !from ||
-    !/^http:\/\/127\.0\.0\.1:\d+$/.test(url) ||
-    (await chain.getChainId()) !== 31337
-  )
-    throw Error("请重新登录本地测试局");
-  const anvil = createTestClient({
-    chain: foundry,
-    mode: "anvil",
-    transport: http(url),
-  });
-  return navigator.locks.request("df-local:" + from, async () => {
-    if ((await chain.getBalance({ address: from })) < parseEther("0.1"))
-      await anvil.setBalance({ address: from, value: parseEther("10") });
-    await anvil.impersonateAccount({ address: from });
-    try {
-      const hash = await wallet.sendTransaction({
-        account: from,
-        to,
-        data,
-        value: 0n,
-        chain: wallet.chain,
-        gas: 12000000n,
-      });
-      const receipt = await chain.waitForTransactionReceipt({
-        hash,
-        timeout: 45000,
-        pollingInterval: 350,
-      });
-      if (receipt.status !== "success") throw Error("本地交易回滚 " + hash);
-      return hash;
-    } finally {
-      await anvil.stopImpersonatingAccount({ address: from });
-    }
-  });
 }

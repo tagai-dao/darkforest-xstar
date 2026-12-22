@@ -19,6 +19,8 @@ DF 登录固定使用 `https://tagai.fun/bsc/account/login`。官方登录回调
 
 首次开局分别确认玩家注册和出生两笔交易。登录时核对 TagAI 账号、绑定地址和钱包类型。用户发起链上操作时，DF 使用已选择的插件钱包，首次遇到多个插件时弹出选择。选中插件后，由该插件确认链上交易。Privy 账号打开官方 TagAI 签名页，官方页面发布前本地环境会提示该入口尚未接通。Agent 的自动签名继续走已授权代理。已有出生记录时，从原存档继续游玩。
 
+TagAI 本地局的手动游戏操作直接发起交易。Agent 通过「钱包与授权」配对后接收玩家指令，页面提供 Skill 链接和本机连接凭证。
+
 ## Nutbox 建池与绑定
 
 新赛季使用 `DFXStarScoreStakingFactory` v3。工厂的 `stakeLifecycleVersion()` 必须返回 3，矿池本身仍使用 v2。旧工厂不校验 World 授权，不能用于新部署。不要直接沿用 `df.aipro.toml` 里的历史工厂地址。

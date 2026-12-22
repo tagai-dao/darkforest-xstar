@@ -236,6 +236,7 @@ const actionTypes = new Map<string, [string, keyof typeof actionTone]>([
   ["clear-junk", [t("清除占用"), "development"]],
   ["buy-junk", [t("扩充额度"), "resources"]],
   ["buy-silver", [t("购买银"), "resources"]],
+  ["withdraw-gas", [t("提现 Gas"), "resources"]],
   ["withdraw-silver", [t("提取银"), "resources"]],
   ["withdraw-resources", [t("批量换分"), "resources"]],
   ["withdraw-material", [t("提取材料"), "resources"]],
@@ -330,17 +331,20 @@ export function ActionHistory({
 }) {
   const uiManager = useUIManager();
   const player = uiManager.getAccount();
-  const key = player
-    ? historyKey({
-        player: getAddress(player),
-        world: getAddress(uiManager.getContractAddress()),
-      })
-    : undefined;
+  const world = uiManager.getContractAddress();
+  const scope = useMemo(
+    () =>
+      player
+        ? { player: getAddress(player), world: getAddress(world) }
+        : undefined,
+    [player, world],
+  );
+  const key = scope ? historyKey(scope) : undefined;
   const [local, setLocal] = useState<{ key: string; rows: BrowserAction[] }>();
   useEffect(() => {
-    if (!key) return;
-    return watchActions(key, (rows) => setLocal({ key, rows }));
-  }, [key]);
+    if (!key || !scope) return;
+    return watchActions(scope, (rows) => setLocal({ key, rows }));
+  }, [key, scope]);
   const actions = useMemo(
     () => mergeActions(agent, local && local.key === key ? local.rows : []),
     [agent, key, local],
@@ -448,6 +452,18 @@ export function ActionHistory({
               actionTypes.get(action.action) ??
               ([action.action, "neutral"] as const);
             const browser = "status" in action ? action : undefined;
+            const source = action.source ?? (browser ? undefined : "agent");
+            const sourceLabel =
+              source === "browser"
+                ? t("浏览器")
+                : source === "tagai" ||
+                    (!source && browser?.legacySigner === "tagai")
+                  ? "TagAI"
+                  : source === "agent"
+                    ? "Agent"
+                    : browser?.legacySigner === "proxy"
+                      ? t("代理签名")
+                      : undefined;
             const detail = browser ? describe(browser) : (action.detail ?? "");
             // 新日志已包含名称和稀有度，只给以神器编号结尾的旧记录补显示。
             const foundArtifactId =
@@ -465,9 +481,11 @@ export function ActionHistory({
                   $open={open}
                   title={open ? undefined : action.detail}
                 >
-                  <Source $browser={!!browser}>
-                    {browser ? t("浏览器") : "Agent"}
-                  </Source>
+                  {sourceLabel && (
+                    <Source $browser={source === "browser"}>
+                      {sourceLabel}
+                    </Source>
+                  )}
                   <ActionType $tone={tone} title={action.action}>
                     {label}
                   </ActionType>

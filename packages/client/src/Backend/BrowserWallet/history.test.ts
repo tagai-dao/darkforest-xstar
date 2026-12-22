@@ -1,6 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { zeroHash } from "viem";
-import { browserAction, mergeActions, historyKey } from "./history";
+import { encodeFunctionData, parseAbi, zeroHash } from "viem";
+import {
+  browserAction,
+  inferLegacySigner,
+  mergeActions,
+  historyKey,
+} from "./history";
 
 describe("browser wallet action log", () => {
   it("uses the active network for fork history", async () => {
@@ -51,6 +56,51 @@ describe("browser wallet action log", () => {
     ]);
     expect(scan).not.toHaveProperty("circuit");
     expect(find).not.toHaveProperty("biomebase");
+  });
+  it("keeps a known signer source when deduplicating and recovers Agent provenance for legacy rows", () => {
+    const tagai = browserAction("upgradePlanet", zeroHash, undefined, "tagai");
+    const agentCopy = {
+      action: "upgrade",
+      source: "agent" as const,
+      tx: zeroHash,
+    };
+    expect(mergeActions([agentCopy], [tagai])[0]?.source).toBe("tagai");
+    expect(
+      mergeActions([agentCopy], [{ ...tagai, source: undefined }])[0]?.source,
+    ).toBe("agent");
+  });
+  it("recovers older direct and delegated signatures without inferring who initiated a delegated action", () => {
+    const player = "0x1111111111111111111111111111111111111111";
+    const world = "0x2222222222222222222222222222222222222222";
+    const proxy = "0x3333333333333333333333333333333333333333";
+    const input = encodeFunctionData({
+      abi: parseAbi(["function callFrom(address,bytes32,bytes)"]),
+      args: [player, zeroHash, "0x12345678"],
+    });
+    expect(
+      inferLegacySigner(
+        { world, player },
+        { from: player, to: world, input: "0x12345678" },
+      ),
+    ).toBe("tagai");
+    expect(
+      inferLegacySigner({ world, player }, { from: proxy, to: world, input }),
+    ).toBe("proxy");
+    expect(
+      inferLegacySigner(
+        { world, player },
+        { from: proxy, to: world, input: "0x12345678" },
+      ),
+    ).toBeUndefined();
+    expect(
+      inferLegacySigner(
+        { world, player: proxy },
+        { from: world, to: world, input },
+      ),
+    ).toBeUndefined();
+    expect(
+      inferLegacySigner({ world, player }, { from: player, to: proxy, input }),
+    ).toBeUndefined();
   });
   it("records clear and artifact cargo under the player", () => {
     expect(

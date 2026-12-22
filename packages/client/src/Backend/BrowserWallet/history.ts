@@ -1,6 +1,6 @@
 import { openDB } from "idb";
-import type { Hex } from "viem";
-import type { ActionRecord } from "../Save/FileChunkSource";
+import { padHex, toFunctionSelector, type Hex, type Transaction } from "viem";
+import type { ActionRecord, ActionSource } from "../Save/FileChunkSource";
 import type { Order } from "./orders";
 import { chain, type Scope } from "./session";
 
@@ -30,6 +30,7 @@ export type BrowserAction = ActionRecord & {
   tx: Hex;
   time: string;
   status: "pending" | "success" | "reverted";
+  legacySigner?: "tagai" | "proxy";
   amount?: string;
   material?: number;
   branch?: "防御" | "射程" | "速度";
@@ -41,12 +42,14 @@ export function browserAction(
   name: string,
   tx: Hex,
   o?: Partial<Order>,
+  source: ActionSource = "browser",
 ): BrowserAction {
   const record: BrowserAction = {
     tx,
     time: new Date().toISOString(),
     status: "pending",
     action: names[name] ?? name,
+    source,
   };
   if (!o) return record;
   record.from = o.fromHash ?? o.planetHash;
@@ -78,10 +81,15 @@ export function mergeActions(
 ): (ActionRecord | BrowserAction)[] {
   if (!browser.length) return agent;
   const local = new Map(browser.map((row) => [row.tx.toLowerCase(), row]));
-  const list = [
-    ...agent.filter((row) => !row.tx || !local.has(row.tx.toLowerCase())),
-    ...local.values(),
-  ];
+  const external = agent.filter((row) => {
+    const hash = row.tx?.toLowerCase();
+    const recorded = hash && local.get(hash);
+    if (!hash || !recorded) return true;
+    if (!recorded.source)
+      local.set(hash, { ...recorded, source: row.source ?? "agent" });
+    return false;
+  });
+  const list = [...external, ...local.values()];
   return list.sort(
     (a, b) => (Date.parse(a.time ?? "") || 0) - (Date.parse(b.time ?? "") || 0),
   );
@@ -89,6 +97,22 @@ export function mergeActions(
 
 export const historyKey = ({ world, player }: Scope) =>
   (chain.chain.id + ":" + world + ":" + player).toLowerCase();
+const callFrom = toFunctionSelector("callFrom(address,bytes32,bytes)");
+
+export function inferLegacySigner(
+  scope: Scope,
+  tx: Pick<Transaction, "from" | "to" | "input">,
+): BrowserAction["legacySigner"] {
+  if (tx.to?.toLowerCase() !== scope.world.toLowerCase()) return;
+  if (tx.from.toLowerCase() === scope.player.toLowerCase()) return "tagai";
+  const data = tx.input.toLowerCase();
+  if (
+    data.startsWith(callFrom) &&
+    data.slice(10, 74) === padHex(scope.player).slice(2).toLowerCase()
+  )
+    return "proxy";
+}
+
 type Listener = (entry: BrowserAction) => void;
 const listeners = new Map<string, Set<Listener>>();
 const database = () =>
@@ -126,11 +150,17 @@ export async function waitForAction(scope: Scope, row: BrowserAction) {
   }
 }
 
+export function recordConfirmedAction(scope: Scope, row: BrowserAction) {
+  publish(historyKey(scope), { ...row, status: "success" });
+}
+
 export function watchActions(
-  key: string,
+  scope: Scope,
   receive: (rows: BrowserAction[]) => void,
 ) {
+  const key = historyKey(scope);
   const rows = new Map<string, BrowserAction>();
+  const checkedSigners = new Set<Hex>();
   let stopped = false;
   const update = (row: BrowserAction) => {
     rows.set(row.tx, row);
@@ -142,8 +172,29 @@ export function watchActions(
   let timer: ReturnType<typeof setTimeout> | undefined;
   const reconcile = async () => {
     if (stopped) return;
-    for (const row of rows.values()) {
+    for (const saved of rows.values()) {
       if (stopped) return;
+      let row = saved;
+      if (
+        import.meta.env.VITE_TAGAI_LOCAL === "true" &&
+        !row.source &&
+        !row.legacySigner &&
+        !checkedSigners.has(row.tx)
+      ) {
+        try {
+          const tx = await chain.getTransaction({ hash: row.tx });
+          if (stopped) return;
+          if (rows.get(row.tx) !== row) continue;
+          checkedSigners.add(row.tx);
+          const legacySigner = inferLegacySigner(scope, tx);
+          if (legacySigner) {
+            row = { ...row, legacySigner };
+            publish(key, row);
+          }
+        } catch {
+          // Leave the source open when the original transaction cannot be read.
+        }
+      }
       if (row.status !== "pending" || inflight.has(row.tx)) continue;
       try {
         const receipt = await chain.getTransactionReceipt({ hash: row.tx });
@@ -166,7 +217,9 @@ export function watchActions(
         if (
           import.meta.env.VITE_BSC_FORK === "true" &&
           key.startsWith("31337:") &&
-          ["http://127.0.0.1:18549", "http://127.0.0.1:18555"].includes(location.origin)
+          ["http://127.0.0.1:18549", "http://127.0.0.1:18555"].includes(
+            location.origin,
+          )
         ) {
           saved.push(...(await load(key.replace(/^31337:/, "56:"))));
         }

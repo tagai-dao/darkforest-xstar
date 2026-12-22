@@ -1,3 +1,4 @@
+import { OrderSpinner } from "./OrderSpinner";
 import {
   batchOrder,
   minimumWithdrawal,
@@ -302,12 +303,15 @@ export function BatchWithdrawal({ planet }: { planet: Planet }) {
           data-guide-target="convert-score"
           onClick={submit}
           disabled={!order || !!pending}
+          aria-busy={pending === action}
         >
-          {pending === action
-            ? t("提交中…")
-            : direct
-              ? t("确认换分")
-              : t("复制批量换分单")}
+          {pending === action ? (
+            <OrderSpinner />
+          ) : direct ? (
+            t("确认换分")
+          ) : (
+            t("复制批量换分单")
+          )}
         </button>
       </footer>
     </Panel>

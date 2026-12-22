@@ -1,3 +1,5 @@
+import { OrderSpinner } from "../Components/OrderSpinner";
+import { useBrowserPending } from "../Utils/useBrowserMode";
 import { formatNumber, isSpaceShip } from "@df/gamelogic";
 import { isUnconfirmedMoveTx } from "@df/serde";
 import type { Artifact, Materials, MaterialType, Planet } from "@df/types";
@@ -374,6 +376,7 @@ export function SendResources({
   onToggleAbandon: () => void;
 }) {
   const uiManager = useUIManager();
+  const pending = useBrowserPending();
   const gameManager = uiManager.getGameManager();
   const account = useAccount(uiManager);
 
@@ -485,7 +488,16 @@ export function SendResources({
   );
 
   let sendRow;
-  if (p.value && p.value.transactions?.hasTransaction(isUnconfirmedMoveTx)) {
+  if (locationId && pending === `move:${locationId}`) {
+    sendRow = (
+      <Btn size="stretch" disabled aria-busy>
+        <OrderSpinner />
+      </Btn>
+    );
+  } else if (
+    p.value &&
+    p.value.transactions?.hasTransaction(isUnconfirmedMoveTx)
+  ) {
     sendRow = (
       <Btn size="stretch" disabled>
         <LoadingSpinner
@@ -501,7 +513,7 @@ export function SendResources({
         artifact={artifactSending}
         toggleSending={onToggleSendForces}
         sending={isSendingForces}
-        disabled={isDisabled}
+        disabled={isDisabled || !!pending}
       />
     );
   }

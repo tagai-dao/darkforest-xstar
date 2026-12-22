@@ -1,4 +1,6 @@
-import { OrderSpinner } from "@frontend/Components/OrderSpinner";
+import { artifactActionKey } from "@backend/BrowserWallet/assetWalletActions";
+import { localGame } from "@backend/BrowserWallet/tagai";
+import { OrderButton, OrderSpinner } from "@frontend/Components/OrderSpinner";
 import { useBrowserMode, useBrowserPending } from "../Utils/useBrowserMode";
 import { isLocatable } from "@df/gamelogic";
 import { getPlanetName } from "@df/procedural";
@@ -7,8 +9,7 @@ import { ArtifactStatus, PlanetType, TooltipName } from "@df/types";
 import { useMUD } from "@mud/MUDContext";
 import { useComponentValue } from "@latticexyz/react";
 import { singletonEntity } from "@latticexyz/store-sync/recs";
-import { copyWithNotice } from "../Utils/copyNotice";
-import { artifactOrder } from "./artifactOrders";
+import { submitArtifactAction } from "./artifactOrders";
 import { t } from "@frontend/i18n/locale";
 import React, { useEffect, useState } from "react";
 import styled from "styled-components";
@@ -603,23 +604,36 @@ function WithdrawArtifact({
     reason = t("神器待用时才可取出");
   return (
     <WithdrawRow>
-      <ListButton
+      <OrderButton
+        button={ListButton}
+        action={
+          localGame ? artifactActionKey("withdraw", artifact.id) : undefined
+        }
         type="button"
         disabled={!!reason}
         onClick={() => {
           if (reason || !chain) return;
-          void copyWithNotice(
-            artifactOrder("withdraw", chain, worldAddress, account, {
+          void submitArtifactAction(
+            "withdraw",
+            chain,
+            worldAddress,
+            account,
+            {
               id: artifact.id,
               planetId: planet.locationId,
-            }),
+            },
             t("取出指令已复制，请发给 Agent 用主钱包执行"),
           );
         }}
       >
         {t("取出")}
-      </ListButton>
-      <span>{reason || t("复制指令给 Agent，取回主钱包")}</span>
+      </OrderButton>
+      <span>
+        {reason ||
+          (localGame
+            ? t("在主钱包确认取出")
+            : t("复制指令给 Agent，取回主钱包"))}
+      </span>
     </WithdrawRow>
   );
 }

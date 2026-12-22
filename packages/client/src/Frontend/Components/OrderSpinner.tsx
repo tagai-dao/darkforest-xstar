@@ -1,3 +1,5 @@
+import type { ButtonHTMLAttributes, ElementType } from "react";
+import { usePendingOrder } from "../Utils/useBrowserMode";
 import { t } from "../i18n/locale";
 import styled, { keyframes } from "styled-components";
 
@@ -23,4 +25,49 @@ const Ring = styled.span`
 `;
 export function OrderSpinner() {
   return <Ring role="status" aria-label={t("处理中…")} title={t("处理中…")} />;
+}
+
+const ButtonContent = styled.span`
+  display: inline-grid;
+  place-items: center;
+
+  > span {
+    grid-area: 1 / 1;
+  }
+
+  > [aria-hidden="true"] {
+    visibility: hidden;
+  }
+`;
+
+type OrderButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+  button?: ElementType;
+  action?: string;
+};
+
+export function OrderButton({
+  button: Button = "button",
+  action,
+  disabled,
+  children,
+  ...props
+}: OrderButtonProps) {
+  const pending = usePendingOrder();
+  const loading = !!action && pending === action;
+  return (
+    <Button
+      {...props}
+      disabled={disabled || (!!action && !!pending)}
+      aria-busy={loading}
+    >
+      {loading ? (
+        <ButtonContent>
+          <span aria-hidden="true">{children}</span>
+          <OrderSpinner />
+        </ButtonContent>
+      ) : (
+        children
+      )}
+    </Button>
+  );
 }

@@ -1,9 +1,4 @@
-import {
-  identity,
-  localGame,
-  copyMode,
-  subscribeMode,
-} from "@backend/BrowserWallet/tagai";
+import { localGame } from "@backend/BrowserWallet/tagai";
 import {
   pendingAction,
   subscribePending,
@@ -15,8 +10,7 @@ import { useUIManager } from "./AppHooks";
 export function useBrowserMode() {
   const ui = useUIManager();
   const active = useSyncExternalStore(subscribe, session);
-  const copying = useSyncExternalStore(subscribeMode, () => copyMode);
-  if (localGame) return !copying && !!identity();
+  if (localGame) return true;
   return Boolean(
     active &&
       active.player.toLowerCase() === ui.getAccount()?.toLowerCase() &&
@@ -24,8 +18,12 @@ export function useBrowserMode() {
   );
 }
 
+export function usePendingOrder() {
+  return useSyncExternalStore(subscribePending, pendingAction);
+}
+
 export function useBrowserPending() {
   const direct = useBrowserMode();
-  const action = useSyncExternalStore(subscribePending, pendingAction);
+  const action = usePendingOrder();
   return direct ? action : undefined;
 }

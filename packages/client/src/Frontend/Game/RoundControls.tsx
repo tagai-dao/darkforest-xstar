@@ -1,3 +1,9 @@
+import { beginAction } from "@backend/BrowserWallet/pending";
+import { OrderButton } from "../Components/OrderSpinner";
+import {
+  gasTransferValue,
+  withdrawProxyGas,
+} from "@backend/BrowserWallet/proxyGas";
 import {
   openGameSigner,
   type GameSigner,
@@ -7,18 +13,11 @@ import styled from "styled-components";
 import {
   encodeFunctionData,
   formatEther,
-  maxUint256,
   parseAbi,
   parseEther,
   type Address,
 } from "viem";
-import {
-  identity,
-  setCopyMode,
-  copyMode,
-  roundWorld,
-  subscribeMode,
-} from "@backend/BrowserWallet/tagai";
+import { identity, roundWorld } from "@backend/BrowserWallet/tagai";
 import { agentOrder } from "@backend/BrowserWallet/orders";
 import {
   chain,
@@ -74,6 +73,16 @@ const Panel = styled.div`
     font-size: 12px;
   }
 
+  .gas-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .gas-actions button {
+    flex: 1 1 auto;
+  }
+
   form {
     display: flex;
     flex-wrap: wrap;
@@ -111,10 +120,12 @@ export function RoundControls({ visible }: { visible: boolean }) {
   const [password, setPassword] = useState("");
   const [proxyStatus, setProxyStatus] = useState<ProxyStatus>();
   const [balanceFailed, setBalanceFailed] = useState(false);
-  const [fundingAmount, setFundingAmount] = useState<string>();
+  const [gasTransfer, setGasTransfer] = useState<{
+    direction: "fund" | "withdraw";
+    amount: string;
+  }>();
   const [balanceRevision, refreshBalance] = useState(0);
   const current = useSyncExternalStore(subscribe, session);
-  const copying = useSyncExternalStore(subscribeMode, () => copyMode);
   const [pair, setPair] = useState<Pair>();
   const player = identity()?.address;
   const active =
@@ -128,8 +139,12 @@ export function RoundControls({ visible }: { visible: boolean }) {
       : undefined;
   const delegate = active?.account.address ?? proxy?.delegate;
   const canUnlock = !active && proxy?.authorized === true;
+  const canFund = !!active || proxy?.authorized === true;
+  const withdrawing = gasTransfer?.direction === "withdraw";
   const balance = proxy ? formatEther(proxy.balance) : undefined;
   const gasSymbol = chain.chain.nativeCurrency.symbol;
+  const gasAmountLabel =
+    (withdrawing ? "提现" : "充值") + "金额（" + gasSymbol + "）";
   const gasBalance =
     proxy && balance !== undefined
       ? (proxy.balance > 0n && proxy.balance < 1000000000000n
@@ -178,10 +193,7 @@ export function RoundControls({ visible }: { visible: boolean }) {
     };
   }, [pair, active, player]);
   useEffect(() => {
-    if (!active) {
-      setPair(undefined);
-      if (copyMode) setCopyMode(false);
-    }
+    if (!active) setPair(undefined);
   }, [active]);
   useEffect(() => {
     setProxyStatus(undefined);
@@ -221,8 +233,8 @@ export function RoundControls({ visible }: { visible: boolean }) {
     };
   }, [visible, player, active, balanceRevision]);
   useEffect(() => {
-    if (!visible || !delegate) setFundingAmount(undefined);
-  }, [visible, delegate]);
+    setGasTransfer(undefined);
+  }, [visible, delegate, player]);
   async function run(action: () => Promise<void>) {
     setBusy(true);
     notify("处理中…");
@@ -235,12 +247,19 @@ export function RoundControls({ visible }: { visible: boolean }) {
       setBusy(false);
     }
   }
-  async function withSigner(action: (signer: GameSigner) => Promise<void>) {
-    const signer = openGameSigner();
+  async function withSigner(
+    key: string,
+    action: (signer: GameSigner) => Promise<void>,
+  ) {
+    const release = beginAction(key);
+    if (!release) throw Error("上一笔操作确认后请重试");
+    let signer: GameSigner | undefined;
     try {
+      signer = openGameSigner();
       await action(signer);
     } finally {
-      signer.close();
+      signer?.close();
+      release();
     }
   }
   async function grant(signer: GameSigner) {
@@ -269,7 +288,6 @@ export function RoundControls({ visible }: { visible: boolean }) {
     const current = { ...scope, account, expires: state.expires };
     await rememberBrowser(current);
     switchSession(current);
-    setCopyMode(false);
   }
   async function unlock() {
     if (!player || !password) throw Error("请输入本地密码");
@@ -303,31 +321,37 @@ export function RoundControls({ visible }: { visible: boolean }) {
     switchSession();
     await forgetBrowser(active);
   }
-  async function fundProxy() {
-    if (busy || !player || !delegate || fundingAmount === undefined) return;
-    const amount = fundingAmount.trim();
-    if (
-      !/^(?:\d+(?:\.\d{1,18})?|\.\d{1,18})$/.test(amount) ||
-      amount.length > 78
-    ) {
-      notify("请输入有效的充值金额，最多 18 位小数");
+  async function transferGas() {
+    if (busy || !player || !delegate || !gasTransfer) return;
+    let value: bigint;
+    try {
+      value = gasTransferValue(gasTransfer.amount);
+    } catch (error) {
+      notify(error instanceof Error ? error.message : String(error));
       return;
     }
-    const value = parseEther(amount);
-    if (value <= 0n || value > maxUint256) {
-      notify("充值金额必须大于 0 且在有效范围内");
-      return;
-    }
-    await run(() =>
-      withSigner(async (signer) => {
-        const grant = await grantState({ player, world: roundWorld }, delegate);
-        if (!grant.authorized)
-          throw Error("代理授权已失效，请重新核对代理地址");
-        await signer.send(delegate, "0x", value);
+    if (gasTransfer.direction === "withdraw" && !active && !password) return;
+    await run(async () => {
+      try {
+        if (gasTransfer.direction === "withdraw") {
+          await withdrawProxyGas(player, delegate, value, password);
+          setPassword("");
+        } else {
+          await withSigner("fund-gas", async (signer) => {
+            const grant = await grantState(
+              { player, world: roundWorld },
+              delegate,
+            );
+            if (!grant.authorized)
+              throw Error("代理授权已失效，请重新核对代理地址");
+            await signer.send(delegate, "0x", value);
+          });
+        }
+        setGasTransfer(undefined);
+      } finally {
         refreshBalance((revision) => revision + 1);
-        setFundingAmount(undefined);
-      }),
-    );
+      }
+    });
   }
   return (
     <Panel hidden={!visible}>
@@ -344,56 +368,87 @@ export function RoundControls({ visible }: { visible: boolean }) {
               Gas 余额 ·{" "}
               {gasBalance ?? (balanceFailed ? "暂时无法读取" : "读取中…")}
             </small>
-            {(active || proxy?.authorized) &&
-              (fundingAmount === undefined ? (
+            {gasTransfer ? (
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void transferGas();
+                }}
+              >
+                {withdrawing && (
+                  <small>
+                    转回 TagAI 主钱包 · {player}
+                    {!active && " · 请在下方输入本地密码"}
+                  </small>
+                )}
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  aria-label={gasAmountLabel}
+                  placeholder={gasAmountLabel}
+                  value={gasTransfer.amount}
+                  disabled={busy}
+                  onChange={(event) =>
+                    setGasTransfer({
+                      direction: gasTransfer.direction,
+                      amount: event.target.value,
+                    })
+                  }
+                />
+                <OrderButton
+                  action={withdrawing ? "withdraw-gas" : "fund-gas"}
+                  type="submit"
+                  disabled={
+                    busy ||
+                    !gasTransfer.amount.trim() ||
+                    (withdrawing && !active && !password)
+                  }
+                >
+                  {withdrawing ? "确认提现" : "确认充值"}
+                </OrderButton>
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => setFundingAmount("")}
+                  onClick={() => setGasTransfer(undefined)}
                 >
-                  充值 Gas
+                  取消
                 </button>
-              ) : (
-                <form
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    void fundProxy();
-                  }}
-                >
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    aria-label={"充值金额（" + gasSymbol + "）"}
-                    placeholder={"充值金额（" + gasSymbol + "）"}
-                    value={fundingAmount}
-                    disabled={busy}
-                    onChange={(event) => setFundingAmount(event.target.value)}
-                  />
-                  <button
-                    type="submit"
-                    disabled={busy || !fundingAmount.trim()}
-                  >
-                    确认充值
-                  </button>
+              </form>
+            ) : (
+              <div className="gas-actions">
+                {canFund && (
                   <button
                     type="button"
                     disabled={busy}
-                    onClick={() => setFundingAmount(undefined)}
+                    onClick={() =>
+                      setGasTransfer({ direction: "fund", amount: "" })
+                    }
                   >
-                    取消
+                    充值 Gas
                   </button>
-                </form>
-              ))}
+                )}
+                <button
+                  type="button"
+                  disabled={busy || proxy?.balance === 0n}
+                  onClick={() =>
+                    setGasTransfer({ direction: "withdraw", amount: "" })
+                  }
+                >
+                  提现 Gas
+                </button>
+              </div>
+            )}
           </>
         )}
         {active ? (
-          <button
+          <OrderButton
+            action="revoke"
             type="button"
             disabled={busy}
-            onClick={() => run(() => withSigner(revoke))}
+            onClick={() => run(() => withSigner("revoke", revoke))}
           >
             撤销代理授权
-          </button>
+          </OrderButton>
         ) : (
           <>
             <input
@@ -403,13 +458,20 @@ export function RoundControls({ visible }: { visible: boolean }) {
               placeholder="设置或输入本地加密密码"
               onChange={(e) => setPassword(e.target.value)}
             />
-            <button
+            <OrderButton
+              action="authorize-proxy"
               type="button"
               disabled={busy || !password}
-              onClick={() => run(canUnlock ? unlock : () => withSigner(grant))}
+              onClick={() =>
+                run(
+                  canUnlock
+                    ? unlock
+                    : () => withSigner("authorize-proxy", grant),
+                )
+              }
             >
               {canUnlock ? "解锁代理钱包" : "授权 7 天并补充 0.005 测试币"}
-            </button>
+            </OrderButton>
           </>
         )}
       </section>
@@ -427,13 +489,6 @@ export function RoundControls({ visible }: { visible: boolean }) {
             }
           >
             复制 Skill 链接
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => setCopyMode(!copying)}
-          >
-            {copying ? "切回手动操作" : "切换到复制指令"}
           </button>
           {pair ? (
             <>

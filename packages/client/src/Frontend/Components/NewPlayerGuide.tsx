@@ -1,3 +1,4 @@
+import { localGame } from "@backend/BrowserWallet/tagai";
 import { isLocatable } from "@df/gamelogic";
 import { engineConsts } from "@df/renderer/EngineConsts";
 import type { LocatablePlanet } from "@df/types";
@@ -144,9 +145,13 @@ const steps = [
   {
     id: "move",
     title: t("拖动出兵"),
-    text: t(
-      "按住出发星，拖到另一颗星球上松开，页面会复制出兵单。拖到己方是支援，拖到无主或敌方星球可尝试占领。",
-    ),
+    text: localGame
+      ? t(
+          "按住出发星，拖到目标星球上松开发起出航。拖到己方是支援，拖到无主或敌方星球可尝试占领。",
+        )
+      : t(
+          "按住出发星，拖到另一颗星球上松开，页面会复制出兵单。拖到己方是支援，拖到无主或敌方星球可尝试占领。",
+        ),
     order: "move",
     findPlanet: t("找到一颗有能量的己方星球，按住它拖到目标星球。"),
     unavailable: t("当前没有可用于出发的己方星球。"),
@@ -157,7 +162,9 @@ const steps = [
     purpose: t(
       "银可用于升级行星的范围、速度或防御，也可以运到自己的时空裂隙换分。",
     ),
-    text: t("点击一档银量，复制购银单。按钮下方显示 AIPRO 价格。"),
+    text: localGame
+      ? t("点击一档银量，在主钱包确认购银。按钮下方显示 AIPRO 价格。")
+      : t("点击一档银量，复制购银单。按钮下方显示 AIPRO 价格。"),
     order: "buy-silver",
     control: '[data-guide-target="buy-silver"] button:not(:disabled)',
     findPlanet: t("选择一颗有空余银容量、已登记的己方 1 级或以上星球。"),
@@ -171,7 +178,9 @@ const steps = [
     purpose: t(
       "提高额度上限后，可以登记更多已占领的星球，让它们恢复能量或生产资源。",
     ),
-    text: t("查看各档的 BNB 价格，选一档复制购买命令。"),
+    text: localGame
+      ? t("查看各档的 BNB 价格，选一档后在主钱包确认购买。")
+      : t("查看各档的 BNB 价格，选一档复制购买命令。"),
     order: "buy-junk",
     control: '[data-guide-target="buy-junk-tier"]:not(:disabled)',
     unavailable: t("没有可选的额度档位，或当前额度还在同步。"),
@@ -194,9 +203,7 @@ const steps = [
     purpose: t(
       "占领并登记小行星带后，它会生产银和材料。不同生物群系产出的材料不同。",
     ),
-    text: t(
-      "在右侧「出发配置」中拖动银和材料的滑条，设置本次携带量。",
-    ),
+    text: t("在右侧「出发配置」中拖动银和材料的滑条，设置本次携带量。"),
     findPlanet: t("点击箭头指向的小行星带，打开右侧详情。"),
     unavailable: t(
       "地图上还没找到可定位的小行星带。在设置中开启探索，发现后就能在地图上查看。",
@@ -209,9 +216,13 @@ const steps = [
     purpose: t(
       "在自己的时空裂隙提取银或材料，会增加游戏分数。已质押 NFT 时，累计未入池积分会一起进入奖池。",
     ),
-    text: t(
-      "舰队抵达自己已登记的裂隙后，在「批量换分」中勾选银或材料，核对数量和预计分数，再确认换分或复制换分单。",
-    ),
+    text: localGame
+      ? t(
+          "舰队抵达自己已登记的裂隙后，在「批量换分」中勾选银或材料，核对数量和预计分数，再确认换分。",
+        )
+      : t(
+          "舰队抵达自己已登记的裂隙后，在「批量换分」中勾选银或材料，核对数量和预计分数，再确认换分或复制换分单。",
+        ),
     findPlanet: t("点击箭头指向的时空裂隙，查看右侧详情。"),
     unavailable: t(
       "地图上还没找到可定位的时空裂隙。在设置中开启探索，发现后就能在地图上查看。",
@@ -225,9 +236,13 @@ const steps = [
     purpose: t(
       "奖池里的 AIPRO 按质押份额分配。质押 NFT 时，你的当前积分立即入池。",
     ),
-    text: t(
-      "有待领取的奖励时，点「相关信息」中「游戏奖励」旁的「领取」，把命令粘贴给 agent。",
-    ),
+    text: localGame
+      ? t(
+          "有待领取的奖励时，点「游戏信息」中「游戏奖励」旁的「领取」，在主钱包确认。",
+        )
+      : t(
+          "有待领取的奖励时，点「相关信息」中「游戏奖励」旁的「领取」，把命令粘贴给 agent。",
+        ),
     control: '[data-guide-target="claim-game-rewards"]:not(:disabled)',
     order: "claim-rewards",
   },
@@ -598,7 +613,8 @@ export function NewPlayerGuide({
   const [mapPressed, setMapPressed] = useState(false);
   const [copyResult, setCopyResult] = useState<OrderCopyResult>();
   const step = steps[index];
-  const handoff = copyResult?.kind === step.order ? copyResult : undefined;
+  const handoff =
+    !localGame && copyResult?.kind === step.order ? copyResult : undefined;
   const awaitingAgent = handoff !== undefined;
 
   useEffect(() => {
@@ -870,7 +886,11 @@ export function NewPlayerGuide({
             </Legend>
           )}
           {step.id === "move" && showArrow && !anchor.hint && (
-            <p>{t("没有生成出兵单时，试试更近的目标，或加大出发能量。")}</p>
+            <p>
+              {localGame
+                ? t("未能发起出航时，试试更近的目标，或加大出发能量。")
+                : t("没有生成出兵单时，试试更近的目标，或加大出发能量。")}
+            </p>
           )}
         </Body>
         <Footer>

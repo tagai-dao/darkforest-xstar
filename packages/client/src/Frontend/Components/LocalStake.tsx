@@ -1,9 +1,12 @@
+import { beginAction } from "@backend/BrowserWallet/pending";
+import { OrderButton } from "./OrderSpinner";
+import { buySeasonNft } from "@backend/BrowserWallet/assetWalletActions";
 import { t } from "@frontend/i18n/locale";
 import { useState } from "react";
-import { encodeFunctionData, parseAbi, parseEther, type Address } from "viem";
+import { encodeFunctionData, parseAbi, type Address } from "viem";
 import { bsc } from "viem/chains";
 import { chain } from "@backend/BrowserWallet/session";
-import { identity, localFixtureSend } from "@backend/BrowserWallet/tagai";
+import { identity } from "@backend/BrowserWallet/tagai";
 import {
   openGameSigner,
   type GameSigner,
@@ -14,10 +17,7 @@ const abi = parseAbi([
   "function owner() view returns(address)",
   "function balanceOf(address) view returns(uint256)",
   "function tokenOfOwnerByIndex(address,uint256) view returns(uint256)",
-  "function transfer(address,uint256) returns(bool)",
   "function approve(address,uint256)",
-  "function setHandle(address,string)",
-  "function mint(uint256) payable returns(uint256)",
   "function withdraw(uint256)",
   "function stake(uint256,address)",
 ]);
@@ -64,20 +64,26 @@ export function LocalStake({
   token,
   staked,
   refresh,
+  purchase = false,
 }: {
   player: Address;
   locker: Address;
   token: Address;
   staked: bigint | null;
   refresh: () => void;
+  purchase?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const action =
+    staked !== null ? "unlock-nft" : purchase ? "buy-nft" : "stake-nft";
   async function run() {
     if (identity()?.address.toLowerCase() !== player.toLowerCase()) {
       setMessage(t("当前钱包或 World 已变化，请重试"));
       return;
     }
+    const release = beginAction(action);
+    if (!release) return;
     setBusy(true);
     setMessage("");
     let signer: GameSigner | undefined;
@@ -95,42 +101,10 @@ export function LocalStake({
         setMessage("已取回");
         return;
       }
-      const { nft, registry, owner, id } = await assets(locker, player);
+      const { nft, registry, id } = await assets(locker, player);
       if (id === undefined) {
-        if (!confirm("在本地测试链领取测试币并铸造一枚 NFT？")) return;
-        const cost = parseEther("100000");
-        await localFixtureSend(
-          registry,
-          encodeFunctionData({
-            abi,
-            functionName: "setHandle",
-            args: [player, "local"],
-          }),
-          owner,
-        );
-        await localFixtureSend(
-          token,
-          encodeFunctionData({
-            abi,
-            functionName: "transfer",
-            args: [player, cost],
-          }),
-          owner,
-        );
-        await signer.send(
-          token,
-          encodeFunctionData({
-            abi,
-            functionName: "approve",
-            args: [nft, cost],
-          }),
-        );
-        await signer.send(
-          nft,
-          encodeFunctionData({ abi, functionName: "mint", args: [0n] }),
-          parseEther("0.01"),
-        );
-        setMessage("已铸造，可质押 NFT");
+        if (await buySeasonNft(signer, player, nft, registry, token))
+          setMessage("已购买，可质押 NFT");
         return;
       }
       if (
@@ -158,13 +132,15 @@ export function LocalStake({
       setMessage(String(e).slice(0, 100));
     } finally {
       signer?.close();
+      release();
       setBusy(false);
       refresh();
     }
   }
   return (
     <>
-      <button
+      <OrderButton
+        action={action}
         disabled={busy}
         onClick={run}
         style={{
@@ -174,8 +150,12 @@ export function LocalStake({
           cursor: "pointer",
         }}
       >
-        {busy ? "处理中…" : staked === null ? t("质押 NFT") : t("取回 NFT")}
-      </button>
+        {staked === null
+          ? purchase
+            ? t("购买 NFT")
+            : t("质押 NFT")
+          : t("取回 NFT")}
+      </OrderButton>
       {message && <small>{message}</small>}
     </>
   );

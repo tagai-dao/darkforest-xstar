@@ -1,8 +1,11 @@
 import {
   createTestClient,
+  encodeFunctionData,
   http,
   keccak256,
+  parseAbi,
   parseEther,
+  sliceHex,
   toHex,
   type Address,
   type Hex,
@@ -18,6 +21,9 @@ import { chain } from "./session";
 import { identity, localGame, roundWorld } from "./tagai";
 
 const protocol = "df-game-sign-v1";
+const approvalAbi = parseAbi([
+  "function approve(address spender,uint256 amount) returns(bool)",
+]);
 
 export type SpawnSigner = (data: Hex) => Promise<void>;
 
@@ -82,6 +88,7 @@ function openPrivySigner(player: Address) {
 export function openGameSigner(
   player = identity()?.address,
   plugin?: InjectedProvider,
+  fundTestSpawn = false,
 ) {
   const rpc = import.meta.env.VITE_DEFAULT_RPC;
   if (!localGame || !/^http:\/\/127\.0\.0\.1:\d+$/.test(rpc))
@@ -119,7 +126,12 @@ export function openGameSigner(
     );
   };
 
-  const send = async (to: Address, data: Hex, value = 0n): Promise<Hex> => {
+  const submit = async (
+    to: Address,
+    data: Hex,
+    value: bigint,
+    minimumApproval?: bigint,
+  ): Promise<Hex> => {
     checkIdentity();
     if ((await chain.getChainId()) !== foundry.id)
       throw Error("本地测试链不匹配");
@@ -134,7 +146,7 @@ export function openGameSigner(
     let hash = sessionStorage.getItem(key) as Hex | null;
     if (!hash) {
       if (
-        data !== "0x" &&
+        fundTestSpawn &&
         (await chain.getBalance({ address: player })) < parseEther("0.1")
       )
         await createTestClient({
@@ -151,24 +163,52 @@ export function openGameSigner(
       pollingInterval: 350,
     });
     const sent = await chain.getTransaction({ hash: receipt.transactionHash });
+    sessionStorage.removeItem(key);
+    const actual = sent.input.toLowerCase() as Hex;
+    const expected = data.toLowerCase() as Hex;
+    // Wallets can edit the final uint256 of ERC-20 approve. The selector and spender must match exactly.
+    const editedApproval =
+      minimumApproval !== undefined &&
+      actual.length === expected.length &&
+      sliceHex(actual, 0, 36) === sliceHex(expected, 0, 36);
     if (
       sent.from.toLowerCase() !== player.toLowerCase() ||
       sent.to?.toLowerCase() !== to.toLowerCase() ||
-      sent.input.toLowerCase() !== data.toLowerCase() ||
-      sent.value !== value
+      sent.value !== value ||
+      (actual !== expected && !editedApproval)
     ) {
-      sessionStorage.removeItem(key);
       throw Error("签名钱包返回的交易与本局请求不匹配");
     }
-    sessionStorage.removeItem(key);
-    if (receipt.status !== "success") throw Error("本地交易回滚 " + hash);
-    return hash;
+    if (receipt.status !== "success")
+      throw Error("本地交易回滚 " + receipt.transactionHash);
+    if (editedApproval && BigInt(sliceHex(actual, 36)) < minimumApproval)
+      throw Error("钱包确认的 AIPRO 授权额度低于本次购银所需金额");
+    return receipt.transactionHash;
   };
+  const send = (to: Address, data: Hex, value = 0n) => submit(to, data, value);
+  const approveToken = (
+    token: Address,
+    spender: Address,
+    amount: bigint,
+    minimum: bigint,
+  ) =>
+    submit(
+      token,
+      encodeFunctionData({
+        abi: approvalAbi,
+        functionName: "approve",
+        args: [spender, amount],
+      }),
+      0n,
+      minimum,
+    );
   const sign: SpawnSigner = async (data) => {
     await send(roundWorld, data);
   };
-  return { sign, send, close: () => privy?.close() };
+  return { sign, send, approveToken, close: () => privy?.close() };
 }
 
-export const openSpawnSigner = openGameSigner;
+export function openSpawnSigner(player: Address, plugin?: InjectedProvider) {
+  return openGameSigner(player, plugin, true);
+}
 export type GameSigner = ReturnType<typeof openGameSigner>;

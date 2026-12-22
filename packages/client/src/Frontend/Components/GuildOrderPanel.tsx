@@ -1,3 +1,4 @@
+import { localGame } from "@backend/BrowserWallet/tagai";
 import { GuildRole, GuildStatus } from "@df/types";
 import { t } from "@frontend/i18n/locale";
 import { useComponentValue, useEntityQuery } from "@latticexyz/react";
@@ -33,7 +34,12 @@ import {
   GuildCandidateLists,
   GuildDetails,
 } from "./GuildPanelDetails";
-import { ActionButton, List, useGuildOrderCopy } from "./GuildPanelUI";
+import {
+  GuildTransactionButton,
+  ActionButton,
+  List,
+  useGuildOrderCopy,
+} from "./GuildPanelUI";
 import { WalletActionDialog } from "./WalletActionDialog";
 
 const Sections = styled.div`
@@ -170,14 +176,16 @@ function GuildInvitationRow({
         {label} {name && <small>#{id}</small>}
       </span>
       {guild?.status === GuildStatus.ACTIVE ? (
-        <ActionButton
+        <GuildTransactionButton
+          call="df__acceptInvitation"
+          target={id}
           type="button"
           disabled={coolingDown}
           aria-label={t("接受 {0} 的邀请", label)}
           onClick={() => onAccept(id)}
         >
           {t("接受邀请")}
-        </ActionButton>
+        </GuildTransactionButton>
       ) : (
         <small>
           {guild?.status === GuildStatus.DISBANDED
@@ -259,14 +267,16 @@ function GuildDirectory({
     if (candidate?.invitations?.includes(id))
       return <small>{t("已收到邀请")}</small>;
     return (
-      <ActionButton
+      <GuildTransactionButton
+        call="df__applyToGuild"
+        target={id}
         type="button"
         disabled={cooldown > 0}
         aria-label={t("申请加入 {0}", name)}
         onClick={() => submit(id, { call: "df__applyToGuild", args: [id] })}
       >
         {t("申请加入")}
-      </ActionButton>
+      </GuildTransactionButton>
     );
   };
 
@@ -362,7 +372,11 @@ function GuildInvitations({
       <h3>{t("收到的邀请")}</h3>
       {guildIds.length ? (
         <>
-          <p>{t("点击「接受邀请」后，将指令粘贴给 Agent 执行。")}</p>
+          <p>
+            {localGame
+              ? t("点击「接受邀请」，在主钱包确认。")
+              : t("点击「接受邀请」后，将指令粘贴给 Agent 执行。")}
+          </p>
           <List>
             {guildIds.map((id) => (
               <GuildInvitationRow
@@ -483,12 +497,13 @@ function CreateGuildForm({
             )}
           </p>
         ))}
-      <ActionButton
+      <GuildTransactionButton
+        call="df__createGuild"
         type="submit"
         disabled={!hasName || typeof quote !== "bigint" || insufficient}
       >
-        {t("复制创建指令")}
-      </ActionButton>
+        {localGame ? t("创建公会") : t("复制创建指令")}
+      </GuildTransactionButton>
       {insufficient && <p role="status">{t("钱包余额低于创建费用。")}</p>}
       {notice && <p role="status">{notice}</p>}
     </Form>
@@ -549,9 +564,13 @@ function InviteGuildForm({
       {invitee && !valid && (
         <p role="status">{t("请输入另一位玩家的有效钱包地址。")}</p>
       )}
-      <ActionButton type="submit" disabled={!valid}>
-        {t("复制邀请指令")}
-      </ActionButton>
+      <GuildTransactionButton
+        call="df__inviteToGuild"
+        type="submit"
+        disabled={!valid}
+      >
+        {localGame ? t("邀请成员") : t("复制邀请指令")}
+      </GuildTransactionButton>
       {notice && <p role="status">{notice}</p>}
     </Form>
   );

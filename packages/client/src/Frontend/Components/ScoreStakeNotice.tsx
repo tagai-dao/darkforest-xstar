@@ -1,3 +1,5 @@
+import { localGame } from "@backend/BrowserWallet/tagai";
+import { LocalStake } from "./LocalStake";
 import { t } from "@frontend/i18n/locale";
 import { useComponentValue } from "@latticexyz/react";
 import { singletonEntity } from "@latticexyz/store-sync/recs";
@@ -38,8 +40,10 @@ const Notice = styled.div`
 export function ScoreStakeNotice() {
   const {
     network: { publicClient, worldAddress },
-    components: { GamePassNFT, GameEnded },
+    components: { GamePassNFT, GameEnded, DFXStarConfig },
   } = useMUD();
+  const token = useComponentValue(DFXStarConfig, singletonEntity)
+    ?.paymentToken as Address | undefined;
   const ended = useComponentValue(GameEnded, singletonEntity)?.ended;
   const locker = useComponentValue(GamePassNFT, singletonEntity)?.addr as
     | Address
@@ -97,9 +101,24 @@ export function ScoreStakeNotice() {
         )}
       </span>
       <div>
-        <button type="button" onClick={copy}>
-          {action === "buy" ? t("购买 NFT") : t("质押 NFT")}
-        </button>
+        {localGame ? (
+          token && token !== zeroAddress ? (
+            <LocalStake
+              player={player}
+              locker={locker}
+              token={token}
+              staked={null}
+              purchase={action === "buy"}
+              refresh={() => {}}
+            />
+          ) : (
+            <small>{t("链上 DFXStar 配置未完成")}</small>
+          )
+        ) : (
+          <button type="button" onClick={copy}>
+            {action === "buy" ? t("购买 NFT") : t("质押 NFT")}
+          </button>
+        )}
       </div>
     </Notice>
   );

@@ -1,3 +1,6 @@
+import { OrderButton } from "@frontend/Components/OrderSpinner";
+import { artifactActionKey } from "@backend/BrowserWallet/assetWalletActions";
+import { localGame } from "@backend/BrowserWallet/tagai";
 import {
   EMPTY_ADDRESS,
   MAX_ARTIFACT_TYPE,
@@ -24,7 +27,6 @@ import { getPlanetRank } from "../../Backend/Utils/Utils";
 import { displayPlayerName, shortAddress } from "../Pages/homeLeaderboard";
 import { PlanetThumb } from "../Panes/PlanetDexPane";
 import { useUIManager } from "../Utils/AppHooks";
-import { copyWithNotice } from "../Utils/copyNotice";
 import {
   getMaterialColor,
   materialNames as MATERIAL_NAME,
@@ -33,7 +35,7 @@ import { PlanetLink } from "../Views/PlanetLink";
 import { SortableTable } from "../Views/SortableTable";
 import { ArtifactHelp } from "./ArtifactHelp";
 import { ArtifactImage } from "./ArtifactImage";
-import { artifactOrder, type FinalArtifactLine } from "./artifactOrders";
+import { submitArtifactAction, type FinalArtifactLine } from "./artifactOrders";
 import { ArtifactUseActions } from "./ArtifactUseActions";
 import {
   GameListPanel,
@@ -770,23 +772,27 @@ export function OwnedArtifactsPanel({
                   if (!line.claimable || !account || !chainId)
                     return <Muted>{line.place}</Muted>;
                   return (
-                    <ListButton
+                    <OrderButton
+                      button={ListButton}
+                      action={
+                        localGame
+                          ? artifactActionKey("claim", line.id)
+                          : undefined
+                      }
                       type="button"
                       onClick={() =>
-                        void copyWithNotice(
-                          artifactOrder(
-                            "claim",
-                            chainId,
-                            worldAddress,
-                            account,
-                            line,
-                          ),
+                        void submitArtifactAction(
+                          "claim",
+                          chainId,
+                          worldAddress,
+                          account,
+                          line,
                           t("神器取回指令已复制"),
                         )
                       }
                     >
-                      {t("复制取回指令")}
-                    </ListButton>
+                      {localGame ? t("取回 NFT") : t("复制取回指令")}
+                    </OrderButton>
                   );
                 }
                 if (line.place === t("在钱包"))
@@ -800,27 +806,31 @@ export function OwnedArtifactsPanel({
                       account &&
                       chainId &&
                       planet.owner === account && (
-                        <ListButton
+                        <OrderButton
+                          button={ListButton}
+                          action={
+                            localGame
+                              ? artifactActionKey("withdraw", line.id)
+                              : undefined
+                          }
                           disabled={
                             planet.planetLevel <= artifact.rarity ||
                             artifact.status !== 0
                           }
                           title={t("仅限待用神器，裂隙等级须高于稀有度")}
                           onClick={() =>
-                            void copyWithNotice(
-                              artifactOrder(
-                                "withdraw",
-                                chainId,
-                                worldAddress,
-                                account,
-                                line,
-                              ),
+                            void submitArtifactAction(
+                              "withdraw",
+                              chainId,
+                              worldAddress,
+                              account,
+                              line,
                               t("指令已复制，请交给主钱包执行"),
                             )
                           }
                         >
                           {t("取出 NFT")}
-                        </ListButton>
+                        </OrderButton>
                       )}
                   </>
                 );
