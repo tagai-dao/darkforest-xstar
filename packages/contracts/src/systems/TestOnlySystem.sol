@@ -23,7 +23,6 @@ import { PlanetMaterial } from "codegen/tables/PlanetMaterial.sol";
 import { PlayerJunkLimit } from "codegen/tables/PlayerJunkLimit.sol";
 import { DFXStarConfig } from "codegen/tables/DFXStarConfig.sol";
 import { DFXStarConfigLib } from "libraries/DFXStarConfigLib.sol";
-import { IDFXStarScoreStaking } from "interfaces/nutbox/IDFXStarScoreStaking.sol";
 
 contract TestOnlySystem is BaseSystem {
   // function createPlanet(
@@ -186,14 +185,16 @@ contract TestOnlySystem is BaseSystem {
     address buySilverSystem
   ) public {
     address current = DFXStarConfig.getScoreStakingPool();
-    // 已经指向一个有代码的池就不能换。地址有值但链上没代码时还可以写成真正的池，本地部署会先记下主网地址。
+    // 已经指向一个有代码的池就不能换。仅允许修复旧测试存档中无代码的占位地址。
     if (current.code.length > 0 && scoreStakingPool != current) revert ScorePoolAlreadyBound();
-    if (scoreStakingPool != address(0) && IDFXStarScoreStaking(scoreStakingPool).world() != _world()) {
-      revert ScorePoolWorldMismatch();
+    // Disabling silver payments must not discard the binding of an existing pool.
+    if (paymentToken == address(0) && scoreStakingPool != address(0)) {
+      if (scoreStakingPool != current) revert DFXStarCommunityNotConfigured();
+      if (community == address(0)) community = DFXStarConfig.getCommunity();
     }
     // 改地址时保留已经写好的销毁比例，避免把管理员设过的数清成 0。
     uint16 burnBps = DFXStarConfig.getBurnBps();
-    DFXStarConfigLib.set(scoreStakingPool, paymentToken, stakingFactory, community, buySilverSystem, burnBps);
+    DFXStarConfigLib.set(_world(), scoreStakingPool, paymentToken, stakingFactory, community, buySilverSystem, burnBps);
   }
 
   function addMaterial(uint256 planetHash, MaterialType materialType, uint256 amount) public {

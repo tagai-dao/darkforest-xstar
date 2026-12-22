@@ -2,13 +2,15 @@
 pragma solidity >=0.8.24;
 
 import "nutbox/interfaces/IPoolFactory.sol";
+import { IStoreRead } from "@latticexyz/store/src/IStoreRead.sol";
+import { DFXStarConfig } from "codegen/tables/DFXStarConfig.sol";
 import "nutbox/dapps/dfxstar-score-staking/DFXStarScoreStaking.sol";
 import "@openzeppelin/contracts/proxy/Clones.sol";
 import "nutbox/CommunityFactory.sol";
 import "@openzeppelin/contracts/access/Ownable2Step.sol";
 
 contract DFXStarScoreStakingFactory is IPoolFactory, Ownable2Step {
-  uint256 public constant stakeLifecycleVersion = 2;
+  uint256 public constant stakeLifecycleVersion = 3;
   address public immutable communityFactory;
   address public immutable poolTemplate;
 
@@ -48,7 +50,10 @@ contract DFXStarScoreStakingFactory is IPoolFactory, Ownable2Step {
     require(meta.length == 32, "World meta");
     address world = abi.decode(meta, (address));
     require(world != address(0), "Invalid world");
-    require(poolOfWorld[world] == address(0), "World already bound");
+    address existing = poolOfWorld[world];
+    require(existing == address(0), "World already bound");
+
+    _requireWorldConsent(world, community);
 
     address clone = Clones.clone(poolTemplate);
     DFXStarScoreStaking pool = DFXStarScoreStaking(payable(clone));
@@ -58,5 +63,15 @@ contract DFXStarScoreStakingFactory is IPoolFactory, Ownable2Step {
     emit DFXStarScoreStakingCreated(address(pool), community, name);
     emit WorldBound(world, address(pool));
     return address(pool);
+  }
+
+  // Only the World can opt in, via its protected singleton DFXStarConfig record.
+  function _requireWorldConsent(address world, address community) private view {
+    require(world.code.length != 0, "World has no code");
+    (bytes memory data,,) = IStoreRead(world).getRecord(DFXStarConfig._tableId, new bytes32[](0));
+    require(data.length == 102, "Invalid World config");
+    (address pool, address token, address factory, address approved,,) = DFXStarConfig.decodeStatic(data);
+    require(pool == address(0) && factory == address(this) && approved == community, "World consent missing");
+    require(token.code.length != 0 && Community(payable(community)).getCommunityToken() == token, "World token mismatch");
   }
 }

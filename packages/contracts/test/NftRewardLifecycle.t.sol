@@ -3,6 +3,7 @@ pragma solidity >=0.8.24;
 
 import { Test } from "forge-std/Test.sol";
 import { StoreCore } from "@latticexyz/store/src/StoreCore.sol";
+import { EncodedLengths } from "@latticexyz/store/src/EncodedLengths.sol";
 import { StoreSwitch } from "@latticexyz/store/src/StoreSwitch.sol";
 import { ResourceId } from "@latticexyz/store/src/ResourceId.sol";
 import { DFXStarConfig, GamePassNFT, PlayerScore } from "codegen/index.sol";
@@ -27,6 +28,15 @@ contract ScoreTestWorld is StakeScoreSystem {
     GamePassNFT._register();
     PlayerScore._register();
     DFXStarConfig._register();
+  }
+
+  function approvePool(address token, address factory, address community) external {
+    DFXStarConfig.set(address(0), token, factory, community, address(0), 2000);
+  }
+
+  function getRecord(ResourceId id, bytes32[] calldata keys) external view returns (bytes memory, EncodedLengths, bytes memory) {
+    require(ResourceId.unwrap(id) == ResourceId.unwrap(DFXStarConfig._tableId) && keys.length == 0);
+    return StoreCore.getRecord(id, keys);
   }
 
   function configure(address locker, address pool) external {
@@ -107,6 +117,8 @@ contract NftRewardLifecycleTest is Test {
     );
     community = Community(payable(communityAddr));
 
+    world.approvePool(address(dfsToken), address(dfxFactory), communityAddr);
+
     // 7. Create DFXStar pool (100% ratio)
     uint16[] memory ratios = new uint16[](1);
     ratios[0] = 10000;
@@ -125,6 +137,31 @@ contract NftRewardLifecycleTest is Test {
     dfsToken.approve(address(calculator), 16_800 ether);
     calculator.inject(address(community), 16_800 ether);
     dfsToken.approve(address(pool), type(uint256).max);
+  }
+
+  function test_factoryRequiresWorldConsentBeforeReservation() public {
+    ScoreTestWorld fresh = new ScoreTestWorld();
+    uint16[] memory ratios = new uint16[](2);
+    ratios[0] = 10000;
+    vm.expectRevert("World consent missing");
+    community.adminAddPool("Early", ratios, address(dfxFactory), abi.encode(address(fresh)));
+    fresh.approvePool(address(dfsToken), address(communityFactory), address(community));
+    vm.expectRevert("World consent missing");
+    community.adminAddPool("Wrong factory", ratios, address(dfxFactory), abi.encode(address(fresh)));
+    fresh.approvePool(address(committee), address(dfxFactory), address(community));
+    vm.expectRevert("World token mismatch");
+    community.adminAddPool("Wrong token", ratios, address(dfxFactory), abi.encode(address(fresh)));
+    assertEq(dfxFactory.poolOfWorld(address(fresh)), address(0));
+
+    fresh.approvePool(address(dfsToken), address(dfxFactory), address(community));
+    address other = communityFactory.createCommunity(false, address(dfsToken), address(0), "", address(calculator), "");
+    uint16[] memory one = new uint16[](1);
+    one[0] = 10000;
+    vm.expectRevert("World consent missing");
+    Community(payable(other)).adminAddPool("Unapproved", one, address(dfxFactory), abi.encode(address(fresh)));
+    assertEq(dfxFactory.poolOfWorld(address(fresh)), address(0));
+    community.adminAddPool("Approved", ratios, address(dfxFactory), abi.encode(address(fresh)));
+    assertEq(dfxFactory.poolOfWorld(address(fresh)), community.activedPools(1));
   }
 
   function testImmediateStakeClearAndRestake() public {

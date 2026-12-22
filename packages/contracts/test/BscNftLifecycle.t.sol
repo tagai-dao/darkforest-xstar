@@ -113,6 +113,9 @@ contract BscNftLifecycle is Test, RoundReads {
     );
     community = Community(payable(communityAddr));
 
+    vm.prank(dfAdmin);
+    DFXStarConfig.set(address(0), address(dfsToken), address(dfxFactory), communityAddr, address(this), 5000);
+
     // 7. Create DFXStar pool (100% ratio)
     uint16[] memory ratios = new uint16[](1);
     ratios[0] = 10000;

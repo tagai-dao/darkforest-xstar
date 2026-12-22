@@ -42,7 +42,7 @@ contract AttachLocalNutbox is Script, RoundReads {
 
     uint256 deployerPrivateKey = vm.envUint("PRIVATE_KEY");
     vm.startBroadcast(deployerPrivateKey);
-    Deployed memory deployed = _deploy(vm.addr(deployerPrivateKey), worldAddress);
+    Deployed memory deployed = _deploy(vm.addr(deployerPrivateKey), worldAddress, buySilverSystem);
     // df 系统是普通 call。买银扣款的是 BuySilverSystem，不是 World。
     ITestOnlySystem(worldAddress).df__setDFXStarConfig(
       deployed.pool,
@@ -60,7 +60,7 @@ contract AttachLocalNutbox is Script, RoundReads {
     console.log("Pool:", deployed.pool);
   }
 
-  function _deploy(address deployer, address worldAddress) internal returns (Deployed memory deployed) {
+  function _deploy(address deployer, address worldAddress, address buySilverSystem) internal returns (Deployed memory deployed) {
     deployed.committee = _newCommittee(deployer);
     address mintableFactory = _newMintableFactory(deployed.committee);
     address communityFactory = address(new CommunityFactory(deployed.committee));
@@ -72,6 +72,10 @@ contract AttachLocalNutbox is Script, RoundReads {
 
     deployed.community = _createCommunity(communityFactory, mintableFactory, calculator, deployer);
     deployed.paymentToken = Community(payable(deployed.community)).getCommunityToken();
+    ITestOnlySystem(worldAddress).df__setDFXStarConfig(
+      address(0), deployed.paymentToken, deployed.stakingFactory, deployed.community,
+      buySilverSystem
+    );
     deployed.pool = _addPool(deployed.community, deployed.stakingFactory, worldAddress);
 
     // 记分由根系统在 World 里发出，积分池看到的调用方是 World。建池时已经把这个地址写进池子。

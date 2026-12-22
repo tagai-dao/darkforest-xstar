@@ -99,6 +99,9 @@ contract E2E_DFStar_Flow is BaseTest {
     );
     community = Community(payable(communityAddr));
 
+    vm.prank(admin);
+    DFXStarConfig.set(address(0), address(dfsToken), address(dfxFactory), communityAddr, address(this), 5000);
+
     // 7. Create DFXStar pool (100% ratio)
     uint16[] memory ratios = new uint16[](1);
     ratios[0] = 10000;
@@ -107,12 +110,12 @@ contract E2E_DFStar_Flow is BaseTest {
     // 8. Get pool address
     pool = DFXStarScoreStaking(payable(community.activedPools(0)));
 
-    // 10. Configure DFXStarConfig in the World
+    // Bind the authorized pool before starting the round.
     vm.startPrank(admin);
+    IWorld(worldAddress).df__bindScorePool(address(pool));
     if (Ticker.getPaused()) {
       IWorld(worldAddress).df__unpause();
     }
-    DFXStarConfig.set(address(pool), address(dfsToken), address(dfxFactory), communityAddr, address(this), 5000);
 
     // 11. Configure SilverPurchaseConfig
     uint256[3] memory prices;
@@ -470,6 +473,50 @@ contract E2E_DFStar_Flow is BaseTest {
     pool.depositFromGame(user1, 1);
   }
 
+  function test_setConfig_rejectsMissingPoolCode() public {
+    vm.startPrank(admin);
+    DFXStarConfig.setScoreStakingPool(address(0));
+    vm.expectRevert(Errors.DFXStarPoolNotConfigured.selector);
+    IWorld(worldAddress).df__setDFXStarConfig(user2, address(dfsToken), address(dfxFactory), address(community), worldAddress);
+    vm.stopPrank();
+    assertEq(DFXStarConfig.getScoreStakingPool(), address(0));
+  }
+
+  function test_setConfig_rejectsWrongFactory() public {
+    vm.prank(admin);
+    vm.expectRevert(Errors.ScorePoolFactoryMismatch.selector);
+    IWorld(worldAddress).df__setDFXStarConfig(
+      address(pool), address(dfsToken), address(communityFactory), address(community), worldAddress
+    );
+    assertEq(DFXStarConfig.getStakingFactory(), address(dfxFactory));
+  }
+
+  function test_bindScorePool_checksReverseMappingAndKeepsBurnRate() public {
+    vm.startPrank(admin);
+    DFXStarConfig.setScoreStakingPool(address(0));
+    vm.mockCall(address(dfxFactory), abi.encodeWithSignature("poolOfWorld(address)", worldAddress), abi.encode(user2));
+    vm.expectRevert(Errors.ScorePoolFactoryMismatch.selector);
+    IWorld(worldAddress).df__bindScorePool(address(pool));
+    assertEq(DFXStarConfig.getScoreStakingPool(), address(0));
+    vm.clearMockedCalls();
+    IWorld(worldAddress).df__bindScorePool(address(pool));
+    assertEq(DFXStarConfig.getScoreStakingPool(), address(pool));
+    assertEq(DFXStarConfig.getBurnBps(), 5000);
+    vm.expectRevert(Errors.ScorePoolAlreadyBound.selector);
+    IWorld(worldAddress).df__bindScorePool(address(pool));
+    vm.stopPrank();
+  }
+
+  function test_bindScorePool_rejectsInactivePool() public {
+    vm.startPrank(admin);
+    DFXStarConfig.setScoreStakingPool(address(0));
+    vm.mockCall(address(community), abi.encodeWithSignature("poolActived(address)", address(pool)), abi.encode(false));
+    vm.expectRevert(Errors.ScorePoolCommunityMismatch.selector);
+    IWorld(worldAddress).df__bindScorePool(address(pool));
+    assertEq(DFXStarConfig.getScoreStakingPool(), address(0));
+    vm.stopPrank();
+  }
+
   function test_setConfig_rejectsAnotherLivePool() public {
     vm.prank(admin);
     vm.expectRevert(Errors.ScorePoolAlreadyBound.selector);
@@ -483,11 +530,8 @@ contract E2E_DFStar_Flow is BaseTest {
   }
 
   function test_setConfig_rejectsForeignWorld() public {
-    uint16[] memory ratios = new uint16[](2);
-    ratios[0] = 10000;
-    ratios[1] = 0;
-    community.adminAddPool("Other", ratios, address(dfxFactory), abi.encode(user2));
-    address other = community.activedPools(1);
+    address other = address(pool);
+    vm.mockCall(other, abi.encodeWithSignature("world()"), abi.encode(user2));
 
     vm.startPrank(admin);
     DFXStarConfig.set(address(0), address(dfsToken), address(dfxFactory), address(community), worldAddress, 5000);

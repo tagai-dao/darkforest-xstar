@@ -96,7 +96,7 @@ contract AddAIPRODFXStarPool is Script, RoundReads {
     calls[4] = IMulticall3.Call3(community, false, abi.encodeCall(Community.getCommunityToken, ()));
     calls[5] = IMulticall3.Call3(factory, false, abi.encodeWithSignature("stakeLifecycleVersion()"));
     IMulticall3.Result[] memory results = _read(calls);
-    require(abi.decode(results[5].returnData, (uint256)) == 2, "Upgrade DFX factory");
+    require(abi.decode(results[5].returnData, (uint256)) == 3, "Upgrade DFX factory");
     (bytes memory data,,) = abi.decode(results[1].returnData, (bytes, bytes32, bytes));
     require(data.length == 102 && !abi.decode(results[2].returnData, (bool)), "Invalid round");
     pool = abi.decode(results[3].returnData, (address));

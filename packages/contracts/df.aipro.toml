@@ -4,7 +4,7 @@
 nft = "0xe86c2E52A5Ebaf4afd18020834D5c771Aff59cDE"
 token = "0xfa81c13f979f0dff4a40b68c4aba147fa0723333"
 community = "0x67DdB10B8F15a1D87a2237d9b51b97fc00e1FC7F"
-# 开局前替换为已获社区许可、stakeLifecycleVersion() 返回 2 的新版工厂。
+# 开局前替换为已获社区许可、stakeLifecycleVersion() 返回 3 的新版工厂。
 factory = "0xC3C8180A675E9Fd83Cb0deB15b4af3e95613820F"
 # 这个社区专属的 World。创建时写入池子，之后不能改。填 0 会失败。
 world = "0x0000000000000000000000000000000000000000"

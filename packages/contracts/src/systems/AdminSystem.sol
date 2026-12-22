@@ -5,29 +5,18 @@ import { BaseSystem } from "systems/internal/BaseSystem.sol";
 import { EntryFee } from "codegen/tables/EntryFee.sol";
 import { FeeRecipient } from "codegen/tables/FeeRecipient.sol";
 import { ArtifactWithdrawal } from "codegen/tables/ArtifactWithdrawal.sol";
-import { DFXStarConfig } from "codegen/tables/DFXStarConfig.sol";
+import { DFXStarConfig, DFXStarConfigData } from "codegen/tables/DFXStarConfig.sol";
 
-import { IDFXStarScoreStaking } from "interfaces/nutbox/IDFXStarScoreStaking.sol";
-import { IPool } from "nutbox/interfaces/IPool.sol";
-import { ICommunity } from "nutbox/interfaces/ICommunity.sol";
-
-interface IRoundFactory {
-  function poolOfWorld(address world) external view returns (address);
-}
+import { DFXStarConfigLib } from "libraries/DFXStarConfigLib.sol";
 
 contract AdminSystem is BaseSystem {
   function bindScorePool(address pool) public namespaceOwner whileGameOpen {
-    if (DFXStarConfig.getScoreStakingPool() != address(0)) revert ScorePoolAlreadyBound();
-    address factory = DFXStarConfig.getStakingFactory();
-    address community = DFXStarConfig.getCommunity();
-    if (
-      pool.code.length == 0 || IRoundFactory(factory).poolOfWorld(_world()) != pool
-        || IPool(pool).getFactory() != factory || IDFXStarScoreStaking(pool).world() != _world()
-    ) revert ScorePoolWorldMismatch();
-    if (IPool(pool).getCommunity() != community || !ICommunity(community).poolActived(pool)) {
-      revert ScorePoolCommunityMismatch();
-    }
-    DFXStarConfig.setScoreStakingPool(pool);
+    DFXStarConfigData memory cfg = DFXStarConfig.get();
+    if (cfg.scoreStakingPool != address(0)) revert ScorePoolAlreadyBound();
+    if (pool == address(0) || cfg.paymentToken == address(0)) revert DFXStarPoolNotConfigured();
+    DFXStarConfigLib.set(
+      _world(), pool, cfg.paymentToken, cfg.stakingFactory, cfg.community, cfg.buySilverSystem, cfg.burnBps
+    );
     emit ScorePoolBound(pool);
   }
 

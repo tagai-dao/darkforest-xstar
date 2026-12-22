@@ -391,7 +391,7 @@ contract PostDeploy is Script, RoundReads {
     calls[5] = IMulticall3.Call3(token, false, abi.encodeWithSignature("decimals()"));
     calls[6] = IMulticall3.Call3(factory, false, abi.encodeWithSignature("stakeLifecycleVersion()"));
     IMulticall3.Result[] memory results = _read(calls);
-    require(abi.decode(results[6].returnData, (uint256)) == 2, "Upgrade DFX factory before opening");
+    require(abi.decode(results[6].returnData, (uint256)) == 3, "Upgrade DFX factory before opening");
     require(abi.decode(results[5].returnData, (uint8)) == 18, "Unexpected token precision");
     require(abi.decode(results[1].returnData, (address)) == community, "NFT community mismatch");
     require(abi.decode(results[2].returnData, (address)) == token, "NFT token mismatch");
@@ -414,11 +414,15 @@ contract PostDeploy is Script, RoundReads {
     // df 命名空间的系统是普通 call，扣款的是系统合约，不是 World。
     address buySilverSystem = Systems.getSystem(WorldResourceIdLib.encode("sy", "df", "BuySilverSystem"));
 
+    if (scoreStakingPool != address(0)) {
+      require(scoreStakingPool.code.length > 0, "Configured pool has no code");
+    }
     // 配置里写的是主网地址。这条链上没有代码时，部署本地的 AIPRO 社区，不能把空地址写进表。
     // 分叉上这些合约已经有代码，就沿用，不另建社区。
     bool configuredLive = paymentToken.code.length > 0 && community.code.length > 0 && stakingFactory.code.length > 0;
     if (block.chainid == 56 || vm.envOr("DF_AIPRO", false)) require(configuredLive, "Missing Nutbox deployment");
     if (!configuredLive) {
+      require(scoreStakingPool == address(0), "Incomplete pool configuration");
       console.log("DFXStar: configured AIPRO stack has no code, bootstrapping local Nutbox...");
       uint256 deployerPrivateKey = vm.envUint("PRIVATE_KEY");
       address deployer = vm.addr(deployerPrivateKey);
@@ -429,7 +433,7 @@ contract PostDeploy is Script, RoundReads {
       community = addrs.community;
       Committee(payable(addrs.committee)).adminAddFeeFreeAddress(worldAddress);
       console.log("DFXStar: local Nutbox bootstrap complete");
-    } else if (scoreStakingPool.code.length == 0) {
+    } else if (scoreStakingPool == address(0)) {
       console.log("DFXStar: existing community set, pool is created later by AddAIPRODFXStarPool");
     }
 
@@ -437,10 +441,8 @@ contract PostDeploy is Script, RoundReads {
       // 有质押时默认销毁 20%。管理员之后用 updateSilverBurnBps 改。
       if (block.chainid == 56 || vm.envOr("DF_AIPRO", false)) {
         require(scoreStakingPool == address(0), "Each round needs a new pool");
-        DFXStarConfig.set(address(0), paymentToken, stakingFactory, community, buySilverSystem, 2000);
-      } else {
-        DFXStarConfigLib.set(scoreStakingPool, paymentToken, stakingFactory, community, buySilverSystem, 2000);
       }
+      DFXStarConfigLib.set(worldAddress, scoreStakingPool, paymentToken, stakingFactory, community, buySilverSystem, 2000);
       console.log("DFXStar: config set");
       console.log("  BuySilverSystem:", buySilverSystem);
     }
@@ -504,6 +506,10 @@ contract PostDeploy is Script, RoundReads {
     // 7. 社区代币就是买银和注入用的 AIPRO。
     addrs.paymentToken = Community(payable(communityAddr)).getCommunityToken();
     console.log("  AIPRO Token:", addrs.paymentToken);
+
+    // Authorize exactly this community and factory in the World before creating its pool.
+    DFXStarConfigLib.set(worldAddress, address(0), addrs.paymentToken, addrs.dfxFactory, communityAddr,
+      Systems.getSystem(WorldResourceIdLib.encode("sy", "df", "BuySilverSystem")), 2000);
 
     // 8. 主网 DFX 池的比例是 0，每小时释放分给另外三个池。这里没有那三个池的工厂。
     // 比例总和必须是 10000 或 0，所以这个唯一的池拿满 10000。计算器的 policy 仍是空的，不会自动释放。

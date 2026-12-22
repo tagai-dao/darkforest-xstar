@@ -13,4 +13,13 @@
 
 旧版奖励面板的测试改为针对当前账户快照和领奖报价检查。两者分别测试固定区块的 Multicall3 目标、子调用和失败处理。
 
-NutboxDeploymentPolicy.test.ts 是历史静态策略检查，包含对非零矿池无代码、World、社区、代币、工厂绑定以及工厂授权的要求。新赛季部署先配置空池再绑定，部分路径与测试的静态匹配方式不同。合并时保留这些检查，须逐项核对实际部署路径和行为测试。不得仅凭本次整合发布主网。
+## Nutbox 建池与绑定
+
+新赛季使用 `DFXStarScoreStakingFactory` v3。工厂的 `stakeLifecycleVersion()` 必须返回 3，矿池本身仍使用 v2。旧工厂不校验 World 授权，不能用于新部署。不要直接沿用 `df.aipro.toml` 里的历史工厂地址。
+
+1. 部署新版工厂并取得 Nutbox 委员会许可。将确认过的地址写入 `df.aipro.toml` 或设置 `DF_STAKE_FACTORY`，部署 World 和建池必须使用同一地址。
+2. 部署新 World 时先写入空池地址、支付代币、工厂、社区及购银系统。该配置由 World 控制，表示允许指定社区通过指定工厂创建本局矿池。
+3. 社区管理员使用 `AddAIPRODFXStarPool` 建池。工厂读取 World 的 DFXStarConfig，只有尚未绑定、工厂和社区一致、代币正确时才允许创建。未配置、未授权或重复请求不会占用名额。
+4. World 管理员调用 `df__bindScorePool`。系统核对合约代码、World、社区、代币、工厂、工厂反向映射和社区激活状态，保留原来的购银销毁比例。绑定后再开局。
+
+静态检查见 `NutboxDeploymentPolicy.test.ts`。合约回归覆盖见 `E2E_DFStar_Flow.t.sol` 和 `NftRewardLifecycle.t.sol`。本地验证不代表已升级任何现有链上合约。
