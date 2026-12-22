@@ -1,4 +1,8 @@
-import { localGame, identity } from "@backend/BrowserWallet/tagai";
+import {
+  localGame,
+  identity,
+  runLocalGameClock,
+} from "@backend/BrowserWallet/tagai";
 import { explore, type GameFolder } from "@backend/Save/BrowserRound";
 import { PairBrowser } from "../Components/BrowserWallet";
 import {
@@ -2023,6 +2027,10 @@ export function RedPillLandingPage() {
       setFolderLoad({ kind: "idle" });
     }
   }, [gameManager, initRenderState, folderLoad]);
+
+  useEffect(() => {
+    if (gameManager && browserGame?.home) return runLocalGameClock();
+  }, [gameManager, browserGame]);
 
   useEffect(() => {
     if (!gameManager || !browserGame?.home) return;

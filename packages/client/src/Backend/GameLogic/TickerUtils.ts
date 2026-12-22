@@ -26,10 +26,12 @@ export class TickerUtils {
     if (tickerData.paused) {
       return preTickNumber;
     } else {
+      const now = Date.now();
       const currentTimestamp = Math.max(
         preTimestamp,
         Math.floor(
-          (Date.now() + this.components.getChainClockOffsetMs()) / 1000,
+          (now + this.components.getGameClockOffsetMs(now, preTimestamp)) /
+            1000,
         ),
       );
       const newTickNumber =
@@ -63,7 +65,7 @@ export class TickerUtils {
     } else {
       return Math.floor(
         1000 * ((tick - preTickNumber) / rate + preTimestamp) -
-          this.components.getChainClockOffsetMs(),
+          this.components.getGameClockOffsetMs(Date.now(), preTimestamp),
       );
     }
   }
@@ -86,7 +88,9 @@ export class TickerUtils {
     } else {
       return (
         Math.floor(
-          ((timestampMs + this.components.getChainClockOffsetMs()) / 1000 -
+          ((timestampMs +
+            this.components.getGameClockOffsetMs(Date.now(), preTimestamp)) /
+            1000 -
             preTimestamp) *
             rate,
         ) + preTickNumber

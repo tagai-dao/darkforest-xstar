@@ -14,6 +14,48 @@ export const localGame =
   import.meta.env.VITE_TAGAI_LOCAL === "true" &&
   location.hostname === "127.0.0.1";
 export const roundWorld = import.meta.env.VITE_LOCAL_WORLD as Address;
+export function runLocalGameClock() {
+  const rpc = import.meta.env.VITE_DEFAULT_RPC;
+  if (!localGame || !/^http:\/\/127\.0\.0\.1:\d+$/.test(rpc)) return;
+  const node = createTestClient({
+    chain: foundry,
+    mode: "anvil",
+    transport: http(rpc),
+  });
+  let active = true;
+  let checked = false;
+  let failed = false;
+  let timer: ReturnType<typeof setTimeout>;
+  async function pulse() {
+    try {
+      if (!active || document.hidden) return;
+      await navigator.locks.request(
+        "df-test-clock:" + rpc,
+        { ifAvailable: true },
+        async (lock) => {
+          if (!lock || !active || document.hidden) return;
+          if (!checked) {
+            if ((await chain.getChainId()) !== foundry.id)
+              throw Error("本地测试链不匹配");
+            checked = true;
+          }
+          if (active && !document.hidden) await node.mine({ blocks: 1 });
+        },
+      );
+      failed = false;
+    } catch (error) {
+      if (!failed && active) console.warn("本地测试链暂时无法出块", error);
+      failed = true;
+    } finally {
+      if (active) timer = setTimeout(pulse, 2000);
+    }
+  }
+  void pulse();
+  return () => {
+    active = false;
+    clearTimeout(timer);
+  };
+}
 export let copyMode = false;
 export function setCopyMode(value: boolean) {
   if (localGame && value) {

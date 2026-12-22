@@ -16,14 +16,47 @@ export type ClientComponents = ReturnType<typeof createClientComponents>;
 export function createClientComponents({
   components,
   latestBlock$,
+  storedBlockLogs$,
+  publicClient,
+  world,
 }: SetupNetworkResult) {
   let chainClockOffsetMs = 0;
-  latestBlock$.subscribe((block) => {
+  let latestBlock: { number: bigint; timestamp: bigint } | undefined;
+  let syncedBlock: bigint | undefined;
+  let confirmedTimestamp: number | undefined;
+  const local = publicClient.chain.id === 31337;
+  const confirmClock = () => {
+    if (
+      latestBlock &&
+      syncedBlock !== undefined &&
+      syncedBlock >= latestBlock.number
+    )
+      confirmedTimestamp = Number(latestBlock.timestamp);
+  };
+  const heads = latestBlock$.subscribe((block) => {
     chainClockOffsetMs = Number(block.timestamp) * 1000 - Date.now();
+    if (local && block.number !== null) {
+      latestBlock = { number: block.number, timestamp: block.timestamp };
+      confirmClock();
+    }
+  });
+  const stored = local
+    ? storedBlockLogs$.subscribe(({ blockNumber }) => {
+        syncedBlock = blockNumber;
+        confirmClock();
+      })
+    : undefined;
+  world.registerDisposer(() => {
+    heads.unsubscribe();
+    stored?.unsubscribe();
   });
 
   return {
     ...components,
     getChainClockOffsetMs: () => chainClockOffsetMs,
+    getGameClockOffsetMs: (nowMs: number, fallbackTimestamp: number) =>
+      local
+        ? (confirmedTimestamp ?? fallbackTimestamp) * 1000 - nowMs
+        : chainClockOffsetMs,
   };
 }
