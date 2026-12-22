@@ -27,6 +27,7 @@ import {
 import { engineConsts } from "../EngineConsts";
 import { EngineUtils } from "../EngineUtils";
 import { fleetRoutes, type FleetTier, getFleetTier } from "../FleetSprites";
+import { getFlightTiming } from "../flightTiming";
 import type { Renderer } from "../Renderer";
 import type { GameGLManager } from "../WebGL/GameGLManager";
 
@@ -336,32 +337,20 @@ export class VoyageRenderer implements VoyageRendererType {
 
   private getVoyageTiming(voyage: QueuedArrival) {
     const { context, now, currentTick } = this.renderer;
-    const departure = context.convertTickToMs(voyage.departureTick);
-    const arrival = context.convertTickToMs(voyage.arrivalTick);
-    const duration = arrival - departure;
-    const wallClock = Number.isFinite(duration) && duration > 0;
-    const tickDuration = voyage.arrivalTick - voyage.departureTick;
-    let progress = 0;
-    if (wallClock) progress = (now - departure) / duration;
-    else if (tickDuration > 0)
-      progress = (currentTick - voyage.departureTick) / tickDuration;
-    const proportion = Math.max(0.01, Math.min(0.99, progress));
-    const animationDeparture = context.convertTickToMs(
+    const timing = getFlightTiming(
+      context,
+      now,
+      currentTick,
       voyage.departureTick,
-      true,
+      voyage.arrivalTick,
     );
-    const animationProgress =
-      wallClock && Number.isFinite(animationDeparture)
-        ? Math.max(0.01, Math.min(0.99, (now - animationDeparture) / duration))
-        : proportion;
+    const proportion = Math.max(0.01, Math.min(0.99, timing.confirmedProgress));
+    const visual = Math.max(0.01, Math.min(0.99, timing.animationProgress));
     return {
       proportion,
       visualProportion:
-        context.localVoyages?.getVisualProgress(voyage, animationProgress) ??
-        animationProgress,
-      timeLeft: wallClock
-        ? Math.max(0, Math.ceil((arrival - now) / 1000))
-        : undefined,
+        context.localVoyages?.getVisualProgress(voyage, visual) ?? visual,
+      timeLeft: timing.timeLeft,
     };
   }
 

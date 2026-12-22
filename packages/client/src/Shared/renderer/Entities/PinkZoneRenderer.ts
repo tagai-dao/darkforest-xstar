@@ -13,6 +13,7 @@ import {
   BOMB_DESTROY_WINDOW,
 } from "@frontend/Utils/bombPlan";
 import { engineConsts } from "../EngineConsts";
+import { getFlightTiming } from "../flightTiming";
 import type { Renderer, RendererGameContext } from "../Renderer";
 import type { GameGLManager } from "../WebGL/GameGLManager";
 
@@ -90,27 +91,27 @@ export class PinkZoneRenderer implements PinkZoneRendererType {
   }
 
   drawBombOnFly(zone: PinkZone): void {
-    const { context, now, lineRenderer, overlay2dRenderer } = this.renderer;
+    const { context, now, currentTick, lineRenderer, overlay2dRenderer } =
+      this.renderer;
     const origin = context.getLocationOfPlanet(zone.launchPlanet)?.coords;
     if (!origin) return;
     const view = this.renderer.getViewport();
-    const tick = context.getCurrentTick();
-    // Interpolate only within the current chain second. A paused clock
-    // returns now for the current tick, so the projectile stays in place.
-    const elapsed = Math.min(
-      999,
-      Math.max(0, now - context.convertTickToMs(tick)),
+    const timing = getFlightTiming(
+      context,
+      now,
+      currentTick,
+      zone.launchTick,
+      zone.arrivalTick,
     );
-    const remainingMs =
-      context.convertTickToMs(zone.arrivalTick) - context.convertTickToMs(tick);
-    const subTick =
-      remainingMs > 0 ? (elapsed * (zone.arrivalTick - tick)) / remainingMs : 0;
+    const visualTick =
+      zone.launchTick +
+      timing.animationProgress * (zone.arrivalTick - zone.launchTick);
     const pos = bombFlightPosition(
       origin,
       zone.coords,
       zone.launchTick,
       zone.arrivalTick,
-      tick + subTick,
+      visualTick,
     );
     lineRenderer.queueLineWorld(
       origin,
@@ -180,17 +181,11 @@ export class PinkZoneRenderer implements PinkZoneRendererType {
       c.ellipse(0, 0, 15, 5, now * 0.002, 0, 2 * Math.PI);
       c.stroke();
       c.restore();
-      const seconds = Math.ceil(Math.max(0, remainingMs - elapsed) / 1000);
+      const seconds = timing.timeLeft ?? 0;
       const label =
         t("粉红炸弹") +
         " " +
-        Math.min(
-          99,
-          Math.floor(
-            ((tick - zone.launchTick) * 100) /
-              (zone.arrivalTick - zone.launchTick),
-          ),
-        ) +
+        Math.min(99, Math.floor(pos.ratio * 100)) +
         "% · " +
         Math.floor(seconds / 60) +
         ":" +
