@@ -92,6 +92,7 @@ import { SpriteRenderer } from "./Entities/SpriteRenderer";
 import { TextRenderer } from "./Entities/TextRenderer";
 import { UnminedRenderer } from "./Entities/UnminedRenderer";
 import { VoyageRenderer } from "./Entities/VoyageRenderer";
+import { drawExploredAreaOutline } from "./ExploredAreaOutline";
 import { Overlay2DRenderer } from "./Overlay2DRenderer";
 import {
   isAIZoneRenderer,
@@ -145,6 +146,7 @@ export interface RendererGameContext extends DiagnosticUpdater {
   getBombVictim(): LocatablePlanet | undefined;
   getLocationsAndChunks(): {
     chunks: Set<Chunk>;
+    surveyChunks: Set<Chunk>;
     cachedPlanets: Map<LocationId, PlanetRenderInfo>;
   };
   getLocationOfPlanet(planetId: LocationId): WorldLocation | undefined;
@@ -237,6 +239,8 @@ export class Renderer {
   // render engines
   public glManager: GameGLManager;
   overlay2dRenderer: Overlay2DRenderer;
+  private exploredOutline?: CanvasRenderingContext2D;
+  private outlinedChunks?: Set<Chunk>;
 
   // primitives
   lineRenderer: LineRendererType;
@@ -417,7 +421,8 @@ export class Renderer {
     this.glManager.clear();
 
     // get some data
-    const { cachedPlanets, chunks } = this.context.getLocationsAndChunks();
+    const { cachedPlanets, chunks, surveyChunks } =
+      this.context.getLocationsAndChunks();
 
     const innerNebulaColor = this.context.getStringSetting(
       Setting.RendererColorInnerNebula,
@@ -461,6 +466,24 @@ export class Renderer {
       deadSpaceColor,
     );
     this.bgRenderer.flush();
+
+    if (surveyChunks.size) {
+      const overlay = this.overlay2dRenderer.ctx;
+      const outline = (this.exploredOutline ??=
+        document.createElement("canvas").getContext("2d") ?? undefined);
+      if (outline) {
+        if (this.outlinedChunks !== surveyChunks) {
+          const { width, height } = overlay.canvas;
+          if (outline.canvas.width !== width) outline.canvas.width = width;
+          if (outline.canvas.height !== height) outline.canvas.height = height;
+          drawExploredAreaOutline(outline, surveyChunks, (point) =>
+            this.viewport.worldToCanvasCoords(point),
+          );
+          this.outlinedChunks = surveyChunks;
+        }
+        overlay.drawImage(outline.canvas, 0, 0);
+      }
+    }
 
     this.uiRenderManager.queueBorders();
     this.circleRenderer.flush();

@@ -28,6 +28,7 @@ export class ViewportEntities {
 
   private chunkView?: string;
   private cachedExploredChunks: Set<Chunk> = new Set();
+  private cachedSurveyChunks: Set<Chunk> = new Set();
   private cachedPlanets: Map<LocationId, PlanetRenderInfo> = new Map();
 
   public constructor(gameManager: GameManager, gameUIManager: GameUIManager) {
@@ -52,6 +53,7 @@ export class ViewportEntities {
 
     return {
       chunks: this.cachedExploredChunks,
+      surveyChunks: this.cachedSurveyChunks,
       cachedPlanets: this.cachedPlanets,
     };
   }
@@ -89,19 +91,17 @@ export class ViewportEntities {
     ].join(":");
     if (revision !== undefined && key === this.chunkView) return;
     const chunks = new Set<Chunk>();
-    if (highPerf) {
-      this.cachedExploredChunks = chunks;
-      this.chunkView = key;
-      return;
-    }
+    const surveyChunks = new Set<Chunk>();
     for (const exploredChunk of this.gameManager.chunksNear(
       left,
       bottom,
       right,
       top,
     )) {
+      if (!viewport.intersectsViewport(exploredChunk)) continue;
+      surveyChunks.add(exploredChunk);
       if (
-        viewport.intersectsViewport(exploredChunk) &&
+        !highPerf &&
         viewport.worldToCanvasDist(exploredChunk.chunkFootprint.sideLength) >= 3
       ) {
         chunks.add(exploredChunk);
@@ -109,6 +109,7 @@ export class ViewportEntities {
     }
 
     this.cachedExploredChunks = chunks;
+    this.cachedSurveyChunks = surveyChunks;
     this.chunkView = key;
   }
 
