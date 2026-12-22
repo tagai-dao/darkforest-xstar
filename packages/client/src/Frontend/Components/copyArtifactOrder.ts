@@ -64,7 +64,10 @@ export function copyArtifactOrder(input: {
     UIEmitter.getInstance().emit(UIEmitterEvent.MoveOrderCopied, {
       text,
       copied,
-      label: COPIED[choice.action],
+      label:
+        artifact.artifactIndex === 1 && choice.action === "activate"
+          ? t("已复制发射指令")
+          : COPIED[choice.action],
     });
   });
 }

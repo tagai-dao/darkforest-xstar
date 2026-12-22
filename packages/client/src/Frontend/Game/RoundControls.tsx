@@ -8,7 +8,7 @@ import {
   openGameSigner,
   type GameSigner,
 } from "@backend/BrowserWallet/spawnSigner";
-import { useState, useEffect, useSyncExternalStore } from "react";
+import { useState, useEffect, useRef, useSyncExternalStore } from "react";
 import styled from "styled-components";
 import {
   encodeFunctionData,
@@ -22,15 +22,20 @@ import { agentOrder } from "@backend/BrowserWallet/orders";
 import {
   chain,
   controlId,
+  forgetAgentPair,
   forgetBrowser,
   grantState,
+  loadAgentPair,
   loadKey,
   localAccount,
   matches,
+  rememberAgentPair,
   rememberBrowser,
   session,
   subscribe,
   switchSession,
+  type AgentPair,
+  type Session,
 } from "@backend/BrowserWallet/session";
 import { copyWithNotice } from "../Utils/copyNotice";
 import { skillEntryPath } from "../Pages/skillPack";
@@ -98,21 +103,42 @@ const Panel = styled.div`
     flex: 1 1 auto;
   }
 `;
-type Pair = { token: string; reader: string };
+const PairExpiryNotice = styled.small`
+  font-size: 11px;
+  color: #ff9a9a;
+`;
+
+type PairCredential = Pick<AgentPair, "token" | "reader" | "expiresAt">;
 type ProxyStatus = {
   player: Address;
   delegate: Address;
   authorized: boolean;
   balance: bigint;
 };
-async function relay(pair: Pair | undefined, op: string, args = {}) {
+class RelayError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+async function relay(
+  pair: PairCredential | undefined,
+  op: string,
+  args = {},
+  keepalive = false,
+) {
   const r = await fetch("/df-order", {
     method: "POST",
     headers: { Authorization: "Bearer " + (pair?.token ?? "") },
     body: JSON.stringify({ op, reader: pair?.reader, ...args }),
+    keepalive,
   });
-  if (!r.ok) throw Error("请重新配对");
-  return r.json();
+  const result = await r.json();
+  if (!r.ok) throw new RelayError(r.status, result.error ?? "本机连接暂不可用");
+  return result;
 }
 export function RoundControls({ visible }: { visible: boolean }) {
   const [message, notify] = useState("");
@@ -126,12 +152,18 @@ export function RoundControls({ visible }: { visible: boolean }) {
   }>();
   const [balanceRevision, refreshBalance] = useState(0);
   const current = useSyncExternalStore(subscribe, session);
-  const [pair, setPair] = useState<Pair>();
+  const revokedToken = useRef<string | undefined>(undefined);
+  const [pairState, setPairState] = useState<{
+    session: Session;
+    pair?: AgentPair;
+  }>();
   const player = identity()?.address;
   const active =
     player && current && matches({ player, world: roundWorld }, current)
       ? current
       : undefined;
+  const pairLoaded = !!active && pairState?.session === active;
+  const pair = pairLoaded ? pairState?.pair : undefined;
   const proxy =
     proxyStatus?.player === player &&
     (!active || proxyStatus?.delegate === active.account.address)
@@ -154,13 +186,80 @@ export function RoundControls({ visible }: { visible: boolean }) {
         gasSymbol
       : undefined;
   useEffect(() => {
+    if (!active) return;
+    let current = true;
+    void loadAgentPair(active)
+      .then(async (saved) => {
+        if (!current) return;
+        if (
+          saved &&
+          (saved.expiresAt <= Date.now() ||
+            saved.delegate !== active.account.address ||
+            saved.grantExpires !== active.expires)
+        ) {
+          await forgetAgentPair(active, saved.token);
+          saved = undefined;
+        }
+        if (current) setPairState({ session: active, pair: saved });
+      })
+      .catch(() => {
+        if (current) notify("无法读取本机连接凭证");
+      });
+    return () => {
+      current = false;
+    };
+  }, [active]);
+  useEffect(() => {
     if (!pair || !active) return;
+    const credential = pair;
+    const scope = active;
+    let lease = crypto.randomUUID();
     let live = true;
+    let pageOpen = true;
     let timer: ReturnType<typeof setTimeout>;
+    const connected = () => live && pageOpen && scope === session();
+    const canSign = () =>
+      connected() &&
+      Date.now() < credential.expiresAt &&
+      revokedToken.current !== credential.token;
+    const stopExpiredPair = () => {
+      if (!live) return;
+      live = false;
+      void forgetAgentPair(scope, credential.token).catch(() => {});
+      if (scope === session()) {
+        setPairState((state) =>
+          state?.pair?.token === credential.token ? { session: scope } : state,
+        );
+        notify("Agent 授权已过期或撤销");
+      }
+    };
+    const onRelayError = (error: unknown) => {
+      if (error instanceof RelayError && error.status === 410)
+        stopExpiredPair();
+    };
+    const disconnect = () => {
+      pageOpen = false;
+      void relay(credential, "disconnect", { lease }, true).catch(() => {});
+    };
+    const resume = () => {
+      if (pageOpen) return;
+      lease = crypto.randomUUID();
+      pageOpen = true;
+    };
     async function next() {
       try {
-        const { id, order } = await relay(pair, "next");
-        if (id && live) {
+        if (!connected()) return;
+        if (Date.now() >= credential.expiresAt) {
+          stopExpiredPair();
+          return;
+        }
+        if (!canSign()) return;
+        const requestLease = lease;
+        const valid = () => canSign() && lease === requestLease;
+        const { id, order } = await relay(credential, "next", {
+          lease: requestLease,
+        });
+        if (id && valid()) {
           let result;
           try {
             if (
@@ -169,32 +268,38 @@ export function RoundControls({ visible }: { visible: boolean }) {
               order.chainId !== 31337
             )
               throw Error("玩家或 World 不匹配");
-            result = {
-              hash: await agentOrder(order, () => live && active === session()),
-            };
-          } catch (e) {
-            result = { error: String(e) };
+            result = { hash: await agentOrder(order, valid) };
+          } catch (error) {
+            result = { error: String(error) };
           }
-          await relay(pair, "finish", { id, result });
+          await relay(credential, "finish", {
+            lease: requestLease,
+            id,
+            result,
+          });
         }
+      } catch (error) {
+        onRelayError(error);
+      } finally {
         if (live) timer = setTimeout(next, 1200);
-      } catch {
-        if (live) {
-          setPair(undefined);
-          notify("连接中断，请重新配对");
-        }
       }
     }
+    const heartbeat = setInterval(() => {
+      if (canSign())
+        void relay(credential, "ping", { lease }).catch(onRelayError);
+    }, 5000);
+    window.addEventListener("pagehide", disconnect);
+    window.addEventListener("pageshow", resume);
     void next();
     return () => {
       live = false;
       clearTimeout(timer);
-      void relay(pair, "close").catch(() => {});
+      clearInterval(heartbeat);
+      window.removeEventListener("pagehide", disconnect);
+      window.removeEventListener("pageshow", resume);
+      disconnect();
     };
   }, [pair, active, player]);
-  useEffect(() => {
-    if (!active) setPair(undefined);
-  }, [active]);
   useEffect(() => {
     setProxyStatus(undefined);
     setBalanceFailed(false);
@@ -320,6 +425,54 @@ export function RoundControls({ visible }: { visible: boolean }) {
     );
     switchSession();
     await forgetBrowser(active);
+    if (pair) await revokeAgentPair(active, pair).catch(() => {});
+  }
+  async function revokeAgentPair(scope: Session, credential: AgentPair) {
+    revokedToken.current = credential.token;
+    try {
+      await relay(credential, "close");
+    } catch (error) {
+      if (!(error instanceof RelayError && error.status === 410)) {
+        revokedToken.current = undefined;
+        throw error;
+      }
+    }
+    setPairState((state) =>
+      state?.pair?.token === credential.token ? { session: scope } : state,
+    );
+    await forgetAgentPair(scope, credential.token);
+  }
+  async function authorizeAgent() {
+    if (!active || !pairLoaded) return;
+    const grant = await grantState(active, active.account.address);
+    const { timestamp } = await chain.getBlock();
+    const remainingMs = (grant.expires - Number(timestamp)) * 1000;
+    if (
+      !grant.authorized ||
+      active !== session() ||
+      grant.expires !== active.expires ||
+      remainingMs <= 0
+    )
+      throw Error("代理授权已失效");
+    const credential: PairCredential = await relay(undefined, "pair", {
+      chainId: 31337,
+      world: active.world,
+      player: active.player,
+      expiresAt: Date.now() + remainingMs,
+    });
+    const saved: AgentPair = {
+      ...credential,
+      delegate: active.account.address,
+      grantExpires: active.expires,
+    };
+    try {
+      if (session() !== active) throw Error("当前代理钱包已变化，请重试");
+      await rememberAgentPair(active, saved);
+    } catch (error) {
+      await relay(credential, "close").catch(() => {});
+      throw error;
+    }
+    if (session() === active) setPairState({ session: active, pair: saved });
   }
   async function transferGas() {
     if (busy || !player || !delegate || !gasTransfer) return;
@@ -512,10 +665,14 @@ export function RoundControls({ visible }: { visible: boolean }) {
               >
                 复制本机连接凭证
               </button>
+              <PairExpiryNotice>
+                重新打开同一局游戏后，Agent
+                可继续使用此凭证。授权到期或撤销后需重新配对。
+              </PairExpiryNotice>
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => setPair(undefined)}
+                onClick={() => void run(() => revokeAgentPair(active, pair))}
               >
                 撤销配对
               </button>
@@ -523,18 +680,8 @@ export function RoundControls({ visible }: { visible: boolean }) {
           ) : (
             <button
               type="button"
-              disabled={busy}
-              onClick={() =>
-                run(async () => {
-                  const grant = await grantState(
-                    active,
-                    active.account.address,
-                  );
-                  if (!grant.authorized || session() !== active)
-                    throw Error("代理授权已失效");
-                  setPair(await relay(undefined, "pair"));
-                })
-              }
+              disabled={busy || !pairLoaded}
+              onClick={() => void run(authorizeAgent)}
             >
               授权 Agent 自动签名
             </button>

@@ -202,11 +202,11 @@ describe("bombSteps", () => {
   const states = (phase: Parameters<typeof bombSteps>[0]) =>
     bombSteps(phase).map((step) => step.state);
 
-  it("固定四步：选目标、充能、激活、摧毁", () => {
+  it("固定四步：选目标、充能、发射、摧毁", () => {
     expect(bombSteps("pick").map((step) => step.label)).toEqual([
       "选目标",
       "充能",
-      "激活",
+      "发射",
       "摧毁",
     ]);
   });

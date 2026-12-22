@@ -2,6 +2,7 @@ import { orderRelay } from "./local-orders";
 import type { Plugin } from "vite";
 import { createReadStream } from "node:fs";
 import { join } from "node:path";
+import { homedir } from "node:os";
 import { randomBytes, createHash } from "node:crypto";
 
 const tagaiApi = "https://bsc-api.tagai.fun";
@@ -47,7 +48,14 @@ export function localTagAI(): Plugin {
     name: "local-tagai",
     apply: "serve",
     configureServer(server) {
-      server.middlewares.use(orderRelay());
+      const instance = createHash("sha256")
+        .update(server.config.root + ":" + (server.config.server.port ?? 3000))
+        .digest("hex");
+      server.middlewares.use(
+        orderRelay(
+          join(homedir(), ".darkforest", "agent-pairings", instance + ".json"),
+        ),
+      );
       server.middlewares.use(async (req, res, next) => {
         const path = req.url?.split("?")[0] || "";
         const world = process.env.VITE_LOCAL_WORLD;

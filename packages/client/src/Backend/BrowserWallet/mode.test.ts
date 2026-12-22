@@ -4,7 +4,10 @@ import {
   chain,
   localAccount,
   rememberBrowser,
+  forgetAgentPair,
   forgetBrowser,
+  loadAgentPair,
+  rememberAgentPair,
   restoreBrowser,
   controlId,
 } from "./session";
@@ -18,6 +21,13 @@ vi.mock("idb", () => ({
     add: (_: string, value: unknown, id: string) =>
       records.set(id, structuredClone(value)),
     delete: (_: string, id: string) => records.delete(id),
+    transaction: () => ({
+      store: {
+        get: (id: string) => structuredClone(records.get(id)),
+        delete: (id: string) => records.delete(id),
+      },
+      done: Promise.resolve(),
+    }),
     close: () => {},
   }),
 }));
@@ -62,4 +72,22 @@ it("discards expired and revoked unlocks", async () => {
   expect(await restoreBrowser(scope)).toBeUndefined();
   expect(await restoreBrowser(scope)).toBeUndefined();
   expect(chain.multicall).toHaveBeenCalledTimes(2);
+});
+
+it("remembers Agent credentials for the same World and player until the matching token is removed", async () => {
+  const credential = {
+    token: "paired-agent",
+    reader: "paired-browser",
+    delegate: other,
+    grantExpires: expires,
+    expiresAt: expires * 1000,
+  };
+  await rememberAgentPair(scope, credential);
+  expect(await loadAgentPair(scope)).toEqual(credential);
+  expect(await loadAgentPair({ ...scope, player: other })).toBeUndefined();
+  expect(await loadAgentPair({ ...scope, world: other })).toBeUndefined();
+  await forgetAgentPair(scope, "old-token");
+  expect(await loadAgentPair(scope)).toEqual(credential);
+  await forgetAgentPair(scope, credential.token);
+  expect(await loadAgentPair(scope)).toBeUndefined();
 });

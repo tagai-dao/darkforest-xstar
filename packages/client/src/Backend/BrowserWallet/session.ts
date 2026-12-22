@@ -58,6 +58,48 @@ const database = () =>
       db.createObjectStore("keys");
     },
   });
+export type AgentPair = {
+  token: string;
+  reader: string;
+  expiresAt: number;
+  delegate: Address;
+  grantExpires: number;
+};
+
+const agentPairId = (scope: Scope) => "agent-pair:" + keyId(scope);
+export async function loadAgentPair(
+  scope: Scope,
+): Promise<AgentPair | undefined> {
+  const db = await database();
+  try {
+    return await db.get("keys", agentPairId(scope));
+  } finally {
+    db.close();
+  }
+}
+
+export async function rememberAgentPair(scope: Scope, pair: AgentPair) {
+  const db = await database();
+  try {
+    await db.put("keys", pair, agentPairId(scope));
+  } finally {
+    db.close();
+  }
+}
+
+export async function forgetAgentPair(scope: Scope, token: string) {
+  const db = await database();
+  try {
+    const key = agentPairId(scope);
+    const tx = db.transaction("keys", "readwrite");
+    const current = await tx.store.get(key);
+    if (current?.token === token) await tx.store.delete(key);
+    await tx.done;
+  } finally {
+    db.close();
+  }
+}
+
 export async function loadKey(s: Scope): Promise<LocalKey | undefined> {
   const db = await database();
   try {
@@ -265,7 +307,7 @@ export async function restoreBrowser(
   if (
     !local ||
     local.delegate !== saved.delegate ||
-    saved.expires <= Date.now() / 1000
+    (gameChain.id !== foundry.id && saved.expires <= Date.now() / 1000)
   ) {
     await forgetBrowser(scope);
     return;

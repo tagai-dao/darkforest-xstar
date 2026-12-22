@@ -25,6 +25,8 @@ Only for a separately configured local test fork with chain ID 31337, substitute
 - Use only the authorized main signer matching `transaction.from`. After confirmation send exactly the prepared transaction. If `rerunAfterApproval` is true, wait for a successful receipt and rerun the original order on a fresh pinned snapshot. A zero allowance reset may precede the exact approval. Do not count approval as completion, grant blanket approval, increase the price or substitute a new listing.
 - Verify the final receipt and event (Listed, Sold or Cancelled) and final custody. Report the hash and outcome. If a failed trade leaves approval outstanding, inform the owner. Never retry a stale listing automatically.
 
+For a local TagAI connection credential copied from the game, follow [Local TagAI pairing](browser-wallet.md#local-tagai-pairing). The credential's chain ID 31337, World, and player apply to the local game. Do not use the BSC defaults below for that connection.
+
 For browser operation requests follow [browser-wallet.md](browser-wallet.md) and its dedicated helper. Keep the main signer on the Agent. Browser signing is limited to the authorized device and listed gameplay actions.
 
 The owner does not know the chain, contracts, or price. Do not ask for them. The addresses below are the contracts for this game. Read them from the chain and stop if they do not match. Do not switch chains. Do not deploy contracts. If Multicall3 or the World has no code, stop.

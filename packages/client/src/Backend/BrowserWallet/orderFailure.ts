@@ -1,7 +1,7 @@
 import { resourceToHex } from "@latticexyz/common";
 import { t } from "@frontend/i18n/locale";
 import IWorldAbi from "contracts/out/IWorld.sol/IWorld.abi.json";
-import { formatUnits, type Address, type Hex } from "viem";
+import { formatUnits, toFunctionSelector, type Address, type Hex } from "viem";
 import { bsc } from "viem/chains";
 import { chain } from "./session";
 import type { Order } from "./orders";
@@ -62,6 +62,37 @@ const reasons = [
   ],
   ["0xb973ef98", "NotEnoughSilver", t("出发星球的银不足，请调低出发银比例。")],
   [
+    "0x8c2529c4",
+    "NotEnoughPopulationToReach",
+    t("派出的能量不足以抵达目标。请提高派遣比例，或选择更近的目标。"),
+  ],
+  [
+    "0xb43ec652",
+    "PlanetOwnershipMismatch",
+    t("出发星球还未登记到当前领主名下，请先登记垃圾额度。"),
+  ],
+  [
+    "0x0edddad6",
+    "ReachMaxMoveToLimit",
+    t("目标星球的待抵达舰队已达上限，请等一支舰队抵达后再出航。"),
+  ],
+  ["0xf13223e1", "MoveToSamePlanet", t("出发星球和目标星球相同，请另选目标。")],
+  [
+    "0xcfd4ee18",
+    "PlanetNotInitialized",
+    t("出发星球尚未初始化，请刷新地图后重试。"),
+  ],
+  [
+    "0xf4cf9e37",
+    "InvalidPlanetHash",
+    t("星球数据无效，请刷新地图并重新选点。"),
+  ],
+  [
+    toFunctionSelector("World_DelegationNotFound(address,address)"),
+    "World_DelegationNotFound",
+    t("当前代理钱包没有这项操作的链上授权，请在钱包与授权中核对。"),
+  ],
+  [
     "0xb4560519",
     "NotEnoughPopulation",
     t("出发星球能量不足，请调低派遣比例或等待恢复。"),
@@ -71,17 +102,26 @@ const reasons = [
 function reason(error: unknown) {
   for (let i = 0; i < 8 && error && typeof error === "object"; i++) {
     const e = error as {
-      data?: string | { errorName?: string };
+      data?: string | { errorName?: string; data?: string };
       raw?: string;
+      signature?: string;
+      reason?: string;
       shortMessage?: string;
       message?: string;
       details?: string;
       cause?: unknown;
     };
-    const data = typeof e.data === "string" ? e.data : e.data?.errorName;
-    const detail = [data, e.raw, e.shortMessage, e.message, e.details].join(
-      " ",
-    );
+    const data =
+      typeof e.data === "string" ? e.data : (e.data?.errorName ?? e.data?.data);
+    const detail = [
+      data,
+      e.raw,
+      e.signature,
+      e.reason,
+      e.shortMessage,
+      e.message,
+      e.details,
+    ].join(" ");
     for (const [selector, name, message] of reasons) {
       if (
         detail.toLowerCase().includes(selector) ||
@@ -192,6 +232,32 @@ export async function explainFailure(
     }
   }
   return known?.message;
+}
+
+export async function browserOrderFailure(
+  error: unknown,
+  world: Address,
+  order: Order,
+  phase: "preflight" | "submit",
+) {
+  const known = await explainFailure(error, world, order);
+  if (known) return Error(known);
+  const original = error instanceof Error ? error : Error(String(error));
+  if (order.call !== "df__move" && order.call !== "df__moveBls")
+    return original;
+
+  const detail = describeOrderError(original);
+  const generic =
+    /(?:The contract function "callFrom" reverted\.?|execution reverted)$/i.test(
+      detail,
+    );
+  const status =
+    phase === "preflight"
+      ? t("出航预检未通过，本次未提交。")
+      : t("未收到出航交易哈希，请先核对动作记录。");
+  return Error(status + " " + (generic ? t("节点未返回具体原因。") : detail), {
+    cause: original,
+  });
 }
 
 // Simulate the original write only. No second signature or transaction.

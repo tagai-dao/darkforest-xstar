@@ -3,7 +3,7 @@ import { openGameSigner, type GameSigner } from "./spawnSigner";
 import { parseAbi } from "viem";
 import {
   describeOrderError,
-  explainFailure,
+  browserOrderFailure,
   receiptFailure,
 } from "./orderFailure";
 export { describeOrderError } from "./orderFailure";
@@ -58,6 +58,7 @@ import {
 } from "./session";
 
 export type Order = {
+  impactProof?: "prepare" | "cached";
   proofSystem?: "groth16-bls12-381";
   namespace?: string;
   system?: string;
@@ -245,6 +246,18 @@ export function bufferedGasLimit(estimated: bigint, floor: bigint): bigint {
   return buffered < floor ? floor : buffered;
 }
 
+const preparedImpacts = new WeakMap<Session, Map<string, unknown[]>>();
+
+function impactProofKey(order: Order) {
+  return JSON.stringify([
+    order.artifactId,
+    order.targetHash,
+    Object.entries(order.circuit).sort(([left], [right]) =>
+      left.localeCompare(right),
+    ),
+  ]);
+}
+
 async function send(
   s: Session | undefined,
   o: Order,
@@ -252,9 +265,10 @@ async function send(
   valid = () => true,
   signer?: GameSigner,
   source: ActionSource = "browser",
+  preparedArgs?: unknown[],
 ) {
   announce(t("正在准备交易…"));
-  const args = await argsFor(name, o);
+  const args = preparedArgs ?? (await argsFor(name, o));
   const data = encodeFunctionData({
     abi: get_ABI_from_FunctionName(name),
     functionName: name,
@@ -311,23 +325,27 @@ async function send(
     value,
   } as const;
   const pending = floor !== undefined ? { blockTag: "pending" as const } : {};
+  const preflight = { ...call, ...pending };
+  const explainPreflight = async (error: unknown): Promise<never> => {
+    throw await browserOrderFailure(error, s.world, o, "preflight");
+  };
   const { request } = await chain
-    .simulateContract({ ...call, ...pending })
-    .catch(async (error) => {
-      const message = await explainFailure(error, s.world, o);
-      if (message) throw Error(message);
-      throw error;
-    });
+    .simulateContract(preflight)
+    .catch(explainPreflight);
   const gas =
     floor === undefined
       ? undefined
       : bufferedGasLimit(
-          await chain.estimateContractGas({ ...call, ...pending }),
+          await chain.estimateContractGas(preflight).catch(explainPreflight),
           floor,
         );
   if (gas !== undefined && gas !== floor) checkLocalGas(gas);
   if (!valid() || session() !== s) throw Error(t("授权已失效"));
-  const hash = await wallet.writeContract(gas ? { ...request, gas } : request);
+  const hash = await wallet
+    .writeContract(gas ? { ...request, gas } : request)
+    .catch(async (error) => {
+      throw await browserOrderFailure(error, s.world, o, "submit");
+    });
   announce(t("已提交，等待链上确认") + " · " + hash.slice(0, 10));
   const receipt = await waitForAction(s, browserAction(name, hash, o, source));
   if (receipt.status !== "success") {
@@ -381,6 +399,23 @@ async function send(
   return hash;
 }
 
+function isPinkBombImpactOrder(order: Order, bls: boolean) {
+  return (
+    order.call === (bls ? "destroyBls" : "destroy") &&
+    order.action === "land" &&
+    order.namespace === "atf.1" &&
+    order.system === "ProxySystem" &&
+    order.dataKind === "reveal" &&
+    !!order.circuit &&
+    /^(0|[1-9][0-9]{0,77})$/.test(order.targetHash) &&
+    /^[1-9][0-9]{0,9}$/.test(order.artifactId) &&
+    BigInt(order.artifactId) <= 0xffffffffn &&
+    order.valueWei === "0" &&
+    order.entryFeeWei === undefined &&
+    (order.proofSystem === "groth16-bls12-381") === bls
+  );
+}
+
 export function submitBrowserOrder(
   ui: GameUIManager,
   text: string,
@@ -409,17 +444,7 @@ export function submitBrowserOrder(
   const o = JSON.parse(text.slice(text.indexOf("\n") + 1)) as Order;
   const impact = o.call === "destroyBls" || o.call === "destroy";
   if (impact || o.action === "land") {
-    if (
-      !impact ||
-      o.action !== "land" ||
-      o.namespace !== "atf.1" ||
-      o.system !== "ProxySystem" ||
-      o.dataKind !== "reveal" ||
-      !o.circuit ||
-      o.valueWei !== "0" ||
-      o.entryFeeWei !== undefined ||
-      (o.call === "destroyBls") !== !!ui.getHashConfig().bls
-    )
+    if (!isPinkBombImpactOrder(o, !!ui.getHashConfig().bls))
       return invalidOrder();
   } else if (o.call === "df__destroy" || o.call === "df__destroyBls")
     return invalidOrder();
@@ -478,16 +503,56 @@ export async function agentOrder(order: Order, valid: () => boolean) {
     s.world.toLowerCase() !== roundWorld.toLowerCase()
   )
     throw Error("代理未授权");
-  if (
+  const impact = order.call === "destroyBls";
+  if (impact || order.action === "land") {
+    if (!isPinkBombImpactOrder(order, true))
+      throw Error("粉红炸弹落点参数无效");
+  } else if (
     !/^df__(moveBls|revertMove|addJunkBls|clearJunk|upgradePlanet|withdrawResources|withdrawSilver|withdrawMaterial|prospectPlanet|findArtifactBls|chargeArtifact|activateArtifact|shutdownArtifact)$/.test(
       order.call,
     )
-  )
+  ) {
     throw Error("不支持此操作");
+  }
+  if (order.impactProof !== undefined && !impact)
+    throw Error("仅粉红炸弹落点支持证明缓存");
+
   const release = beginAction(order.call);
   if (!release) throw Error("有待确认交易");
   try {
-    return await send(s, order, order.call.slice(4), valid, undefined, "agent");
+    let preparedArgs: unknown[] | undefined;
+    if (impact && order.impactProof !== undefined) {
+      const key = impactProofKey(order);
+      if (order.impactProof === "prepare") {
+        const grant = await grantState(s, s.account.address);
+        if (!grant.authorized) throw Error("授权已失效");
+        const args = await argsFor("destroyBls", order);
+        if (!valid() || session() !== s) throw Error("授权已失效");
+        let cache = preparedImpacts.get(s);
+        if (!cache) {
+          cache = new Map();
+          preparedImpacts.set(s, cache);
+        }
+        if (cache.size >= 16 && !cache.has(key))
+          throw Error("粉红炸弹证明缓存已满");
+        cache.set(key, args);
+        return "prepared";
+      }
+      if (order.impactProof !== "cached") throw Error("证明缓存操作无效");
+      preparedArgs = preparedImpacts.get(s)?.get(key);
+      if (!preparedArgs) throw Error("粉红炸弹落点证明尚未准备");
+    }
+    const hash = await send(
+      s,
+      order,
+      impact ? "destroyBls" : order.call.slice(4),
+      valid,
+      undefined,
+      "agent",
+      preparedArgs,
+    );
+    if (preparedArgs) preparedImpacts.get(s)?.delete(impactProofKey(order));
+    return hash;
   } finally {
     release();
   }

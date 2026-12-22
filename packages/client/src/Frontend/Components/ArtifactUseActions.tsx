@@ -62,7 +62,7 @@ function artifactHint(artifact: Artifact, action: ArtifactUseChoice["action"]) {
     if (action === "land") return t("摧毁所选星球并公开其坐标。");
     return action === "charge"
       ? t("粉红炸弹充能会公开目标坐标。")
-      : t("激活粉红炸弹会公开发射星球的坐标。");
+      : t("发射粉红炸弹会公开发射星球的坐标。");
   }
   if (artifact.artifactIndex === 4) return t("激活后能量补满，这件神器损坏。");
   if (artifact.artifactIndex === 5) return t("选另一颗自己的星球。");
@@ -397,6 +397,8 @@ export function ArtifactUseActions({
   const progress = clock
     ? artifactProgress(artifact, clock.tick, flight)
     : undefined;
+  const progressLabel =
+    isBomb && progress?.label === "激活" ? t("飞行") : undefined;
 
   if (!sameAddress(planet.owner, account)) return null;
   if (choices.length === 0) {
@@ -404,7 +406,11 @@ export function ArtifactUseActions({
       <Row>
         {progress && clock && (
           <ProgressSlot>
-            <ArtifactProgressMeter progress={progress} clock={clock} />
+            <ArtifactProgressMeter
+              progress={progress}
+              clock={clock}
+              label={progressLabel}
+            />
           </ProgressSlot>
         )}
         <Note>{unusableNote(artifact.status, bombFlight, nowTick)}</Note>
@@ -414,7 +420,11 @@ export function ArtifactUseActions({
   }
 
   const status =
-    artifact.status === undefined ? "" : (STATUS_LABEL[artifact.status] ?? "");
+    isBomb && artifact.status === ArtifactStatus.Ready
+      ? t("可发射")
+      : artifact.status === undefined
+        ? ""
+        : (STATUS_LABEL[artifact.status] ?? "");
 
   const copy = (choice: ArtifactUseChoice) => {
     if (!junkOk || !levelOk) return;
@@ -431,7 +441,11 @@ export function ArtifactUseActions({
     <Row>
       {progress && clock ? (
         <ProgressSlot>
-          <ArtifactProgressMeter progress={progress} clock={clock} />
+          <ArtifactProgressMeter
+            progress={progress}
+            clock={clock}
+            label={progressLabel}
+          />
         </ProgressSlot>
       ) : (
         status && <Note>{status}</Note>
@@ -489,7 +503,7 @@ export function ArtifactUseActions({
               direct
                 ? {
                     charge: t("充能"),
-                    activate: t("激活"),
+                    activate: isBomb ? t("发射") : t("激活"),
                     shutdown: t("关闭"),
                     land: t("摧毁"),
                   }[choice.action]
@@ -685,7 +699,7 @@ export function PlanetArtifactUse({ planet }: { planet: LocatablePlanet }) {
 }
 
 /**
- * 粉红炸弹在星球详情里用四步面板（选目标 → 充能 → 激活 → 摧毁）。
+ * 粉红炸弹在星球详情里用四步面板（选目标 → 充能 → 发射 → 摧毁）。
  * 候选目标、垃圾配额、“出发时携带”开关在这里准备好，传给面板。
  */
 function BombArtifactUse({

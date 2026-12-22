@@ -4,6 +4,7 @@ import { zeroHash } from "viem";
 import { chain } from "./session";
 import type { Order } from "./orders";
 import {
+  browserOrderFailure,
   describeOrderError,
   explainFailure,
   receiptFailure,
@@ -99,4 +100,39 @@ it("keeps a hash for errors that cannot be reproduced", async () => {
       zeroHash,
     ),
   ).toContain(zeroHash.slice(0, 12));
+});
+
+it.each([
+  ["0x8c2529c4", "不足以抵达目标"],
+  ["0xb43ec652", "出发星球还未登记"],
+  [
+    "0x0edddad6000000000000000000000000000000000000000000000000000000000000001e",
+    "待抵达舰队已达上限",
+  ],
+])(
+  "extracts the move failure from a nested RPC error with data %s",
+  async (data, reason) => {
+    const requestError = Error('The contract function "callFrom" reverted.', {
+      cause: { data: { data } },
+    });
+    const move = { ...order, call: "df__moveBls" };
+    expect(
+      (await browserOrderFailure(requestError, world, move, "preflight"))
+        .message,
+    ).toContain(reason);
+  },
+);
+
+it("distinguishes an empty revert during preflight from a missing transaction hash", async () => {
+  const error = Error('The contract function "callFrom" reverted.');
+  const move = { ...order, call: "df__moveBls" };
+  expect(
+    (await browserOrderFailure(error, world, move, "preflight")).message,
+  ).toContain("本次未提交");
+  expect(
+    (await browserOrderFailure(error, world, move, "submit")).message,
+  ).toContain("未收到出航交易哈希");
+  expect(await browserOrderFailure(error, world, order, "preflight")).toBe(
+    error,
+  );
 });

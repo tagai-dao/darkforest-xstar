@@ -53,7 +53,7 @@ type Props = {
 };
 
 /**
- * 粉红炸弹的四步使用面板：选目标 → 充能 → 激活 → 摧毁。
+ * 粉红炸弹的四步使用面板：选目标 → 充能 → 发射 → 摧毁。
  * 每一步只显示当前能做的按钮和进度；到达后 300 tick 内必须摧毁，有倒计时。
  * 地图上对应的射程圈、炸毁线、摧毁半径圈由 UIRenderer 根据同一份选择来画。
  */
@@ -334,18 +334,18 @@ export function BombUseActions({
           {progress && clock && (
             <ArtifactProgressMeter progress={progress} clock={clock} />
           )}
-          <Note>{t("充能完成后可激活并发射。")}</Note>
+          <Note>{t("充能完成后可发射。")}</Note>
         </>
       )}
 
       {phase === "launch" && (
         <>
           <Note>
-            {t("激活后公开发射星球坐标，炸弹起飞，射程和速度暂时减半。")}
+            {t("发射会公开发射星球坐标，炸弹起飞时射程和速度暂时减半。")}
           </Note>
           <Row>
             <ActionButton
-              label={direct ? t("激活") : t("复制激活")}
+              label={direct ? t("发射") : t("复制发射")}
               primary
               reason={disabledReason(false)}
               reasonShown={beforeLaunch && !!levelReason && junkOk}

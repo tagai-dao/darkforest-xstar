@@ -10,3 +10,14 @@ Run browser-wallet.mjs with Node 22 and viem 2 in an isolated working directory.
 4. For maintenance, run `node browser-wallet.mjs inspect PLAYER`. Check the device matches the owner's request. For refill confirm the amount and active address before sending. For renewal or revocation prepare with `node browser-wallet.mjs renew PLAYER` or `node browser-wallet.mjs revoke PLAYER`. Confirm the address and action with the owner, simulate and sign the exact transaction, wait for the receipt. Renewal grants seven days. After browser-side self-revocation create a fresh pairing.
 
 If setup is unavailable or expires, keep playing through the existing Agent orders. Keep the pairing secret in process memory and out of chat and save files.
+
+
+## Local TagAI pairing
+
+Use this path when the owner shares the local connection credential from the game settings. Require a loopback `/df-order` endpoint, chain ID 31337, and the World and player in that credential. Keep its bearer token private. The browser receives orders while the game is open. Leaving the game pauses delivery. When the same player reopens the same World, reuse the existing credential. Expiration or explicit revocation requires a new pairing.
+
+Send the game's structured order as a JSON POST to that endpoint with the credential's `Authorization` header. Include its `chainId`, `world`, and `player` in the body together with the order fields. The paired browser prepares, simulates, and signs with the browser proxy. Wait for the returned hash or error before sending another order. Never retry a local order on BSC.
+
+For a Pink Bomb impact on this BLS round, use the game's reveal order with `call: "destroyBls"`, `action: "land"`, `namespace: "atf.1"`, `system: "ProxySystem"`, `dataKind: "reveal"`, and `valueWei: "0"`. Include the bomb's `artifactId`, the hit planet's `targetHash`, the game reveal `circuit` for that planet, and `proofSystem: "groth16-bls12-381"`. Omit `entryFeeWei`. Use the verified map from the current game save and pin grouped World reads to one block through Multicall3. The browser prepares the proof and signs with the paired proxy.
+
+Before activating a bomb for several planets, confirm each planet is within the actual bomb radius and that the browser connection is active. One impact order marks one planet. Submit the requested impacts one at a time during the interval from arrival through the next 299 ticks.

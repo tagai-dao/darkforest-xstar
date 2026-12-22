@@ -22,6 +22,7 @@ import {
   agentOrder,
   describeOrderError,
   bufferedGasLimit,
+  type Order,
   submitBrowserOrder,
 } from "./orders";
 import * as sessions from "./session";
@@ -485,7 +486,9 @@ it("explains cargo and energy reverts and leaves room for settlement", () => {
   ).toContain("材料不足");
   expect(describeOrderError({ details: "0xb973ef98" })).toContain("银不足");
   expect(describeOrderError({ message: "0xb4560519" })).toContain("能量不足");
-  expect(describeOrderError({ message: "0x8c2529c4" })).toBe("0x8c2529c4");
+  expect(describeOrderError({ message: "0x8c2529c4" })).toContain(
+    "不足以抵达目标",
+  );
 });
 
 it("requires confirmation before delegating clearJunk and never copies on cancel", async () => {
@@ -681,5 +684,124 @@ it.each([
       expect(decoded.args?.[0]).toBe(7n);
       expect(decoded.args?.[2]).toMatchObject({ planetHash: 11n });
     } else expect(decoded.args?.slice(0, 2)).toEqual([42n, 7n]);
+  },
+);
+
+const pairedBombImpact = {
+  call: "destroyBls",
+  action: "land",
+  namespace: "atf.1",
+  system: "ProxySystem",
+  valueWei: "0",
+  dataKind: "reveal",
+  targetHash: "11",
+  proofSystem: "groth16-bls12-381",
+  planetHash: "42",
+  artifactId: "7",
+  circuit: { x: "10" },
+} as Partial<Order>;
+
+it.each([false, true])(
+  "dispatches a paired BLS bomb impact with zero value (cached: %s)",
+  async (cached) => {
+    localRound.enabled = true;
+    const account = privateKeyToAccount(generatePrivateKey());
+    sessions.switchSession({ player, world, account, expires: 123 });
+    const prove = vi.spyOn(SnarkArgsHelper, "proveCircuit").mockResolvedValue({
+      proof: {
+        pi_a: ["1", "2", "1"],
+        pi_b: [
+          ["3", "4"],
+          ["5", "6"],
+          ["1", "0"],
+        ],
+        pi_c: ["7", "8", "1"],
+      },
+      publicSignals: ["11", "17", "10", "10", "1", "2", "8192", "0", "0"],
+    } as Awaited<ReturnType<typeof SnarkArgsHelper.proveCircuit>>);
+    vi.spyOn(sessions, "grantState").mockResolvedValue({
+      control: world,
+      authorized: true,
+      balance: 10n ** 18n,
+      expires: 123,
+    });
+    const simulation = vi
+      .spyOn(sessions.chain, "simulateContract")
+      .mockResolvedValue({ request: {} } as never);
+    const write = vi
+      .spyOn(sessions.wallet, "writeContract")
+      .mockResolvedValue(zeroHash);
+    const record = vi
+      .spyOn(history, "waitForAction")
+      .mockResolvedValue({ status: "success" } as never);
+
+    const impact = pairedBombImpact as Order;
+    const order: Order = cached ? { ...impact, impactProof: "cached" } : impact;
+    if (cached) {
+      await expect(agentOrder(order, () => true)).rejects.toThrow("尚未准备");
+      await expect(
+        agentOrder({ ...impact, impactProof: "prepare" }, () => true),
+      ).resolves.toBe("prepared");
+      expect(write).not.toHaveBeenCalled();
+      await expect(
+        agentOrder({ ...order, artifactId: "8" }, () => true),
+      ).rejects.toThrow("尚未准备");
+    }
+    await expect(agentOrder(order, () => true)).resolves.toBe(zeroHash);
+    expect(prove).toHaveBeenCalledOnce();
+    if (cached)
+      await expect(agentOrder(order, () => true)).rejects.toThrow("尚未准备");
+    expect(simulation).toHaveBeenCalledOnce();
+    const call = simulation.mock.calls[0][0];
+    expect(call).toMatchObject({
+      functionName: "callFrom",
+      account,
+      address: world,
+      value: 0n,
+      blockTag: "pending",
+    });
+    expect(call.args?.slice(0, 2)).toEqual([player, PINK_BOMB_SYSTEM_ID]);
+    const decoded = decodeFunctionData({
+      abi: PINK_BOMB_SYSTEM_ABI,
+      data: call.args?.[2] as `0x${string}`,
+    });
+    expect(decoded.functionName).toBe("destroyBls");
+    expect(decoded.args?.[0]).toBe(7n);
+    expect(decoded.args?.[2]).toMatchObject({ planetHash: 11n });
+    expect(write).toHaveBeenCalledOnce();
+    expect(record).toHaveBeenCalledWith(
+      expect.objectContaining({ player, world }),
+      expect.objectContaining({ action: "land-bomb", source: "agent" }),
+    );
+  },
+);
+
+it.each([
+  { call: "df__destroyBls" },
+  { call: "destroy" },
+  { namespace: "atf.6" },
+  { system: "ArtifactSystem" },
+  { action: "activate" },
+  { entryFeeWei: "1" },
+  { valueWei: "1" },
+  { artifactId: "4294967296" },
+  { targetHash: "invalid" },
+  { proofSystem: undefined },
+])(
+  "rejects a paired Agent bomb impact with invalid parameters %o",
+  async (patch) => {
+    localRound.enabled = true;
+    sessions.switchSession({
+      player,
+      world,
+      account: privateKeyToAccount(generatePrivateKey()),
+      expires: 123,
+    });
+    const simulate = vi.spyOn(sessions.chain, "simulateContract");
+    await expect(
+      agentOrder({ ...pairedBombImpact, ...patch } as Order, () => true),
+    ).rejects.toThrow("落点参数无效");
+    expect(simulate).not.toHaveBeenCalled();
+    expect(pendingAction()).toBeUndefined();
   },
 );

@@ -157,7 +157,7 @@ export type BombStep = {
 const STEP_LABELS: [BombStepKey, string][] = [
   ["target", t("选目标")],
   ["charge", t("充能")],
-  ["launch", t("激活")],
+  ["launch", t("发射")],
   ["destroy", t("摧毁")],
 ];
 

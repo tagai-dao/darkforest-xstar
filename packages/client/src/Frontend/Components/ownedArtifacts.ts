@@ -251,7 +251,7 @@ export function artifactUseChoices(artifact: {
       choices.push({
         action: "activate",
         dataKind: "reveal",
-        label: t("复制激活"),
+        label: t("复制发射"),
         needsTarget: false,
         revealSelf: true,
       });
