@@ -346,11 +346,19 @@ export class VoyageRenderer implements VoyageRendererType {
     else if (tickDuration > 0)
       progress = (currentTick - voyage.departureTick) / tickDuration;
     const proportion = Math.max(0.01, Math.min(0.99, progress));
+    const animationDeparture = context.convertTickToMs(
+      voyage.departureTick,
+      true,
+    );
+    const animationProgress =
+      wallClock && Number.isFinite(animationDeparture)
+        ? Math.max(0.01, Math.min(0.99, (now - animationDeparture) / duration))
+        : proportion;
     return {
       proportion,
       visualProportion:
-        context.localVoyages?.getVisualProgress(voyage, proportion) ??
-        proportion,
+        context.localVoyages?.getVisualProgress(voyage, animationProgress) ??
+        animationProgress,
       timeLeft: wallClock
         ? Math.max(0, Math.ceil((arrival - now) / 1000))
         : undefined,

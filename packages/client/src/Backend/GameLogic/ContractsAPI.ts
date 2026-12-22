@@ -1132,8 +1132,8 @@ export class ContractsAPI extends EventEmitter {
     return this.tickerUtils.getCurrentTickerRate();
   }
 
-  public convertTickToMs(tick: number): number {
-    return this.tickerUtils.convertTickToMs(tick);
+  public convertTickToMs(tick: number, animateVoyage?: boolean): number {
+    return this.tickerUtils.convertTickToMs(tick, animateVoyage);
   }
 
   public getCurrentInnerRadius(): number {

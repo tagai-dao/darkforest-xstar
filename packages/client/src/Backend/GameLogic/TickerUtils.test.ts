@@ -66,6 +66,11 @@ describe("TickerUtils", () => {
     expect(clock.getCurrentTick()).toBe(500);
     stored.next({ blockNumber: 8n, logs: [] });
     expect(clock.getCurrentTick()).toBe(530);
+    expect(clock.convertTickToMs(560, true) - Date.now()).toBe(3000);
+    now.mockReturnValue(150_750);
+    expect(clock.getCurrentTick()).toBe(530);
+    expect(clock.convertTickToMs(560) - Date.now()).toBe(3000);
+    expect(clock.convertTickToMs(560, true) - Date.now()).toBe(2250);
     now.mockReturnValue(200_000);
     expect(clock.getCurrentTick()).toBe(530);
     expect(clock.convertMsToTick(Date.now())).toBe(530);
@@ -73,6 +78,7 @@ describe("TickerUtils", () => {
     expect(clock.getCurrentTick()).toBe(530);
     stored.next({ blockNumber: 9n, logs: [] });
     expect(clock.getCurrentTick()).toBe(560);
+    expect(clock.convertTickToMs(560, true)).toBe(Date.now());
     dispose.mock.calls[0][0]();
   });
 });
