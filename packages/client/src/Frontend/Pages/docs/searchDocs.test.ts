@@ -11,9 +11,7 @@ describe("documentation search", () => {
   it("ranks exact headings before partial headings and body text", () => {
     expect(searchDocs("能量")[0].path).toBe("/docs/produce#energy");
     expect(searchDocs("星球")[0].path).toBe("/docs/planets");
-    expect(searchDocs("  bINANCE  ")[0].path).toBe(
-      "/docs/overview#wallet-login",
-    );
+    expect(searchDocs("  bINANCE  ")[0].path).toBe("/docs/pool#nft");
   });
 
   it("indexes table details and keeps one link per section", () => {

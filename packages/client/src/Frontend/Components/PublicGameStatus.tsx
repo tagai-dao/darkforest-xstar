@@ -4,6 +4,7 @@ import {
   openGameSigner,
   type GameSigner,
 } from "@backend/BrowserWallet/spawnSigner";
+import { readSeasonNftAvailability } from "@backend/BrowserWallet/assetWalletActions";
 import { LocalStake } from "./LocalStake";
 import { localGame } from "@backend/BrowserWallet/tagai";
 import { encodeFunctionData as encodeClaim, parseAbi as claimAbi } from "viem";
@@ -374,6 +375,7 @@ const EMPTY_FACTS: WalletFacts = {
 type AccountRead = {
   key: string;
   snapshot?: GameAccountSnapshot;
+  nftAvailability?: Awaited<ReturnType<typeof readSeasonNftAvailability>>;
   failed?: boolean;
 };
 
@@ -503,6 +505,7 @@ export function PublicGameStatus({
   const community = star?.community;
   const readKey = [
     publicClient.uid,
+    worldAddress,
     account,
     aipro,
     locker,
@@ -521,6 +524,9 @@ export function PublicGameStatus({
     ? formatWholeToken(wallet.aipro.amount, wallet.aipro.decimals)
     : "—";
   const stakedNftId = wallet?.stakedNftId;
+  const nftAvailability = currentRead?.nftAvailability;
+  const showNftGuide =
+    !ended && stakedNftId === null && nftAvailability === "unavailable";
   let stakedNftLabel = "—";
   if (stakedNftId === null) stakedNftLabel = t("未质押");
   else if (stakedNftId !== undefined) stakedNftLabel = `#${stakedNftId}`;
@@ -539,8 +545,20 @@ export function PublicGameStatus({
           pool,
           community,
         });
+        const nftAvailability =
+          !ended && snapshot.stakedNftId === null && locker && isAddress(locker)
+            ? await readSeasonNftAvailability(
+                publicClient,
+                snapshot.blockNumber,
+                account,
+                locker,
+              ).catch((error) => {
+                console.error("NFT availability Multicall3 failed", error);
+                return undefined;
+              })
+            : undefined;
         if (!stopped && request === latestRequest) {
-          setAccountRead({ key: readKey, snapshot });
+          setAccountRead({ key: readKey, snapshot, nftAvailability });
         }
       } catch {
         if (!stopped && request === latestRequest) {
@@ -568,6 +586,7 @@ export function PublicGameStatus({
     account,
     aipro,
     community,
+    ended,
     locker,
     pool,
     publicClient,
@@ -912,10 +931,23 @@ export function PublicGameStatus({
               </dd>
               <dt>{t("质押 NFT ID")}</dt>
               <dd>
-                {wallet &&
-                typeof stakedNftId === "bigint" &&
-                locker &&
-                isAddress(locker) ? (
+                {showNftGuide ? (
+                  <a
+                    href="/docs/pool#nft"
+                    target="_blank"
+                    rel="noreferrer"
+                    style={{
+                      color: "#8edff3",
+                      textDecoration: "underline",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {t("如何获取 NFT")} <span aria-hidden="true">↗</span>
+                  </a>
+                ) : wallet &&
+                  typeof stakedNftId === "bigint" &&
+                  locker &&
+                  isAddress(locker) ? (
                   <StakedNftPreview
                     key={`${claimKey}:${locker}:${stakedNftId}`}
                     publicClient={publicClient}
@@ -936,13 +968,18 @@ export function PublicGameStatus({
                       </WalletAction>
                     )}
                   />
+                ) : !ended && stakedNftId === null && !nftAvailability ? (
+                  "—"
                 ) : (
                   stakedNftLabel
                 )}
                 {account &&
                   locker &&
                   (typeof stakedNftId === "bigint" ||
-                    (!ended && stakedNftId === null)) &&
+                    (!ended &&
+                      stakedNftId === null &&
+                      (nftAvailability === "held" ||
+                        nftAvailability === "available"))) &&
                   (manual ? (
                     aipro ? (
                       <LocalStake
@@ -951,6 +988,7 @@ export function PublicGameStatus({
                         token={aipro as Address}
                         staked={stakedNftId}
                         refresh={refresh}
+                        purchase={nftAvailability === "available"}
                       />
                     ) : (
                       <span>{t("链上 DFXStar 配置未完成")}</span>
@@ -960,14 +998,16 @@ export function PublicGameStatus({
                       type="button"
                       onClick={() =>
                         copyOrder(
-                          `请核对 BSC World ${worldAddress}、钱包 ${account} 和保管合约 ${locker}，${typeof stakedNftId === "bigint" ? "取回 NFT #" + stakedNftId + "，矿池份额将清零，已赚奖励保留" : "用当前游戏玩家的主钱包地址作为质押地址，预览质押一枚本局 NFT，确认后执行"}。`,
+                          `请核对 BSC World ${worldAddress}、钱包 ${account} 和保管合约 ${locker}，${typeof stakedNftId === "bigint" ? "取回 NFT #" + stakedNftId + "，矿池份额将清零，已赚奖励保留" : nftAvailability === "available" ? "预览购买一枚本局 NFT，优先检查铸造资格，无法铸造时检查 AMM，列出报价后等待确认" : "用当前游戏玩家的主钱包地址作为质押地址，预览质押一枚本局 NFT，确认后执行"}。`,
                           t("已复制 NFT 操作指令"),
                         )
                       }
                     >
                       {typeof stakedNftId === "bigint"
                         ? t("复制取回指令")
-                        : t("复制质押指令")}
+                        : nftAvailability === "available"
+                          ? t("复制购买指令")
+                          : t("复制质押指令")}
                     </WalletAction>
                   ))}
               </dd>

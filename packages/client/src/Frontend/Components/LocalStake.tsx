@@ -129,7 +129,7 @@ export function LocalStake({
       );
       setMessage("已质押");
     } catch (e) {
-      setMessage(String(e).slice(0, 100));
+      setMessage((e instanceof Error ? e.message : String(e)).slice(0, 100));
     } finally {
       signer?.close();
       release();

@@ -12,10 +12,12 @@ import {
   zeroHash,
   zeroAddress,
   type Hex,
+  type PublicClient,
 } from "viem";
 import { bsc } from "viem/chains";
 import {
   buySeasonNft,
+  readSeasonNftAvailability,
   guildWithMainWallet,
   moveArtifactWithMainWallet,
   tradeArtifactWithMainWallet,
@@ -325,6 +327,42 @@ it("matches the creation fee to the pinned guild configuration", async () => {
   expect(wallet.send).toHaveBeenCalledOnce();
   expectSend(0, wallet.world, "df__createGuild", ["Explorers"], 10n);
 });
+
+it.each([
+  { handle: "", held: 0n, stock: 0n, expected: "unavailable" },
+  { handle: "", held: 0n, stock: 1n, expected: "available" },
+  { handle: "player", held: 0n, expected: "available" },
+  { handle: "", held: 1n, expected: "held" },
+])(
+  "reads NFT availability at the account snapshot block: %o",
+  async ({ handle, held, stock, expected }) => {
+    const registry = "0x6666666666666666666666666666666666666666";
+    const client = {
+      chain: bsc,
+      multicall: rpc.multicall,
+    } as unknown as PublicClient;
+    const block = 50_000_000n;
+    rpc.multicall
+      .mockResolvedValueOnce([system, registry])
+      .mockResolvedValueOnce([handle, 8n, pool, held]);
+    if (stock !== undefined) rpc.multicall.mockResolvedValueOnce([stock]);
+    await expect(
+      readSeasonNftAvailability(client, block, wallet.player, token),
+    ).resolves.toBe(expected);
+    expectBatch(0, block, [
+      [token, "nft"],
+      [token, "handleRegistry"],
+    ]);
+    expectBatch(1, block, [
+      [registry, "handleOf", [wallet.player]],
+      [system, "remainingPaidMints"],
+      [system, "ammVault"],
+      [system, "balanceOf", [wallet.player]],
+    ]);
+    if (stock !== undefined) expectBatch(2, block, [[pool, "inventoryCount"]]);
+    expect(rpc.multicall).toHaveBeenCalledTimes(stock === undefined ? 2 : 3);
+  },
+);
 
 it("pins the NFT purchase quote and rechecks the selected inventory before paying", async () => {
   const registry = "0x6666666666666666666666666666666666666666";

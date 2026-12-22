@@ -8,6 +8,7 @@ import {
   zeroAddress,
   type Abi,
   type Address,
+  type PublicClient,
 } from "viem";
 import { chain } from "./session";
 import type { GameSigner } from "./spawnSigner";
@@ -415,6 +416,86 @@ const ammAbi = parseAbi([
   "function buyNextNFT() payable",
 ]);
 
+type SeasonNftBlock = {
+  blockNumber: bigint;
+  multicallAddress: Address;
+  allowFailure: false;
+};
+
+async function readSeasonNftRoutes(
+  client: PublicClient,
+  fixed: SeasonNftBlock,
+  player: Address,
+  nft: Address,
+  registry: Address,
+) {
+  const [handle, left, vault, held] = await client.multicall({
+    ...fixed,
+    contracts: [
+      {
+        address: registry,
+        abi: handleAbi,
+        functionName: "handleOf",
+        args: [player],
+      },
+      { address: nft, abi: seasonNftAbi, functionName: "remainingPaidMints" },
+      { address: nft, abi: seasonNftAbi, functionName: "ammVault" },
+      {
+        address: nft,
+        abi: spendingAbi,
+        functionName: "balanceOf",
+        args: [player],
+      },
+    ],
+  });
+  return { held, mint: Boolean(handle) && left > 0n, vault };
+}
+
+const seasonLockerAbi = parseAbi([
+  "function nft() view returns(address)",
+  "function handleRegistry() view returns(address)",
+]);
+
+export async function readSeasonNftAvailability(
+  client: PublicClient,
+  blockNumber: bigint,
+  player: Address,
+  locker: Address,
+): Promise<"held" | "available" | "unavailable"> {
+  const multicall = client.chain?.contracts?.multicall3;
+  if (!multicall || BigInt(multicall.blockCreated ?? 0) > blockNumber)
+    throw Error("Multicall3 is unavailable at the selected block");
+  const fixed = {
+    blockNumber,
+    multicallAddress: multicall.address,
+    allowFailure: false,
+  } as const;
+  const [nft, registry] = await client.multicall({
+    ...fixed,
+    contracts: [
+      { address: locker, abi: seasonLockerAbi, functionName: "nft" },
+      { address: locker, abi: seasonLockerAbi, functionName: "handleRegistry" },
+    ],
+  });
+  const { held, mint, vault } = await readSeasonNftRoutes(
+    client,
+    fixed,
+    player,
+    nft,
+    registry,
+  );
+  if (held > 0n) return "held";
+  if (mint) return "available";
+  if (vault === zeroAddress) return "unavailable";
+  const [stock] = await client.multicall({
+    ...fixed,
+    contracts: [
+      { address: vault, abi: ammAbi, functionName: "inventoryCount" },
+    ],
+  });
+  return stock > 0n ? "available" : "unavailable";
+}
+
 export async function buySeasonNft(
   signer: GameSigner,
   player: Address,
@@ -424,27 +505,14 @@ export async function buySeasonNft(
 ) {
   async function quote() {
     const { fixed } = await mainWalletSnapshot();
-    const [handle, left, vault, held] = await chain.multicall({
-      ...fixed,
-      contracts: [
-        {
-          address: registry,
-          abi: handleAbi,
-          functionName: "handleOf",
-          args: [player],
-        },
-        { address: nft, abi: seasonNftAbi, functionName: "remainingPaidMints" },
-        { address: nft, abi: seasonNftAbi, functionName: "ammVault" },
-        {
-          address: nft,
-          abi: spendingAbi,
-          functionName: "balanceOf",
-          args: [player],
-        },
-      ],
-    });
+    const { held, mint, vault } = await readSeasonNftRoutes(
+      chain,
+      fixed,
+      player,
+      nft,
+      registry,
+    );
     if (held > 0n) throw Error("主钱包已持有本局 NFT，请直接质押");
-    const mint = !!handle && left > 0n;
     const target = mint ? nft : vault;
     if (target === zeroAddress) throw Error("当前没有可购买的本局 NFT");
     const [cost, fee, stock, id, balance, allowance] = await chain.multicall({
