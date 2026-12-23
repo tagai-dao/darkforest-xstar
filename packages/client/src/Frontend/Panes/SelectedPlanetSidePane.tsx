@@ -667,16 +667,7 @@ function SilverBuyCopy({ planet }: { planet: LocatablePlanet }) {
   return (
     <PlanetSection data-guide-target="buy-silver">
       <SectionTitle>{t("购买银")}</SectionTitle>
-      <Amount>
-        {t("全局倍率 {0}% · 进度系数 {1}%", bps / 100, quotes[0].quote.percent)}
-      </Amount>
-      <Amount>{t("报价有效期 5 分钟，涨价取消，降价按低价成交。")}</Amount>
-      <Amount>
-        {t(
-          "空池时全额注入社区。已有积分质押时销毁 {0}%，其余分给矿池质押者。",
-          Number(config?.burnBps) / 100,
-        )}
-      </Amount>
+      {/* 档位按钮已显示成交价；倍率、报价规则和资金去向留给文档。 */}
       <SilverTiers>
         {quotes.map(({ tier, quote }) => {
           const overCap =
