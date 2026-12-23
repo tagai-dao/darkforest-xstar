@@ -15,6 +15,8 @@ function blockText(block: DocBlock) {
     case "ol":
     case "ul":
       return block.items.join(" ");
+    case "videos":
+      return block.items.map((video) => video.title).join(" ");
     case "table":
       return [...block.headers, ...block.rows.flat().map(runText)].join(" ");
     default:

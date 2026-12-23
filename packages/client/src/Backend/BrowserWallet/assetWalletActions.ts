@@ -1,3 +1,4 @@
+import { t } from "@frontend/i18n/locale";
 import { resourceToHex } from "@latticexyz/common";
 import {
   encodeFunctionData,
@@ -56,7 +57,7 @@ export async function guildWithMainWallet(order: string) {
     input.chainId !== chain.chain.id ||
     !guildAbi.some((entry) => entry.name === input.call)
   )
-    throw Error("无效的公会操作");
+    throw Error(t("无效的公会操作"));
   const target =
     input.call === "df__createGuild" || input.call === "df__inviteToGuild"
       ? undefined
@@ -84,8 +85,8 @@ export async function guildWithMainWallet(order: string) {
           contracts: [worldRecord(scope.world, "GuildConfig")],
         });
         if (config.length !== 66 || BigInt(sliceHex(config, 0, 16)) !== value)
-          throw Error("创建公会的费用已变化，请重新确认");
-      } else if (value !== 0n) throw Error("公会操作金额不匹配");
+          throw Error(t("创建公会的费用已变化，请重新确认"));
+      } else if (value !== 0n) throw Error(t("公会操作金额不匹配"));
       return signer.send(
         scope.world,
         encodeFunctionData({
@@ -155,11 +156,11 @@ export function moveArtifactWithMainWallet(
             ],
           });
           if (collection.length !== 42 || system.length !== 44)
-            throw Error("神器市场尚未同步");
+            throw Error(t("神器市场尚未同步"));
           const nft = addressAt(collection),
             portal = addressAt(system);
           if (nft === zeroAddress || portal === zeroAddress)
-            throw Error("神器合约尚未配置");
+            throw Error(t("神器合约尚未配置"));
           const [registered, holder, approved] = await chain.multicall({
             ...fixed,
             contracts: [
@@ -184,7 +185,7 @@ export function moveArtifactWithMainWallet(
             ],
           });
           if (registered !== portal || holder !== getAddress(scope.player))
-            throw Error("神器持有人或入口已变化");
+            throw Error(t("神器持有人或入口已变化"));
           return { nft, portal, approved };
         }
         const first = await approval();
@@ -203,7 +204,7 @@ export function moveArtifactWithMainWallet(
             verified.portal !== first.portal ||
             verified.approved !== first.portal
           )
-            throw Error("神器存入授权未生效");
+            throw Error(t("神器存入授权未生效"));
         }
       }
       return signer.send(
@@ -261,7 +262,7 @@ export function tradeArtifactWithMainWallet(trade: MarketTrade) {
         price % 100n !== 0n ||
         (action !== "list" && nonce === undefined)
       )
-        throw Error("无效神器价格");
+        throw Error(t("无效神器价格"));
       async function checkMarket() {
         const { fixed } = await mainWalletSnapshot();
         const [[collection]] = await chain.multicall({
@@ -272,7 +273,7 @@ export function tradeArtifactWithMainWallet(trade: MarketTrade) {
           collection.length !== 42 ||
           addressAt(collection) !== getAddress(nft)
         )
-          throw Error("当前神器系列已变化");
+          throw Error(t("当前神器系列已变化"));
         const [
           registeredMarket,
           season,
@@ -303,7 +304,7 @@ export function tradeArtifactWithMainWallet(trade: MarketTrade) {
           payment !== getAddress(token) ||
           currentBurn !== burnBps
         )
-          throw Error("神器市场配置已变化，请刷新报价");
+          throw Error(t("神器市场配置已变化，请刷新报价"));
         if (action === "list") {
           const [owner, approved] = await chain.multicall({
             ...fixed,
@@ -323,7 +324,7 @@ export function tradeArtifactWithMainWallet(trade: MarketTrade) {
             ],
           });
           if (owner !== getAddress(scope.player) || listing[0] !== zeroAddress)
-            throw Error("神器持有人或挂单状态已变化");
+            throw Error(t("神器持有人或挂单状态已变化"));
           return approved === getAddress(market);
         }
         if (
@@ -333,7 +334,7 @@ export function tradeArtifactWithMainWallet(trade: MarketTrade) {
           listing[2] !== nonce ||
           (action === "cancel") !== (listing[0] === getAddress(scope.player))
         )
-          throw Error("挂单已变化，请刷新市场");
+          throw Error(t("挂单已变化，请刷新市场"));
         if (action === "cancel") return true;
         const [allowed, balance] = await chain.multicall({
           ...fixed,
@@ -352,7 +353,7 @@ export function tradeArtifactWithMainWallet(trade: MarketTrade) {
             },
           ],
         });
-        if (balance < price) throw Error("购买所需游戏代币余额不足");
+        if (balance < price) throw Error(t("购买所需游戏代币余额不足"));
         return allowed >= price;
       }
       if (!(await checkMarket())) {
@@ -374,7 +375,7 @@ export function tradeArtifactWithMainWallet(trade: MarketTrade) {
               args: [market, price],
             }),
           );
-        if (!(await checkMarket())) throw Error("神器交易授权未生效");
+        if (!(await checkMarket())) throw Error(t("神器交易授权未生效"));
       }
       const data =
         action === "list"
@@ -509,9 +510,9 @@ export async function quoteSeasonNft(
     nft,
     registry,
   );
-  if (held > 0n) throw Error("主钱包已持有本局 NFT，请直接质押");
+  if (held > 0n) throw Error(t("主钱包已持有本局 NFT，请直接质押"));
   const target = mint ? nft : vault;
-  if (target === zeroAddress) throw Error("当前没有可购买的本局 NFT");
+  if (target === zeroAddress) throw Error(t("当前没有可购买的本局 NFT"));
   const [cost, fee, stock, id, balance, allowance] = await chain.multicall({
     ...fixed,
     contracts: [
@@ -557,8 +558,8 @@ export async function quoteSeasonNft(
       },
     ],
   });
-  if (!stock) throw Error("本局 NFT 暂无可购买库存");
-  if (balance < cost) throw Error("购买 NFT 的游戏代币余额不足");
+  if (!stock) throw Error(t("本局 NFT 暂无可购买库存"));
+  if (balance < cost) throw Error(t("购买 NFT 的游戏代币余额不足"));
   return { mint, target, cost, fee, id, allowance };
 }
 
@@ -581,7 +582,7 @@ export async function buySeasonNft(
       current.cost !== approvedQuote.cost ||
       current.fee !== approvedQuote.fee
     )
-      throw Error("NFT 报价或库存已变化，请重新确认");
+      throw Error(t("NFT 报价或库存已变化，请重新确认"));
     return current;
   }
   let current = await recheck();
@@ -595,7 +596,8 @@ export async function buySeasonNft(
       }),
     );
     current = await recheck();
-    if (current.allowance < current.cost) throw Error("NFT 购买授权额度不足");
+    if (current.allowance < current.cost)
+      throw Error(t("NFT 购买授权额度不足"));
   }
   const data = current.mint
     ? encodeFunctionData({

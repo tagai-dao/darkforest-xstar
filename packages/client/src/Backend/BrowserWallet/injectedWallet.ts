@@ -1,3 +1,4 @@
+import { t } from "@frontend/i18n/locale";
 import { type Address, type Hex, toHex } from "viem";
 import { foundry } from "viem/chains";
 import { chain } from "./session";
@@ -26,7 +27,8 @@ async function readWallet(
       provider.request(request),
       new Promise<never>((_, reject) => {
         timer = setTimeout(
-          () => reject(Error("插件钱包没有响应，请打开钱包并确认已解锁后重试")),
+          () =>
+            reject(Error(t("插件钱包没有响应，请打开钱包并确认已解锁后重试"))),
           8000,
         );
       }),
@@ -54,7 +56,7 @@ export async function resolveInjectedWallet(
     (provider): provider is InjectedProvider =>
       typeof provider?.request === "function",
   );
-  if (!providers.length) throw Error("浏览器未检测到插件钱包");
+  if (!providers.length) throw Error(t("浏览器未检测到插件钱包"));
   const isAuthorized = async (provider: InjectedProvider) => {
     try {
       return hasAddress(
@@ -71,7 +73,7 @@ export async function resolveInjectedWallet(
     const wallet = wallets.find((item) => item.provider === provider);
     return {
       provider,
-      name: wallet?.name ?? "浏览器默认钱包",
+      name: wallet?.name ?? t("浏览器默认钱包"),
       icon: wallet?.icon,
     };
   });
@@ -93,9 +95,9 @@ function chooseInjectedWallet(choices: Omit<InjectedWallet, "id">[]) {
   return new Promise<InjectedProvider>((resolve, reject) => {
     const dialog = document.createElement("dialog");
     dialog.className = "df-wallet-picker";
-    dialog.setAttribute("aria-label", "选择插件钱包");
+    dialog.setAttribute("aria-label", t("选择插件钱包"));
     const heading = document.createElement("h2");
-    heading.textContent = "选择插件钱包";
+    heading.textContent = t("选择插件钱包");
     dialog.append(heading);
     const options = document.createElement("div");
     options.className = "df-wallet-picker-options";
@@ -132,7 +134,7 @@ function chooseInjectedWallet(choices: Omit<InjectedWallet, "id">[]) {
     const cancel = document.createElement("button");
     cancel.type = "button";
     cancel.className = "df-wallet-picker-cancel";
-    cancel.textContent = "取消";
+    cancel.textContent = t("取消");
     cancel.onclick = () => dialog.close();
     dialog.append(cancel);
     const isBackdrop = (event: MouseEvent) => {
@@ -157,7 +159,7 @@ function chooseInjectedWallet(choices: Omit<InjectedWallet, "id">[]) {
       "close",
       () => {
         dialog.remove();
-        reject(Error("已取消钱包选择"));
+        reject(Error(t("已取消钱包选择")));
       },
       { once: true },
     );
@@ -241,7 +243,7 @@ export async function checkInjectedAddress(
     ? await provider.request({ method: "eth_requestAccounts" })
     : await readWallet(provider, { method: "eth_accounts" });
   if (!hasAddress(accounts, player))
-    throw Error("请在插件钱包选择与 TagAI 账号绑定的地址 " + player);
+    throw Error(t("请在插件钱包选择与 TagAI 账号绑定的地址 {0}", player));
 }
 
 function hasAddress(accounts: unknown, player: Address) {
@@ -289,7 +291,7 @@ export async function sendInjectedTransaction(
         params: [
           {
             chainId,
-            chainName: "Dark Forest 本地测试链",
+            chainName: t("Dark Forest 本地测试链"),
             nativeCurrency: foundry.nativeCurrency,
             rpcUrls: [rpc.replace("127.0.0.1", "localhost")],
           },
@@ -298,7 +300,8 @@ export async function sendInjectedTransaction(
       if ((await current()) !== chainId) await switchChain();
     }
   }
-  if ((await current()) !== chainId) throw Error("插件钱包未切换到 DF 本地链");
+  if ((await current()) !== chainId)
+    throw Error(t("插件钱包未切换到 DF 本地链"));
   const block = await chain.getBlock();
   const walletBlock = await readWallet(provider, {
     method: "eth_getBlockByNumber",
@@ -311,17 +314,19 @@ export async function sendInjectedTransaction(
     walletBlock.hash !== block.hash
   )
     throw Error(
-      "插件钱包连接的不是当前 DF 测试链，请检查网络 RPC " +
+      t(
+        "插件钱包连接的不是当前 DF 测试链，请检查网络 RPC {0}",
         rpc.replace("127.0.0.1", "localhost"),
+      ),
     );
   await checkInjectedAddress(provider, player);
-  if ((await current()) !== chainId) throw Error("签名前插件钱包网络已切换");
+  if ((await current()) !== chainId) throw Error(t("签名前插件钱包网络已切换"));
   checkIdentity();
   const hash = await provider.request({
     method: "eth_sendTransaction",
     params: [{ from: player, to, data, value: toHex(value) }],
   });
   if (typeof hash !== "string" || !/^0x[0-9a-f]{64}$/i.test(hash))
-    throw Error("插件钱包未返回有效的交易哈希");
+    throw Error(t("插件钱包未返回有效的交易哈希"));
   return hash as Hex;
 }

@@ -31,6 +31,7 @@ import {
   getMaterialColor,
   materialNames as MATERIAL_NAME,
 } from "../Utils/materialColor";
+import { artifactTutorials } from "../Utils/tutorialVideos";
 import { PlanetLink } from "../Views/PlanetLink";
 import { SortableTable } from "../Views/SortableTable";
 import { ArtifactHelp } from "./ArtifactHelp";
@@ -43,6 +44,26 @@ import {
   ListEmpty,
   ListTable,
 } from "./GameListPanel";
+
+import { TutorialVideoGrid } from "./TutorialVideoGrid";
+
+const ArtifactTabs = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+`;
+
+const ArtifactTab = styled(ListButton)`
+  &[aria-pressed="true"] {
+    color: #82ffe4;
+    border-color: #4eb7ac;
+  }
+`;
+
+const ArtifactTutorials = styled.div`
+  padding: 14px 12px 18px;
+`;
 
 export const PLANET_TYPE_NAME: Record<number, string> = {
   [PlanetType.PLANET]: t("行星"),
@@ -645,7 +666,9 @@ export function OwnedArtifactsPanel({
     network: { publicClient, worldAddress },
   } = useMUD();
   const account = uiManager.getAccount();
-  const [tab, setTab] = useState(0);
+  const [tab, setTab] = useState<"game" | "wallet" | "gallery" | "tutorials">(
+    "game",
+  );
   const chainId = publicClient.chain?.id;
   const rows = artifacts
     .filter((line) => !account || line.place !== t("在钱包"))
@@ -674,55 +697,63 @@ export function OwnedArtifactsPanel({
     <GameListPanel
       title={t("拥有神器")}
       toolbar={
-        account && (
-          <div
-            style={{
-              display: "flex",
-              flexWrap: "wrap",
-              gap: 8,
-              padding: "8px 12px",
-            }}
-          >
-            {[t("游戏内"), t("钱包 NFT"), t("图鉴")].map((label, i) => (
+        <ArtifactTabs>
+          {account && (
+            <>
+              {(
+                [
+                  ["game", t("游戏内")],
+                  ["wallet", t("钱包 NFT")],
+                  ["gallery", t("图鉴")],
+                ] as const
+              ).map(([value, label]) => (
+                <ArtifactTab
+                  key={value}
+                  type="button"
+                  aria-pressed={tab === value}
+                  onClick={() => setTab(value)}
+                >
+                  {label}
+                </ArtifactTab>
+              ))}
               <ListButton
-                key={label}
-                aria-pressed={i === tab}
-                style={
-                  tab === i
-                    ? { color: "#82ffe4", borderColor: "#4eb7ac" }
-                    : undefined
-                }
-                onClick={() => setTab(i)}
+                as="a"
+                target="_blank"
+                rel="noopener noreferrer"
+                href={`/market#${account}`}
               >
-                {label}
+                {t("购买")} ↗
               </ListButton>
-            ))}
-            <ListButton
-              as="a"
-              target="_blank"
-              rel="noopener noreferrer"
-              href={`/market#${account}`}
-            >
-              {t("购买")} ↗
-            </ListButton>
-            <ListButton
-              as="a"
-              target="_blank"
-              rel="noopener noreferrer"
-              href={`/market/sell#${account}`}
-            >
-              {t("出售")} ↗
-            </ListButton>
-          </div>
-        )
+              <ListButton
+                as="a"
+                target="_blank"
+                rel="noopener noreferrer"
+                href={`/market/sell#${account}`}
+              >
+                {t("出售")} ↗
+              </ListButton>
+            </>
+          )}
+          <ArtifactTab
+            type="button"
+            aria-pressed={tab === "tutorials"}
+            onClick={() => setTab("tutorials")}
+          >
+            {t("如何使用")}
+          </ArtifactTab>
+        </ArtifactTabs>
       }
-      count={tab === 0 ? t("{0} 件", rows.length) : undefined}
+      count={tab === "game" ? t("{0} 件", rows.length) : undefined}
       width={920}
       onClose={onClose}
     >
-      {tab === 2 ? (
+      {tab === "tutorials" ? (
+        <ArtifactTutorials>
+          <TutorialVideoGrid items={artifactTutorials} />
+        </ArtifactTutorials>
+      ) : tab === "gallery" ? (
         <ArtifactGallery />
-      ) : account && tab !== 0 ? (
+      ) : account && tab === "wallet" ? (
         <ArtifactInventory
           key={[worldAddress, account].join(":")}
           owner={getAddress(account)}

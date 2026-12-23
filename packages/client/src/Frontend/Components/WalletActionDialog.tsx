@@ -66,12 +66,14 @@ const Close = styled.button`
 
 export function WalletActionDialog({
   title,
+  className,
   initialFocus,
   onClose,
   children,
   wide,
 }: {
   title: string;
+  className?: string;
   initialFocus?: RefObject<HTMLElement>;
   onClose: () => void;
   children: ReactNode;
@@ -91,6 +93,7 @@ export function WalletActionDialog({
   return (
     <Dialog
       ref={dialog}
+      className={className}
       aria-labelledby={titleId}
       onClose={onClose}
       $wide={wide}

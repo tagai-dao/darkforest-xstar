@@ -8,7 +8,7 @@ import { locationIdFromDecStr } from "@df/serde";
 import { formatUnits, getAddress } from "viem";
 import { materialNames } from "../Utils/materialColor";
 import { ArtifactType } from "@df/types";
-import { t } from "@frontend/i18n/locale";
+import { language, t } from "@frontend/i18n/locale";
 import { useComponentValue } from "@latticexyz/react";
 import { encodeEntity } from "@latticexyz/store-sync/recs";
 import { useMUD } from "@mud/MUDContext";
@@ -415,7 +415,8 @@ export function ActionHistory({
       <Header>
         <Title id={titleId}>{t("动作记录")}</Title>
         <Count>
-          {actions.length} {t("条")}
+          {actions.length}{" "}
+          {language === "en" && actions.length === 1 ? "entry" : t("条")}
         </Count>
         {actions.length > COLLAPSED_ROWS && (
           <Toggle

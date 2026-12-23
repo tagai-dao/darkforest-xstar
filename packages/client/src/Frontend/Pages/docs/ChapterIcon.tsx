@@ -10,6 +10,7 @@ const paths: Record<string, string> = {
   upgrade: "m5 12 7-7 7 7M5 19l7-7 7 7",
   resources: "m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10",
   pool: "M4 7a8 4 0 1 0 16 0 8 4 0 1 0-16 0v10a8 4 0 0 0 16 0V7M4 12a8 4 0 0 0 16 0",
+  videos: "M3 5h18v14H3zM10 9l5 3-5 3z",
   more: "M4 12h.1M12 12h.1M20 12h.1",
 };
 export function ChapterIcon({ id }: { id: string }) {

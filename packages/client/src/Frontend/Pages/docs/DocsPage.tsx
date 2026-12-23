@@ -7,6 +7,7 @@ import { Link, useLocation, useParams } from "react-router-dom";
 import styled from "styled-components";
 
 import { DFPMark } from "../../Components/DFPMark";
+import { TutorialVideoGrid } from "../../Components/TutorialVideoGrid";
 import { BiomeTable } from "./BiomeTable";
 import { ChapterIcon } from "./ChapterIcon";
 import { ContractsDocTable } from "./ContractsDocTable";
@@ -468,6 +469,8 @@ function Blocks({ blocks }: { blocks: DocBlock[] }) {
                 ))}
               </List>
             );
+          case "videos":
+            return <TutorialVideoGrid key={index} items={block.items} />;
           case "contracts":
             return <ContractsDocTable key={index} />;
           case "energy-figure":
@@ -702,7 +705,7 @@ export function DocsPage() {
             <InlineSectionNav aria-label={t("本页目录")}>
               {sectionLinks}
             </InlineSectionNav>
-            <Blocks blocks={chapter.blocks} />
+            <Blocks key={chapter.id} blocks={chapter.blocks} />
           </Article>
           <Pager aria-label={t("章节翻页")}>
             {previous && (

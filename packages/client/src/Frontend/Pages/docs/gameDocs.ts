@@ -2,6 +2,10 @@ import { MaterialType } from "@df/types";
 import { t } from "@frontend/i18n/locale";
 
 import { getMaterialColor } from "../../Utils/materialColor";
+import {
+  artifactTutorials,
+  type TutorialVideo,
+} from "../../Utils/tutorialVideos";
 
 export type DocRun = string | { text: string; color: string; detail?: string };
 
@@ -18,6 +22,7 @@ export type DocBlock =
       numericColumns?: number[];
       comparison?: boolean;
     }
+  | { kind: "videos"; items: readonly TutorialVideo[] }
   | { kind: "contracts" }
   | { kind: "energy-figure" }
   | { kind: "space-figure" }
@@ -1111,6 +1116,36 @@ export const gameDocs: DocChapter[] = [
         text: t(
           "每局绑定独立的游戏分数池。新一局从零开始计分，旧局的分数、质押和待领奖励留在原池。关闭社区分配后，已经计入旧池的社区奖励仍可领取，之后释放的社区代币按新的权重分配。游戏奖励的注入由买银规则单独决定。",
         ),
+      },
+    ],
+  },
+  {
+    id: "videos",
+    title: t("视频教程"),
+    blocks: [
+      { kind: "h2", id: "basics", title: t("基础操作") },
+      {
+        kind: "videos",
+        items: [
+          { file: "05-Fleet-and-Junk", title: t("舰队出航与垃圾额度登记") },
+          { file: "06-Resource-Run", title: t("运输资源与提取换分") },
+        ],
+      },
+      { kind: "h2", id: "wallet", title: t("资金类操作") },
+      {
+        kind: "videos",
+        items: [
+          { file: "07-NFT-Rewards", title: t("NFT 质押与奖励领取") },
+          {
+            file: "08-Delegate-Wallet-and-Agent",
+            title: t("代理钱包与 Agent 操作"),
+          },
+        ],
+      },
+      { kind: "h2", id: "artifacts", title: t("神器操作") },
+      {
+        kind: "videos",
+        items: artifactTutorials,
       },
     ],
   },

@@ -281,7 +281,7 @@ async function send(
   const value = BigInt(o.entryFeeWei ?? o.valueWei ?? "0");
   if (!s) {
     const player = identity()?.address;
-    if (!player || !signer) throw Error("请先登录");
+    if (!player || !signer) throw Error(t("请先登录"));
     const callData = encodeFunctionData({
       abi: parseAbi(["function call(bytes32,bytes) payable returns(bytes)"]),
       functionName: "call",
@@ -292,7 +292,7 @@ async function send(
       { player, world: roundWorld },
       browserAction(name, hash, o, "tagai"),
     );
-    announce("本地交易已确认 · " + hash.slice(0, 10));
+    announce(t("本地交易已确认 · {0}", hash.slice(0, 10)));
     return hash;
   }
   const state = await grantState(s, s.account.address);
@@ -502,45 +502,45 @@ export async function agentOrder(order: Order, valid: () => boolean) {
     s.player.toLowerCase() !== identity()?.address.toLowerCase() ||
     s.world.toLowerCase() !== roundWorld.toLowerCase()
   )
-    throw Error("代理未授权");
+    throw Error(t("代理未授权"));
   const impact = order.call === "destroyBls";
   if (impact || order.action === "land") {
     if (!isPinkBombImpactOrder(order, true))
-      throw Error("粉红炸弹落点参数无效");
+      throw Error(t("粉红炸弹落点参数无效"));
   } else if (
     !/^df__(moveBls|revertMove|addJunkBls|clearJunk|upgradePlanet|withdrawResources|withdrawSilver|withdrawMaterial|prospectPlanet|findArtifactBls|chargeArtifact|activateArtifact|shutdownArtifact)$/.test(
       order.call,
     )
   ) {
-    throw Error("不支持此操作");
+    throw Error(t("不支持此操作"));
   }
   if (order.impactProof !== undefined && !impact)
-    throw Error("仅粉红炸弹落点支持证明缓存");
+    throw Error(t("仅粉红炸弹落点支持证明缓存"));
 
   const release = beginAction(order.call);
-  if (!release) throw Error("有待确认交易");
+  if (!release) throw Error(t("有待确认交易"));
   try {
     let preparedArgs: unknown[] | undefined;
     if (impact && order.impactProof !== undefined) {
       const key = impactProofKey(order);
       if (order.impactProof === "prepare") {
         const grant = await grantState(s, s.account.address);
-        if (!grant.authorized) throw Error("授权已失效");
+        if (!grant.authorized) throw Error(t("授权已失效"));
         const args = await argsFor("destroyBls", order);
-        if (!valid() || session() !== s) throw Error("授权已失效");
+        if (!valid() || session() !== s) throw Error(t("授权已失效"));
         let cache = preparedImpacts.get(s);
         if (!cache) {
           cache = new Map();
           preparedImpacts.set(s, cache);
         }
         if (cache.size >= 16 && !cache.has(key))
-          throw Error("粉红炸弹证明缓存已满");
+          throw Error(t("粉红炸弹证明缓存已满"));
         cache.set(key, args);
         return "prepared";
       }
-      if (order.impactProof !== "cached") throw Error("证明缓存操作无效");
+      if (order.impactProof !== "cached") throw Error(t("证明缓存操作无效"));
       preparedArgs = preparedImpacts.get(s)?.get(key);
-      if (!preparedArgs) throw Error("粉红炸弹落点证明尚未准备");
+      if (!preparedArgs) throw Error(t("粉红炸弹落点证明尚未准备"));
     }
     const hash = await send(
       s,

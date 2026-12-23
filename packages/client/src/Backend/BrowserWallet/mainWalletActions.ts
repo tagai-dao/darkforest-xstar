@@ -91,7 +91,7 @@ export async function mainWalletSnapshot() {
     keccak256(code) !==
       "0xd5c15df687b16f2ff992fc8d767b4216323184a2bbc6ee2f9c398c318e770891"
   )
-    throw Error("Multicall3 校验失败");
+    throw Error(t("Multicall3 校验失败"));
   return {
     block,
     fixed: {
@@ -140,7 +140,7 @@ export function buyJunkWithMainWallet(
         target <= current ||
         value < 0n
       )
-        throw Error("无效的购买额度");
+        throw Error(t("无效的购买额度"));
       const { fixed } = await mainWalletSnapshot();
       const [[limit], [config]] = await chain.multicall({
         ...fixed,
@@ -150,9 +150,9 @@ export function buyJunkWithMainWallet(
         ],
       });
       if (limit.length !== 66 || BigInt(limit) !== BigInt(current) * 1000n)
-        throw Error("垃圾额度已变化，请重新选择报价");
+        throw Error(t("垃圾额度已变化，请重新选择报价"));
       if (config.length !== 580 || sliceHex(config, 0, 1) !== "0x01")
-        throw Error("本局未启用垃圾额度购买");
+        throw Error(t("本局未启用垃圾额度购买"));
       const [
         free,
         linearMin,
@@ -176,7 +176,7 @@ export function buyJunkWithMainWallet(
         );
       };
       if (amount > maximum || fee(amount) - fee(BigInt(current)) !== value)
-        throw Error("垃圾额度报价已变化，请重新选择");
+        throw Error(t("垃圾额度报价已变化，请重新选择"));
       return signer.send(
         scope.world,
         encodeFunctionData({
@@ -209,7 +209,7 @@ export function buySilverWithMainWallet(
         input.tier < 0 ||
         input.tier > 3
       )
-        throw Error("无效的购银报价");
+        throw Error(t("无效的购银报价"));
       const quoteArgs = [planet, input.tier] as const;
       async function checkQuote() {
         const { block, fixed } = await mainWalletSnapshot();
@@ -240,7 +240,7 @@ export function buySilverWithMainWallet(
             ],
           });
         if (config.length !== 206 || fee.length !== 66 || system.length !== 44)
-          throw Error("无法核对本局购银配置");
+          throw Error(t("无法核对本局购银配置"));
         const pool = getAddress(sliceHex(config, 0, 20));
         const token = getAddress(sliceHex(config, 20, 40));
         const spender = getAddress(sliceHex(config, 80, 100));
@@ -252,7 +252,7 @@ export function buySilverWithMainWallet(
           spender.toLowerCase() !== input.buySilverSystem.toLowerCase() ||
           spender !== getAddress(sliceHex(system, 0, 20))
         )
-          throw Error("购银合约已变化，请重新报价");
+          throw Error(t("购银合约已变化，请重新报价"));
         if (
           block.timestamp > deadline ||
           price <= 0n ||
@@ -260,7 +260,7 @@ export function buySilverWithMainWallet(
           silver !== BigInt(input.silverDisplay) * 1000n ||
           BigInt(fee) !== input.entryFeeWei
         )
-          throw Error("购银报价已变化或过期，请重新选择档位");
+          throw Error(t("购银报价已变化或过期，请重新选择档位"));
         const [trusted, allowance, balance] = await chain.multicall({
           ...fixed,
           contracts: [
@@ -287,7 +287,7 @@ export function buySilverWithMainWallet(
           trusted.toLowerCase() !== scope.world.toLowerCase() ||
           balance < price
         )
-          throw Error("购银 World 不匹配或游戏代币余额不足");
+          throw Error(t("购银 World 不匹配或游戏代币余额不足"));
         return { token, spender, price, allowance };
       }
       let quote = await checkQuote();
@@ -299,7 +299,7 @@ export function buySilverWithMainWallet(
           quote.price,
         );
         quote = await checkQuote();
-        if (quote.allowance < quote.price) throw Error("购银授权额度不足");
+        if (quote.allowance < quote.price) throw Error(t("购银授权额度不足"));
       }
       return signer.send(
         scope.world,

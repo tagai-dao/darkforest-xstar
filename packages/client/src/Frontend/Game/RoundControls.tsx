@@ -1,3 +1,4 @@
+import { t } from "@frontend/i18n/locale";
 import { beginAction } from "@backend/BrowserWallet/pending";
 import { OrderButton } from "../Components/OrderSpinner";
 import {
@@ -137,7 +138,8 @@ async function relay(
     keepalive,
   });
   const result = await r.json();
-  if (!r.ok) throw new RelayError(r.status, result.error ?? "本机连接暂不可用");
+  if (!r.ok)
+    throw new RelayError(r.status, t(result.error ?? "本机连接暂不可用"));
   return result;
 }
 export function RoundControls({ visible }: { visible: boolean }) {
@@ -175,8 +177,9 @@ export function RoundControls({ visible }: { visible: boolean }) {
   const withdrawing = gasTransfer?.direction === "withdraw";
   const balance = proxy ? formatEther(proxy.balance) : undefined;
   const gasSymbol = chain.chain.nativeCurrency.symbol;
-  const gasAmountLabel =
-    (withdrawing ? "提现" : "充值") + "金额（" + gasSymbol + "）";
+  const gasAmountLabel = withdrawing
+    ? t("提现金额（{0}）", gasSymbol)
+    : t("充值金额（{0}）", gasSymbol);
   const gasBalance =
     proxy && balance !== undefined
       ? (proxy.balance > 0n && proxy.balance < 1000000000000n
@@ -203,7 +206,7 @@ export function RoundControls({ visible }: { visible: boolean }) {
         if (current) setPairState({ session: active, pair: saved });
       })
       .catch(() => {
-        if (current) notify("无法读取本机连接凭证");
+        if (current) notify(t("无法读取本机连接凭证"));
       });
     return () => {
       current = false;
@@ -230,7 +233,7 @@ export function RoundControls({ visible }: { visible: boolean }) {
         setPairState((state) =>
           state?.pair?.token === credential.token ? { session: scope } : state,
         );
-        notify("Agent 授权已过期或撤销");
+        notify(t("Agent 授权已过期或撤销"));
       }
     };
     const onRelayError = (error: unknown) => {
@@ -267,7 +270,7 @@ export function RoundControls({ visible }: { visible: boolean }) {
               order.player?.toLowerCase() !== player?.toLowerCase() ||
               order.chainId !== 31337
             )
-              throw Error("玩家或 World 不匹配");
+              throw Error(t("玩家或 World 不匹配"));
             result = { hash: await agentOrder(order, valid) };
           } catch (error) {
             result = { error: String(error) };
@@ -342,12 +345,12 @@ export function RoundControls({ visible }: { visible: boolean }) {
   }, [visible, delegate, player]);
   async function run(action: () => Promise<void>) {
     setBusy(true);
-    notify("处理中…");
+    notify(t("处理中…"));
     try {
       await action();
-      notify("已完成");
+      notify(t("已完成"));
     } catch (e) {
-      notify(String(e));
+      notify(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
     }
@@ -357,7 +360,7 @@ export function RoundControls({ visible }: { visible: boolean }) {
     action: (signer: GameSigner) => Promise<void>,
   ) {
     const release = beginAction(key);
-    if (!release) throw Error("上一笔操作确认后请重试");
+    if (!release) throw Error(t("上一笔操作确认后请重试"));
     let signer: GameSigner | undefined;
     try {
       signer = openGameSigner();
@@ -368,7 +371,7 @@ export function RoundControls({ visible }: { visible: boolean }) {
     }
   }
   async function grant(signer: GameSigner) {
-    if (!player || !password) throw Error("请输入本地密码");
+    if (!player || !password) throw Error(t("请输入本地密码"));
     const scope = { player, world: roundWorld };
     const account = await localAccount(scope, password, true);
     setPassword("");
@@ -387,7 +390,7 @@ export function RoundControls({ visible }: { visible: boolean }) {
       }),
     );
     const state = await grantState(scope, account.address);
-    if (!state.authorized) throw Error("链上授权未生效");
+    if (!state.authorized) throw Error(t("链上授权未生效"));
     if (state.balance < parseEther("0.001"))
       await signer.send(account.address, "0x", parseEther("0.005"));
     const current = { ...scope, account, expires: state.expires };
@@ -395,7 +398,7 @@ export function RoundControls({ visible }: { visible: boolean }) {
     switchSession(current);
   }
   async function unlock() {
-    if (!player || !password) throw Error("请输入本地密码");
+    if (!player || !password) throw Error(t("请输入本地密码"));
     const scope = { player, world: roundWorld };
     const account = await localAccount(scope, password);
     const grant = await grantState(scope, account.address);
@@ -406,7 +409,7 @@ export function RoundControls({ visible }: { visible: boolean }) {
         authorized: false,
         balance: grant.balance,
       });
-      throw Error("代理授权已失效");
+      throw Error(t("代理授权已失效"));
     }
     setPassword("");
     const current = { ...scope, account, expires: grant.expires };
@@ -453,7 +456,7 @@ export function RoundControls({ visible }: { visible: boolean }) {
       grant.expires !== active.expires ||
       remainingMs <= 0
     )
-      throw Error("代理授权已失效");
+      throw Error(t("代理授权已失效"));
     const credential: PairCredential = await relay(undefined, "pair", {
       chainId: 31337,
       world: active.world,
@@ -466,7 +469,7 @@ export function RoundControls({ visible }: { visible: boolean }) {
       grantExpires: active.expires,
     };
     try {
-      if (session() !== active) throw Error("当前代理钱包已变化，请重试");
+      if (session() !== active) throw Error(t("当前代理钱包已变化，请重试"));
       await rememberAgentPair(active, saved);
     } catch (error) {
       await relay(credential, "close").catch(() => {});
@@ -496,7 +499,7 @@ export function RoundControls({ visible }: { visible: boolean }) {
               delegate,
             );
             if (!grant.authorized)
-              throw Error("代理授权已失效，请重新核对代理地址");
+              throw Error(t("代理授权已失效，请重新核对代理地址"));
             await signer.send(delegate, "0x", value);
           });
         }
@@ -508,8 +511,8 @@ export function RoundControls({ visible }: { visible: boolean }) {
   }
   return (
     <Panel hidden={!visible}>
-      <section aria-label="代理钱包">
-        <strong>代理钱包</strong>
+      <section aria-label={t("代理钱包")}>
+        <strong>{t("代理钱包")}</strong>
         {delegate && (
           <>
             <code>{delegate}</code>
@@ -518,8 +521,8 @@ export function RoundControls({ visible }: { visible: boolean }) {
                 balance === undefined ? undefined : balance + " " + gasSymbol
               }
             >
-              Gas 余额 ·{" "}
-              {gasBalance ?? (balanceFailed ? "暂时无法读取" : "读取中…")}
+              {t("Gas 余额")} ·{" "}
+              {gasBalance ?? (balanceFailed ? t("暂时无法读取") : t("读取中…"))}
             </small>
             {gasTransfer ? (
               <form
@@ -530,8 +533,8 @@ export function RoundControls({ visible }: { visible: boolean }) {
               >
                 {withdrawing && (
                   <small>
-                    转回 TagAI 主钱包 · {player}
-                    {!active && " · 请在下方输入本地密码"}
+                    {t("转回 TagAI 主钱包 · {0}", player)}
+                    {!active && " · " + t("请在下方输入本地密码")}
                   </small>
                 )}
                 <input
@@ -557,14 +560,14 @@ export function RoundControls({ visible }: { visible: boolean }) {
                     (withdrawing && !active && !password)
                   }
                 >
-                  {withdrawing ? "确认提现" : "确认充值"}
+                  {withdrawing ? t("确认提现") : t("确认充值")}
                 </OrderButton>
                 <button
                   type="button"
                   disabled={busy}
                   onClick={() => setGasTransfer(undefined)}
                 >
-                  取消
+                  {t("取消")}
                 </button>
               </form>
             ) : (
@@ -577,7 +580,7 @@ export function RoundControls({ visible }: { visible: boolean }) {
                       setGasTransfer({ direction: "fund", amount: "" })
                     }
                   >
-                    充值 Gas
+                    {t("充值 Gas")}
                   </button>
                 )}
                 <button
@@ -587,7 +590,7 @@ export function RoundControls({ visible }: { visible: boolean }) {
                     setGasTransfer({ direction: "withdraw", amount: "" })
                   }
                 >
-                  提现 Gas
+                  {t("提现 Gas")}
                 </button>
               </div>
             )}
@@ -600,15 +603,15 @@ export function RoundControls({ visible }: { visible: boolean }) {
             disabled={busy}
             onClick={() => run(() => withSigner("revoke", revoke))}
           >
-            撤销代理授权
+            {t("撤销代理授权")}
           </OrderButton>
         ) : (
           <>
             <input
               type="password"
-              aria-label="本地加密密码"
+              aria-label={t("本地加密密码")}
               value={password}
-              placeholder="设置或输入本地加密密码"
+              placeholder={t("设置或输入本地加密密码")}
               onChange={(e) => setPassword(e.target.value)}
             />
             <OrderButton
@@ -623,29 +626,31 @@ export function RoundControls({ visible }: { visible: boolean }) {
                 )
               }
             >
-              {canUnlock ? "解锁代理钱包" : "授权 7 天并补充 0.005 测试币"}
+              {canUnlock
+                ? t("解锁代理钱包")
+                : t("授权 7 天并补充 0.005 测试币")}
             </OrderButton>
           </>
         )}
       </section>
       {active && (
-        <section aria-label="Agent 操作">
-          <strong>Agent 操作</strong>
+        <section aria-label={t("Agent 操作")}>
+          <strong>{t("Agent 操作")}</strong>
           <button
             type="button"
             disabled={busy}
             onClick={() =>
               void copyWithNotice(
                 new URL(skillEntryPath, location.origin).href,
-                "Skill 链接已复制",
+                t("Skill 链接已复制"),
               )
             }
           >
-            复制 Skill 链接
+            {t("复制 Skill 链接")}
           </button>
           {pair ? (
             <>
-              <small>已配对 · 游戏操作自动签名</small>
+              <small>{t("已配对 · 游戏操作自动签名")}</small>
               <button
                 type="button"
                 disabled={busy}
@@ -663,18 +668,19 @@ export function RoundControls({ visible }: { visible: boolean }) {
                   )
                 }
               >
-                复制本机连接凭证
+                {t("复制本机连接凭证")}
               </button>
               <PairExpiryNotice>
-                重新打开同一局游戏后，Agent
-                可继续使用此凭证。授权到期或撤销后需重新配对。
+                {t(
+                  "重新打开同一局游戏后，Agent 可继续使用此凭证。授权到期或撤销后需重新配对。",
+                )}
               </PairExpiryNotice>
               <button
                 type="button"
                 disabled={busy}
                 onClick={() => void run(() => revokeAgentPair(active, pair))}
               >
-                撤销配对
+                {t("撤销配对")}
               </button>
             </>
           ) : (
@@ -683,7 +689,7 @@ export function RoundControls({ visible }: { visible: boolean }) {
               disabled={busy || !pairLoaded}
               onClick={() => void run(authorizeAgent)}
             >
-              授权 Agent 自动签名
+              {t("授权 Agent 自动签名")}
             </button>
           )}
         </section>

@@ -182,7 +182,7 @@ export function LocalStake({
             args: [confirmed.id],
           }),
         );
-        setMessage("已取回");
+        setMessage(t("已取回"));
       } else if (confirmed.kind === "buy") {
         await buySeasonNft(
           signer,
@@ -192,7 +192,7 @@ export function LocalStake({
           token,
           confirmed.quote,
         );
-        setMessage("已购买，可质押 NFT");
+        setMessage(t("已购买，可质押 NFT"));
       } else {
         const approved = await chain.readContract({
           address: confirmed.nft,
@@ -218,7 +218,7 @@ export function LocalStake({
             args: [confirmed.id, player],
           }),
         );
-        setMessage("已质押");
+        setMessage(t("已质押"));
       }
     } catch (error) {
       setMessage(

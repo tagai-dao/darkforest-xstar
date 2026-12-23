@@ -1,3 +1,4 @@
+import { t } from "@frontend/i18n/locale";
 import {
   createTestClient,
   encodeFunctionData,
@@ -29,12 +30,12 @@ export type SpawnSigner = (data: Hex) => Promise<void>;
 
 function openPrivySigner(player: Address) {
   const configuredUrl = import.meta.env.VITE_TAGAI_SPAWN_SIGNER_URL;
-  if (!configuredUrl) throw Error("官方 TagAI Privy 签名入口尚未接通");
+  if (!configuredUrl) throw Error(t("官方 TagAI Privy 签名入口尚未接通"));
   const url = new URL(configuredUrl);
   if (url.origin !== "https://tagai.fun" || url.username || url.password)
-    throw Error("官方 TagAI Privy 签名入口尚未接通");
+    throw Error(t("官方 TagAI Privy 签名入口尚未接通"));
   const opened = window.open(url.href, "_blank", "popup,width=520,height=720");
-  if (!opened) throw Error("浏览器拦截了 TagAI 签名窗口，请允许弹窗后重试");
+  if (!opened) throw Error(t("浏览器拦截了 TagAI 签名窗口，请允许弹窗后重试"));
   const popup = opened;
 
   function request(to: Address, data: Hex, value: bigint): Promise<Hex> {
@@ -70,13 +71,13 @@ function openPrivySigner(player: Address) {
           finish(Error(msg.error.slice(0, 240)));
       }
       function dispatch() {
-        if (popup.closed) finish(Error("TagAI 签名窗口已关闭"));
+        if (popup.closed) finish(Error(t("TagAI 签名窗口已关闭")));
         else if (!accepted) popup.postMessage(payload, url.origin);
       }
       window.addEventListener("message", receive);
       const interval = setInterval(dispatch, 350);
       const timeout = setTimeout(
-        () => finish(Error("等待 TagAI 签名超时，请先核对链上记录")),
+        () => finish(Error(t("等待 TagAI 签名超时，请先核对链上记录"))),
         180_000,
       );
       dispatch();
@@ -92,7 +93,7 @@ export function openGameSigner(
 ) {
   const rpc = import.meta.env.VITE_DEFAULT_RPC;
   if (!localGame || !/^http:\/\/127\.0\.0\.1:\d+$/.test(rpc))
-    throw Error("本地测试链不匹配");
+    throw Error(t("本地测试链不匹配"));
   const session = identity();
   if (
     !player ||
@@ -100,14 +101,14 @@ export function openGameSigner(
     !["injected", "privy"].includes(session.walletType ?? "") ||
     session.address.toLowerCase() !== player.toLowerCase()
   )
-    throw Error("请重新登录 TagAI，以核对账号绑定的钱包类型");
+    throw Error(t("请重新登录 TagAI，以核对账号绑定的钱包类型"));
   const checkIdentity = () => {
     const current = identity();
     if (
       current?.address.toLowerCase() !== player.toLowerCase() ||
       current.walletType !== session.walletType
     )
-      throw Error("TagAI 登录已变化，请重新登录");
+      throw Error(t("TagAI 登录已变化，请重新登录"));
   };
   const privy =
     session.walletType === "privy" ? openPrivySigner(player) : undefined;
@@ -134,7 +135,7 @@ export function openGameSigner(
   ): Promise<Hex> => {
     checkIdentity();
     if ((await chain.getChainId()) !== foundry.id)
-      throw Error("本地测试链不匹配");
+      throw Error(t("本地测试链不匹配"));
     const key = [
       "df.game.tx",
       roundWorld,
@@ -177,12 +178,12 @@ export function openGameSigner(
       sent.value !== value ||
       (actual !== expected && !editedApproval)
     ) {
-      throw Error("签名钱包返回的交易与本局请求不匹配");
+      throw Error(t("签名钱包返回的交易与本局请求不匹配"));
     }
     if (receipt.status !== "success")
-      throw Error("本地交易回滚 " + receipt.transactionHash);
+      throw Error(t("本地交易回滚 {0}", receipt.transactionHash));
     if (editedApproval && BigInt(sliceHex(actual, 36)) < minimumApproval)
-      throw Error("钱包确认的 AIPRO 授权额度低于本次购银所需金额");
+      throw Error(t("钱包确认的 AIPRO 授权额度低于本次购银所需金额"));
     return receipt.transactionHash;
   };
   const send = (to: Address, data: Hex, value = 0n) => submit(to, data, value);

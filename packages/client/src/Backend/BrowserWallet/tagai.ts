@@ -1,3 +1,4 @@
+import { t } from "@frontend/i18n/locale";
 import {
   createTestClient,
   http,
@@ -34,7 +35,7 @@ export function runLocalGameClock() {
           if (!lock || !active || document.hidden) return;
           if (!checked) {
             if ((await chain.getChainId()) !== foundry.id)
-              throw Error("本地测试链不匹配");
+              throw Error(t("本地测试链不匹配"));
             checked = true;
           }
           if (active && !document.hidden) await node.mine({ blocks: 1 });
@@ -72,18 +73,18 @@ export function identity() {
 export async function refreshWalletType(address: Address) {
   const saved = sessionStorage.getItem("df.tagai");
   if (!saved || identity()?.address.toLowerCase() !== address.toLowerCase())
-    throw Error("无法核对当前 TagAI 钱包");
+    throw Error(t("无法核对当前 TagAI 钱包"));
   const response = await fetch("/df-auth/wallet-type", {
     method: "POST",
     body: new URLSearchParams({ address }),
   });
-  if (!response.ok) throw Error("暂时无法读取 TagAI 钱包类型");
+  if (!response.ok) throw Error(t("暂时无法读取 TagAI 钱包类型"));
   const { walletType } = await response.json();
   if (
     !["privy", "injected"].includes(walletType) ||
     sessionStorage.getItem("df.tagai") !== saved
   )
-    throw Error("TagAI 钱包信息已变化");
+    throw Error(t("TagAI 钱包信息已变化"));
   sessionStorage.setItem(
     "df.tagai",
     JSON.stringify({ ...JSON.parse(saved), walletType }),
@@ -92,7 +93,7 @@ export async function refreshWalletType(address: Address) {
 
 export async function login() {
   const response = await fetch("/df-auth/start", { method: "POST" });
-  if (!response.ok) throw Error("无法启动 TagAI 登录");
+  if (!response.ok) throw Error(t("无法启动 TagAI 登录"));
   const params = await response.json();
   sessionStorage.setItem("df.login", params.studio_state);
   const loginUrl = new URL("https://tagai.fun/bsc/account/login");
