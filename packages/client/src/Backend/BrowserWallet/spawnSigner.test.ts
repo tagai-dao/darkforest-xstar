@@ -169,6 +169,10 @@ it("settles a pending Privy signature when the trusted popup reports cancellatio
   const rejected = expect(signing).rejects.toThrow("已取消 TagAI 签名");
   try {
     await vi.waitFor(() => expect(popup.postMessage).toHaveBeenCalled());
+    expect(popup.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ chainId: 31337, world: fixture.world }),
+      "https://tagai.fun",
+    );
     const [{ protocol, id }] = popup.postMessage.mock.calls[0];
     const [, receive] = addEventListener.mock.calls[0];
     receive({

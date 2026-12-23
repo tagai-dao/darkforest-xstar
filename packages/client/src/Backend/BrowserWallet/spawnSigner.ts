@@ -38,7 +38,12 @@ function openPrivySigner(player: Address) {
   if (!opened) throw Error(t("浏览器拦截了 TagAI 签名窗口，请允许弹窗后重试"));
   const popup = opened;
 
-  function request(to: Address, data: Hex, value: bigint): Promise<Hex> {
+  function request(
+    to: Address,
+    data: Hex,
+    value: bigint,
+    chainId: number,
+  ): Promise<Hex> {
     const id = crypto.randomUUID();
     return new Promise((resolve, reject) => {
       const payload = {
@@ -50,7 +55,7 @@ function openPrivySigner(player: Address) {
         world: roundWorld,
         data,
         value: toHex(value),
-        chainId: 31337,
+        chainId,
       };
       let accepted = false;
       function finish(error?: Error, hash?: Hex) {
@@ -113,8 +118,13 @@ export function openGameSigner(
   const privy =
     session.walletType === "privy" ? openPrivySigner(player) : undefined;
   let provider = plugin;
-  const request = async (to: Address, data: Hex, value: bigint) => {
-    if (privy) return privy.request(to, data, value);
+  const request = async (
+    to: Address,
+    data: Hex,
+    value: bigint,
+    chainId: number,
+  ) => {
+    if (privy) return privy.request(to, data, value, chainId);
     provider ??= await resolveInjectedWallet(await injectedWallets(), player);
     return sendInjectedTransaction(
       provider,
@@ -134,8 +144,8 @@ export function openGameSigner(
     minimumApproval?: bigint,
   ): Promise<Hex> => {
     checkIdentity();
-    if ((await chain.getChainId()) !== foundry.id)
-      throw Error(t("本地测试链不匹配"));
+    const chainId = await chain.getChainId();
+    if (chainId !== foundry.id) throw Error(t("本地测试链不匹配"));
     const key = [
       "df.game.tx",
       roundWorld,
@@ -147,6 +157,7 @@ export function openGameSigner(
     let hash = sessionStorage.getItem(key) as Hex | null;
     if (!hash) {
       if (
+        !privy &&
         fundTestSpawn &&
         (await chain.getBalance({ address: player })) < parseEther("0.1")
       )
@@ -155,7 +166,7 @@ export function openGameSigner(
           mode: "anvil",
           transport: http(rpc),
         }).setBalance({ address: player, value: parseEther("10") });
-      hash = await request(to, data, value);
+      hash = await request(to, data, value, chainId);
       sessionStorage.setItem(key, hash);
     }
     const receipt = await chain.waitForTransactionReceipt({
