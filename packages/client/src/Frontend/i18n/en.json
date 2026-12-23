@@ -1516,6 +1516,7 @@
   "代理钱包已变化，请重试": "The delegate wallet changed. Please try again.",
   "已提交提现，尚未确认。请先查看动作记录 · {0}": "Withdrawal pending. Check Action History · {0}",
   "Gas 提现未成功": "Gas withdrawal failed.",
+  "当前钱包在本地链上的 Gas 余额为 0，请充值后再确认出生。": "Your wallet has no gas on the local chain. Fund it before confirming spawn.",
   "官方 TagAI Privy 签名入口尚未接通": "The TagAI Privy signing page is not available yet.",
   "浏览器拦截了 TagAI 签名窗口，请允许弹窗后重试": "Allow pop-ups for TagAI signing and try again.",
   "TagAI 签名窗口已关闭": "TagAI signing window closed.",

@@ -10,6 +10,7 @@ const fixture = vi.hoisted(() => ({
   data: "0x12345678" as const,
   transactionInput: undefined as Hex | undefined,
   walletType: "injected" as "injected" | "privy",
+  balance: 10n ** 18n,
   sent: { to: "0x2222222222222222222222222222222222222222", value: 0n },
 }));
 vi.mock("./tagai", () => ({
@@ -20,7 +21,7 @@ vi.mock("./tagai", () => ({
 vi.mock("./session", () => ({
   chain: {
     getChainId: async () => 31337,
-    getBalance: async () => 10n ** 18n,
+    getBalance: async () => fixture.balance,
     getBlock: async () => ({ number: 10n, hash: fixture.block }),
     waitForTransactionReceipt: async () => ({
       transactionHash: fixture.hash,
@@ -39,6 +40,7 @@ const open = vi.fn();
 beforeEach(() => {
   open.mockReset();
   fixture.walletType = "injected";
+  fixture.balance = 10n ** 18n;
   fixture.transactionInput = undefined;
   fixture.sent = { to: fixture.world, value: 0n };
   const storage = new Map<string, string>();
@@ -67,7 +69,7 @@ function pluginRequest() {
 
 it("signs from the selected DF plugin without opening the TagAI page", async () => {
   const request = pluginRequest();
-  const signer = openSpawnSigner(fixture.player, { request });
+  const signer = await openSpawnSigner(fixture.player, { request });
   await signer.sign(fixture.data);
   signer.close();
   expect(open).not.toHaveBeenCalled();
@@ -88,7 +90,7 @@ it("preserves the target and payable value of a game interaction", async () => {
   const to = "0x3333333333333333333333333333333333333333";
   fixture.sent = { to, value: 13n };
   const request = pluginRequest();
-  const signer = openSpawnSigner(fixture.player, { request });
+  const signer = await openSpawnSigner(fixture.player, { request });
   await expect(signer.send(to, fixture.data, 13n)).resolves.toBe(fixture.hash);
   expect(request).toHaveBeenCalledWith({
     method: "eth_sendTransaction",
@@ -97,19 +99,37 @@ it("preserves the target and payable value of a game interaction", async () => {
   expect(open).not.toHaveBeenCalled();
 });
 
-it("opens a signing page only on the official TagAI origin for Privy", () => {
+it.each(["injected", "privy"] as const)(
+  "reports zero gas before opening the %s signer",
+  async (walletType) => {
+    fixture.walletType = walletType;
+    fixture.balance = 0n;
+    vi.stubEnv("VITE_TAGAI_SPAWN_SIGNER_URL", undefined);
+    const request = pluginRequest();
+    await expect(openSpawnSigner(fixture.player, { request })).rejects.toThrow(
+      "Gas 余额为 0",
+    );
+    expect(open).not.toHaveBeenCalled();
+    expect(request).not.toHaveBeenCalled();
+  },
+);
+
+it("opens a signing page only on the official TagAI origin for Privy", async () => {
   fixture.walletType = "privy";
+  vi.stubEnv("VITE_TAGAI_SPAWN_SIGNER_URL", undefined);
+  await expect(openSpawnSigner(fixture.player)).rejects.toThrow("尚未接通");
+  expect(open).not.toHaveBeenCalled();
   vi.stubEnv(
     "VITE_TAGAI_SPAWN_SIGNER_URL",
     "http://localhost:5173/assets/df-spawn-sign.html",
   );
-  expect(() => openSpawnSigner(fixture.player)).toThrow("尚未接通");
+  await expect(openSpawnSigner(fixture.player)).rejects.toThrow("尚未接通");
   expect(open).not.toHaveBeenCalled();
   const url = "https://tagai.fun/assets/df-spawn-sign.html";
   const close = vi.fn();
   open.mockReturnValue({ close });
   vi.stubEnv("VITE_TAGAI_SPAWN_SIGNER_URL", url);
-  openSpawnSigner(fixture.player).close();
+  (await openSpawnSigner(fixture.player)).close();
   expect(open).toHaveBeenCalledWith(
     url,
     "_blank",
@@ -122,7 +142,7 @@ it("rejects another chain at the same chain ID before asking the plugin to sign"
   const request = vi.fn(async ({ method }: { method: string }) =>
     method === "eth_chainId" ? "0x7a69" : { hash: fixture.hash },
   );
-  const signer = openSpawnSigner(fixture.player, { request });
+  const signer = await openSpawnSigner(fixture.player, { request });
   await expect(signer.sign(fixture.data)).rejects.toThrow("不是当前 DF 测试链");
   expect(request).not.toHaveBeenCalledWith(
     expect.objectContaining({
@@ -144,7 +164,7 @@ it("settles a pending Privy signature when the trusted popup reports cancellatio
   open.mockReturnValue(popup);
   vi.stubGlobal("window", { open, addEventListener, removeEventListener });
 
-  const signer = openSpawnSigner(fixture.player);
+  const signer = await openSpawnSigner(fixture.player);
   const signing = signer.sign(fixture.data);
   const rejected = expect(signing).rejects.toThrow("已取消 TagAI 签名");
   try {
@@ -183,7 +203,7 @@ it("accepts a higher amount when the wallet edits an AIPRO approval", async () =
   fixture.sent = { to: token, value: 0n };
   fixture.transactionInput = approval(silverSystem, 1406300n);
   const request = pluginRequest();
-  const signer = openSpawnSigner(fixture.player, { request });
+  const signer = await openSpawnSigner(fixture.player, { request });
   await expect(
     signer.approveToken(token, silverSystem, 800n, 750n),
   ).resolves.toBe(fixture.hash);
@@ -203,7 +223,7 @@ it("accepts a higher amount when the wallet edits an AIPRO approval", async () =
 it("reports an edited approval below the amount needed for the purchase", async () => {
   fixture.sent = { to: token, value: 0n };
   fixture.transactionInput = approval(silverSystem, 749n);
-  const signer = openSpawnSigner(fixture.player, { request: pluginRequest() });
+  const signer = await openSpawnSigner(fixture.player, { request: pluginRequest() });
   await expect(
     signer.approveToken(token, silverSystem, 800n, 750n),
   ).rejects.toThrow("授权额度低于");
@@ -243,7 +263,7 @@ it.each([
   async ({ input, to, value }) => {
     fixture.sent = { to, value };
     fixture.transactionInput = input;
-    const signer = openSpawnSigner(fixture.player, {
+    const signer = await openSpawnSigner(fixture.player, {
       request: pluginRequest(),
     });
     await expect(
@@ -255,7 +275,7 @@ it.each([
 it("still requires exact calldata for a normal game signer request", async () => {
   fixture.sent = { to: token, value: 0n };
   fixture.transactionInput = approval(silverSystem, 1406300n);
-  const signer = openSpawnSigner(fixture.player, { request: pluginRequest() });
+  const signer = await openSpawnSigner(fixture.player, { request: pluginRequest() });
   await expect(
     signer.send(token, approval(silverSystem, 800n)),
   ).rejects.toThrow("与本局请求不匹配");
@@ -265,7 +285,7 @@ it("reports an unresponsive wallet before requesting a signature", async () => {
   vi.useFakeTimers();
   try {
     const request = vi.fn(() => new Promise(() => {}));
-    const signer = openSpawnSigner(fixture.player, { request });
+    const signer = await openSpawnSigner(fixture.player, { request });
     const rejected = expect(signer.sign(fixture.data)).rejects.toThrow(
       "插件钱包没有响应",
     );

@@ -209,7 +209,15 @@ export function openGameSigner(
   return { sign, send, approveToken, close: () => privy?.close() };
 }
 
-export function openSpawnSigner(player: Address, plugin?: InjectedProvider) {
+export async function openSpawnSigner(
+  player: Address,
+  plugin?: InjectedProvider,
+) {
+  if ((await chain.getChainId()) !== foundry.id)
+    throw Error(t("本地测试链不匹配"));
+  const balance = await chain.getBalance({ address: player });
+  if (balance === 0n)
+    throw Error(t("当前钱包在本地链上的 Gas 余额为 0，请充值后再确认出生。"));
   return openGameSigner(player, plugin, true);
 }
 export type GameSigner = ReturnType<typeof openGameSigner>;

@@ -215,11 +215,13 @@ export function TagEntry({
   const [areas, setAreas] = useState<Chunk["chunkFootprint"][]>([]);
   const [scanned, setScanned] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [spawnError, setSpawnError] = useState("");
   function resetProgress() {
     setAreas([]);
     setScanned(0);
     setPaused(false);
     setMessage("");
+    setSpawnError("");
   }
   function selectPoint(coords: typeof point) {
     resetProgress();
@@ -336,16 +338,19 @@ export function TagEntry({
     if (!user || !game || !candidate || busy) return;
     const release = beginAction("spawn-player");
     if (!release) return;
+    setSpawnError("");
+    setMessage("");
     setBusy(true);
-    let signer: ReturnType<typeof openSpawnSigner> | undefined;
+    let signer: Awaited<ReturnType<typeof openSpawnSigner>> | undefined;
     try {
-      signer = openSpawnSigner(user.address);
+      signer = await openSpawnSigner(user.address);
       await spawnAt(user.address, game.dir, candidate, setMessage, signer.sign);
       setGame(undefined);
       setMessage("");
       enter({ dir: game.dir, round: game.round, home: candidate });
     } catch (e) {
-      failed(e);
+      setMessage("");
+      setSpawnError(e instanceof Error ? e.message : String(e));
     } finally {
       signer?.close();
       release();
@@ -490,6 +495,7 @@ export function TagEntry({
                   </strong>
                 )}
                 <span role="status">{message}</span>
+                {spawnError && <small role="alert">{spawnError}</small>}
                 <SpawnActions>
                   {candidate && (
                     <SpawnAction
@@ -511,6 +517,7 @@ export function TagEntry({
                     onClick={() => {
                       setCandidate(undefined);
                       setMessage("");
+                      setSpawnError("");
                       setPaused(search);
                       setSearch(!search);
                     }}
