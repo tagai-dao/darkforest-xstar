@@ -344,6 +344,60 @@ const WalletDetails = styled.dl`
   }
 `;
 
+const StakedScoreValue = styled.span`
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+`;
+
+const StakeHint = styled.span`
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border: 1px solid #8edff3;
+  border-radius: 50%;
+  color: #8edff3;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: help;
+
+  &:focus-visible {
+    outline: 2px solid #8bdfff;
+    outline-offset: 1px;
+  }
+`;
+
+const StakeHintBubble = styled.span`
+  display: none;
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 3;
+  width: max-content;
+  max-width: 196px;
+  padding: 6px 8px;
+  border: 1px solid #47827f;
+  border-radius: 6px;
+  background: #143745;
+  color: #e6f4ff;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.45;
+  text-align: left;
+  white-space: normal;
+
+  ${StakeHint}:hover &,
+  ${StakeHint}:focus &,
+  ${StakeHint}:focus-visible & {
+    display: block;
+  }
+`;
+
 const WalletReadError = styled.div`
   color: #ffbe9f;
 `;
@@ -527,6 +581,13 @@ export function PublicGameStatus({
   const nftAvailability = currentRead?.nftAvailability;
   const showNftGuide =
     !ended && stakedNftId === null && nftAvailability === "unavailable";
+  // 待入池积分 = 游戏分数减去已入池积分。两边都读到后，才能判断是否提示质押。
+  const pendingScore =
+    reward && facts.score !== undefined
+      ? Math.max(0, facts.score - Number(reward.stakedScore) / 1000)
+      : undefined;
+  const showStakeHint = reward?.stakedScore === 0n && !!pendingScore;
+  const stakeHint = t("需要质押 NFT，才能进行 AIPRO 矿池挖矿。");
   let stakedNftLabel = "—";
   if (stakedNftId === null) stakedNftLabel = t("未质押");
   else if (stakedNftId !== undefined) stakedNftLabel = `#${stakedNftId}`;
@@ -919,15 +980,28 @@ export function PublicGameStatus({
                 {wallet ? formatNativeBalance(wallet.native) : "—"}
               </dd>
               <dt>{t("已入池积分")}</dt>
-              <dd>{reward ? formatUnits(reward.stakedScore, 3) : "—"}</dd>
+              <dd>
+                {reward ? (
+                  <StakedScoreValue>
+                    {formatUnits(reward.stakedScore, 3)}
+                    {showStakeHint ? (
+                      <StakeHint tabIndex={0} aria-label={stakeHint}>
+                        ?
+                        <StakeHintBubble role="tooltip">
+                          {stakeHint}
+                        </StakeHintBubble>
+                      </StakeHint>
+                    ) : null}
+                  </StakedScoreValue>
+                ) : (
+                  "—"
+                )}
+              </dd>
               <dt>{t("待入池积分")}</dt>
               <dd>
-                {reward && facts.score !== undefined
-                  ? Math.max(
-                      0,
-                      facts.score - Number(reward.stakedScore) / 1000,
-                    ).toLocaleString()
-                  : "—"}
+                {pendingScore === undefined
+                  ? "—"
+                  : pendingScore.toLocaleString()}
               </dd>
               <dt>{t("质押 NFT ID")}</dt>
               <dd>

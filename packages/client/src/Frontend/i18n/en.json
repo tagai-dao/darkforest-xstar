@@ -147,6 +147,7 @@
   "尚未确认 NFT 质押状态": "NFT stake status unavailable",
   "已入池积分": "Staked score",
   "待入池积分": "Unstaked score",
+  "需要质押 NFT，才能进行 AIPRO 矿池挖矿。": "Stake an NFT to mine in the AIPRO pool.",
   "复制质押指令": "Copy stake request",
   "复制取回指令": "Copy withdrawal request",
   "已复制 NFT 操作指令": "NFT request copied",
