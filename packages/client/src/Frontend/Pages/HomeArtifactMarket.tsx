@@ -1,19 +1,21 @@
-import { readMarket, type Offer } from "@backend/GameLogic/artifactMarket";
+import { type Offer, readMarket } from "@backend/GameLogic/artifactMarket";
 import { t } from "@frontend/i18n/locale";
 import { useMUD } from "@mud/MUDContext";
 import { useEffect, useRef, useState } from "react";
-import {
-  artifactCardStyle,
-  cardWidth,
-  cardGap,
-} from "../Components/artifactCardStyle";
 import { Link } from "react-router-dom";
 import styled, { keyframes } from "styled-components";
 import { formatEther, getAddress, zeroAddress } from "viem";
+
+import {
+  artifactCardStyle,
+  cardGap,
+  cardWidth,
+} from "../Components/artifactCardStyle";
 import {
   ownedArtifactName,
   ownedArtifactRarity,
 } from "../Components/ownedArtifacts";
+import { artifactNftImage } from "../Utils/artifactNftImage";
 
 const slide = keyframes`
  from {transform:translateX(0)}
@@ -262,7 +264,7 @@ function Carousel({ rows }: { rows: Offer[] }) {
                       tabIndex={extra ? -1 : 0}
                     >
                       <img
-                        src={`/artifact-art/${row.index}-${row.rarity}.png`}
+                        src={artifactNftImage(row.index, row.rarity)}
                         alt=""
                       />
                       <span className="detail">

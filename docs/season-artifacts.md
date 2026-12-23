@@ -4,7 +4,7 @@
 
 ## 配图
 
-上传提供的 CAR 文件并在 IPFS 上固定根目录。预期根 CID 为 `bafybeifxebnl22wfn6mca3f3c5kxdvtekwutcnto2vk45ynoxer35l2xda`。不要把 ZIP 本身作为图片上传。目录下有 20 张 PNG，文件名为 `类型编号-稀有度.png`。类型编号 1、4、5、6 分别对应粉红炸弹、布隆过滤器、虫洞、加农炮。稀有度从 1 到 5。上传后核对每张图与 `packages/client/public/artifact-art` 字节一致。目录 CID 已写入 ArtifactNFT.tokenURI，若换图必须在部署前更新 CID。游戏内图鉴使用同一批本地图片。
+神器立绘放在 `https://tiptag.oss-cn-shenzhen.aliyuncs.com/game/darkforest/artifact-nft/`。目录下有 20 张 PNG，文件名为 `类型编号-稀有度.png`。类型编号 1、4、5、6 分别对应粉红炸弹、布隆过滤器、虫洞、加农炮。稀有度从 1 到 5。发布前核对每张图与 `packages/client/public/artifact-art` 字节一致。市场、图鉴和首页市场卡片按链上类型和稀有度直接显示对应 CDN 图片。`ArtifactNFT.tokenURI` 暂不改动。
 
 ## 存取和结算
 

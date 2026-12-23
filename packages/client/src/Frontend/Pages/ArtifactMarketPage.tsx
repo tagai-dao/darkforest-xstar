@@ -1,9 +1,6 @@
-import { OrderSpinner } from "../Components/OrderSpinner";
-import { usePendingOrder } from "../Utils/useBrowserMode";
 import { tradeArtifactWithMainWallet } from "@backend/BrowserWallet/assetWalletActions";
-import { identity, localGame } from "@backend/BrowserWallet/tagai";
 import { describeOrderError } from "@backend/BrowserWallet/orderFailure";
-import { marketOrder, marketAction } from "./marketOrder";
+import { identity, localGame } from "@backend/BrowserWallet/tagai";
 import { marketSplit, type Offer } from "@backend/GameLogic/artifactMarket";
 import { copyText } from "@backend/GameLogic/moveOrder";
 import { t } from "@frontend/i18n/locale";
@@ -12,12 +9,12 @@ import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import styled from "styled-components";
 import {
+  type Address,
+  formatEther,
   getAddress,
   isAddress,
-  formatEther,
   parseEther,
   zeroAddress,
-  type Address,
 } from "viem";
 
 import {
@@ -27,10 +24,14 @@ import {
 } from "../Components/ArtifactMarket";
 import { DFPMark } from "../Components/DFPMark";
 import { ListButton, ListEmpty } from "../Components/GameListPanel";
+import { OrderSpinner } from "../Components/OrderSpinner";
 import {
   ownedArtifactName,
   ownedArtifactRarity,
 } from "../Components/ownedArtifacts";
+import { artifactNftImage } from "../Utils/artifactNftImage";
+import { usePendingOrder } from "../Utils/useBrowserMode";
+import { marketAction, marketOrder } from "./marketOrder";
 
 const Page = styled.main`
   position: fixed;
@@ -293,7 +294,7 @@ function Trade({
     ownedArtifactRarity(row.rarity) + " · " + ownedArtifactName(row.index, 0);
   return (
     <article>
-      <img src={`/artifact-art/${row.index}-${row.rarity}.png`} alt={name} />
+      <img src={artifactNftImage(row.index, row.rarity)} alt={name} />
       <strong>{name}</strong>
       <small>
         #{String(row.id)}{" "}
@@ -396,8 +397,16 @@ export function ArtifactMarketPage() {
         ? t("请先在游戏中的时空裂隙取出神器。")
         : t("有玩家挂单后，商品会显示在这里。")}
       <div className="samples">
-        {["1-3", "4-4", "5-2"].map((id) => (
-          <img key={id} alt="" src={`/artifact-art/${id}.png`} />
+        {[
+          [1, 3],
+          [4, 4],
+          [5, 2],
+        ].map(([index, rarity]) => (
+          <img
+            key={`${index}-${rarity}`}
+            alt=""
+            src={artifactNftImage(index, rarity)}
+          />
         ))}
       </div>
       <Link to={"/market/gallery" + hash}>{t("查看神器图鉴")} →</Link>
@@ -414,7 +423,7 @@ export function ArtifactMarketPage() {
           <Link to="/docs/overview">{t("游戏文档")} ↗</Link>
         </header>
         <div className="hero">
-          <img src="/artifact-art/6-5.png" alt="" />
+          <img src={artifactNftImage(6, 5)} alt="" />
           <b>DARK FOREST PUNK</b>
           <h1>{t("神器市场")}</h1>
           <p>

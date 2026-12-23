@@ -1,23 +1,25 @@
-import { OrderButton } from "@frontend/Components/OrderSpinner";
 import { artifactActionKey } from "@backend/BrowserWallet/assetWalletActions";
 import { localGame } from "@backend/BrowserWallet/tagai";
 import {
+  type Offer,
   PAGE_SIZE,
   readMarket,
-  type Offer,
 } from "@backend/GameLogic/artifactMarket";
 import { isLocatable } from "@df/gamelogic";
 import { PlanetType } from "@df/types";
+import { OrderButton } from "@frontend/Components/OrderSpinner";
 import { t } from "@frontend/i18n/locale";
 import { useMUD } from "@mud/MUDContext";
 import { type ReactNode, useEffect, useState } from "react";
 import styled from "styled-components";
-import { getAddress, type Address } from "viem";
+import { type Address, getAddress } from "viem";
+
 import { useUIManager } from "../Utils/AppHooks";
+import { artifactNftImage } from "../Utils/artifactNftImage";
+import { artifactCardStyle, cardGap, cardWidth } from "./artifactCardStyle";
+import { submitArtifactAction } from "./artifactOrders";
 import { ListButton, ListEmpty } from "./GameListPanel";
 import { ownedArtifactName, ownedArtifactRarity } from "./ownedArtifacts";
-import { artifactCardStyle, cardWidth, cardGap } from "./artifactCardStyle";
-import { submitArtifactAction } from "./artifactOrders";
 
 const Grid = styled.div`
   display: grid;
@@ -85,7 +87,7 @@ function DepositCard({
     <article>
       <img
         alt={ownedArtifactName(row.index, 0)}
-        src={`/artifact-art/${row.index}-${row.rarity}.png`}
+        src={artifactNftImage(row.index, row.rarity)}
       />
       <strong>
         {ownedArtifactRarity(row.rarity)} · {ownedArtifactName(row.index, 0)}
@@ -270,7 +272,7 @@ export function ArtifactGallery() {
     <Grid>
       {[1, 2, 3, 4, 5].flatMap((rarity) =>
         [1, 4, 5, 6].map((index) => {
-          const url = `/artifact-art/${index}-${rarity}.png`;
+          const url = artifactNftImage(index, rarity);
           const label =
             ownedArtifactRarity(rarity) + " · " + ownedArtifactName(index, 0);
           return (
