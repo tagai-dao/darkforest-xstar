@@ -15,7 +15,7 @@
 
 ## TagAI 本地出生签名
 
-DF 登录固定使用 `https://tagai.fun/bsc/account/login`。官方登录回调完成后，DF 校验账号和绑定地址并读取钱包类型。插件钱包自定义网络的 RPC 使用 `localhost` 地址。Privy 签名只允许使用由 `VITE_TAGAI_SPAWN_SIGNER_URL` 指定的官方 TagAI 页面，该页面尚未发布。
+DF 登录固定使用 `https://tagai.fun/bsc/account/login`。官方登录回调完成后，DF 校验账号和绑定地址并读取钱包类型。插件钱包自定义网络的 RPC 使用 `localhost` 地址。Privy 签名默认使用 TagAI 的 `/assets/df-transaction-review.html`。`VITE_TAGAI_SPAWN_SIGNER_URL` 可指定同源签名页。当前签名页接入的是本地测试局。
 
 首次开局分别确认玩家注册和出生两笔交易。登录时核对 TagAI 账号、绑定地址和钱包类型。用户发起链上操作时，DF 使用已选择的插件钱包，首次遇到多个插件时弹出选择。选中插件后，由该插件确认链上交易。Privy 账号打开官方 TagAI 签名页，官方页面发布前本地环境会提示该入口尚未接通。Agent 的自动签名继续走已授权代理。已有出生记录时，从原存档继续游玩。
 

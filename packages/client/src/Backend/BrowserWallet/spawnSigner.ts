@@ -22,6 +22,7 @@ import { chain } from "./session";
 import { identity, localGame, roundWorld } from "./tagai";
 
 const protocol = "df-game-sign-v1";
+const defaultTagAISignerUrl = "https://tagai.fun/assets/df-transaction-review.html";
 const approvalAbi = parseAbi([
   "function approve(address spender,uint256 amount) returns(bool)",
 ]);
@@ -29,9 +30,9 @@ const approvalAbi = parseAbi([
 export type SpawnSigner = (data: Hex) => Promise<void>;
 
 function openPrivySigner(player: Address) {
-  const configuredUrl = import.meta.env.VITE_TAGAI_SPAWN_SIGNER_URL;
-  if (!configuredUrl) throw Error(t("官方 TagAI Privy 签名入口尚未接通"));
-  const url = new URL(configuredUrl);
+  const url = new URL(
+    import.meta.env.VITE_TAGAI_SPAWN_SIGNER_URL || defaultTagAISignerUrl,
+  );
   if (url.origin !== "https://tagai.fun" || url.username || url.password)
     throw Error(t("官方 TagAI Privy 签名入口尚未接通"));
   const opened = window.open(url.href, "_blank", "popup,width=520,height=720");

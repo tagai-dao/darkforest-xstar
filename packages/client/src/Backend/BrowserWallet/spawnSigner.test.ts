@@ -116,19 +116,16 @@ it.each(["injected", "privy"] as const)(
 
 it("opens a signing page only on the official TagAI origin for Privy", async () => {
   fixture.walletType = "privy";
-  vi.stubEnv("VITE_TAGAI_SPAWN_SIGNER_URL", undefined);
-  await expect(openSpawnSigner(fixture.player)).rejects.toThrow("尚未接通");
-  expect(open).not.toHaveBeenCalled();
   vi.stubEnv(
     "VITE_TAGAI_SPAWN_SIGNER_URL",
-    "http://localhost:5173/assets/df-spawn-sign.html",
+    "http://localhost:5173/assets/df-transaction-review.html",
   );
   await expect(openSpawnSigner(fixture.player)).rejects.toThrow("尚未接通");
   expect(open).not.toHaveBeenCalled();
-  const url = "https://tagai.fun/assets/df-spawn-sign.html";
+  const url = "https://tagai.fun/assets/df-transaction-review.html";
   const close = vi.fn();
   open.mockReturnValue({ close });
-  vi.stubEnv("VITE_TAGAI_SPAWN_SIGNER_URL", url);
+  vi.stubEnv("VITE_TAGAI_SPAWN_SIGNER_URL", undefined);
   (await openSpawnSigner(fixture.player)).close();
   expect(open).toHaveBeenCalledWith(
     url,
@@ -156,7 +153,7 @@ it("settles a pending Privy signature when the trusted popup reports cancellatio
   fixture.walletType = "privy";
   vi.stubEnv(
     "VITE_TAGAI_SPAWN_SIGNER_URL",
-    "https://tagai.fun/assets/df-spawn-sign.html",
+    "https://tagai.fun/assets/df-transaction-review.html",
   );
   const popup = { closed: false, close: vi.fn(), postMessage: vi.fn() };
   const addEventListener = vi.fn();
