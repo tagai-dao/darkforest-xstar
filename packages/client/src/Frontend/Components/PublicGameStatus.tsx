@@ -344,6 +344,14 @@ const WalletDetails = styled.dl`
   }
 `;
 
+const WalletNftDetails = styled.dd`
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 2px 8px;
+`;
+
 const StakedScoreValue = styled.span`
   display: inline-flex;
   align-items: center;
@@ -1004,7 +1012,7 @@ export function PublicGameStatus({
                   : pendingScore.toLocaleString()}
               </dd>
               <dt>{t("质押 NFT ID")}</dt>
-              <dd>
+              <WalletNftDetails>
                 {showNftGuide ? (
                   <a
                     href="/docs/pool#nft"
@@ -1084,7 +1092,7 @@ export function PublicGameStatus({
                           : t("复制质押指令")}
                     </WalletAction>
                   ))}
-              </dd>
+              </WalletNftDetails>
             </WalletDetails>
             {currentRead?.failed && (
               <WalletReadError role="status">

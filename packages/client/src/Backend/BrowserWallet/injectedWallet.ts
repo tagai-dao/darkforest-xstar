@@ -16,6 +16,26 @@ export type InjectedWallet = {
   provider: InjectedProvider;
 };
 
+async function readWallet(
+  provider: InjectedProvider,
+  request: Parameters<InjectedProvider["request"]>[0],
+) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      provider.request(request),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(Error("插件钱包没有响应，请打开钱包并确认已解锁后重试")),
+          8000,
+        );
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function resolveInjectedWallet(
   wallets: readonly InjectedWallet[],
   player: Address,
@@ -35,23 +55,18 @@ export async function resolveInjectedWallet(
       typeof provider?.request === "function",
   );
   if (!providers.length) throw Error("浏览器未检测到插件钱包");
-  const authorized = await Promise.all(
-    providers.map(async (provider) => {
-      try {
-        return hasAddress(
-          await provider.request({ method: "eth_accounts" }),
-          player,
-        );
-      } catch {
-        return false;
-      }
-    }),
-  );
-  const connected =
-    preferred && authorized[providers.indexOf(preferred)]
-      ? preferred
-      : undefined;
-  if (connected) return connected;
+  const isAuthorized = async (provider: InjectedProvider) => {
+    try {
+      return hasAddress(
+        await readWallet(provider, { method: "eth_accounts" }),
+        player,
+      );
+    } catch {
+      return false;
+    }
+  };
+  if (preferred && (await isAuthorized(preferred))) return preferred;
+  const authorized = await Promise.all(providers.map(isAuthorized));
   const choices = providers.map((provider) => {
     const wallet = wallets.find((item) => item.provider === provider);
     return {
@@ -198,7 +213,7 @@ export async function checkInjectedAddress(
   connect = false,
 ) {
   if (connect) {
-    const existing = await provider.request({ method: "eth_accounts" });
+    const existing = await readWallet(provider, { method: "eth_accounts" });
     if (
       Array.isArray(existing) &&
       existing.length &&
@@ -222,9 +237,9 @@ export async function checkInjectedAddress(
       }
     }
   }
-  const accounts = await provider.request({
-    method: connect ? "eth_requestAccounts" : "eth_accounts",
-  });
+  const accounts = connect
+    ? await provider.request({ method: "eth_requestAccounts" })
+    : await readWallet(provider, { method: "eth_accounts" });
   if (!hasAddress(accounts, player))
     throw Error("请在插件钱包选择与 TagAI 账号绑定的地址 " + player);
 }
@@ -250,7 +265,7 @@ export async function sendInjectedTransaction(
   checkIdentity: () => void,
 ): Promise<Hex> {
   const chainId = toHex(foundry.id);
-  const current = () => provider.request({ method: "eth_chainId" });
+  const current = () => readWallet(provider, { method: "eth_chainId" });
   const switchChain = () =>
     provider.request({
       method: "wallet_switchEthereumChain",
@@ -285,7 +300,7 @@ export async function sendInjectedTransaction(
   }
   if ((await current()) !== chainId) throw Error("插件钱包未切换到 DF 本地链");
   const block = await chain.getBlock();
-  const walletBlock = await provider.request({
+  const walletBlock = await readWallet(provider, {
     method: "eth_getBlockByNumber",
     params: [toHex(block.number), false],
   });

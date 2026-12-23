@@ -17,6 +17,7 @@ import {
 import { bsc } from "viem/chains";
 import {
   buySeasonNft,
+  quoteSeasonNft,
   readSeasonNftAvailability,
   guildWithMainWallet,
   moveArtifactWithMainWallet,
@@ -364,56 +365,57 @@ it.each([
   },
 );
 
-it("pins the NFT purchase quote and rechecks the selected inventory before paying", async () => {
-  const registry = "0x6666666666666666666666666666666666666666";
-  const nftReads: Array<[string, string, unknown[]?]> = [
-    [registry, "handleOf", [wallet.player]],
-    [system, "remainingPaidMints"],
-    [system, "ammVault"],
-    [system, "balanceOf", [wallet.player]],
-  ];
-  const vaultReads: Array<[string, string, unknown[]?]> = [
-    [pool, "tokensPerNFT"],
-    [pool, "quoteNormalNativeFee"],
-    [pool, "inventoryCount"],
-    [pool, "oldestTokenId"],
-    [token, "balanceOf", [wallet.player]],
-    [token, "allowance", [wallet.player, pool]],
-  ];
-  rpc.getBlock
-    .mockResolvedValueOnce({ number: 100n })
-    .mockResolvedValueOnce({ number: 101n });
-  rpc.multicall
-    .mockResolvedValueOnce(["", 8n, pool, 0n])
-    .mockResolvedValueOnce([100n, 3n, 1n, 7n, 100n, 100n])
-    .mockResolvedValueOnce(["", 8n, pool, 0n])
-    .mockResolvedValueOnce([100n, 3n, 1n, 7n, 100n, 100n]);
-  vi.stubGlobal("confirm", () => true);
-  try {
-    await expect(
-      buySeasonNft(
-        {
-          send: wallet.send,
-          close: wallet.close,
-          sign: vi.fn(),
-          approveToken: wallet.approveToken,
-        },
-        wallet.player,
-        system,
-        registry,
-        token,
-      ),
-    ).resolves.toBe(true);
-  } finally {
-    vi.unstubAllGlobals();
-  }
-  expectBatch(0, 100n, nftReads);
-  expectBatch(1, 100n, vaultReads);
-  expectBatch(2, 101n, nftReads);
-  expectBatch(3, 101n, vaultReads);
-  expect(wallet.send).toHaveBeenCalledOnce();
-  expectSend(0, pool, "buyNextNFT", undefined, 3n);
-});
+it.each([false, true])(
+  "pins the NFT quote and rechecks inventory before paying (changed=%s)",
+  async (changed) => {
+    const registry = "0x6666666666666666666666666666666666666666";
+    const nftReads: Array<[string, string, unknown[]?]> = [
+      [registry, "handleOf", [wallet.player]],
+      [system, "remainingPaidMints"],
+      [system, "ammVault"],
+      [system, "balanceOf", [wallet.player]],
+    ];
+    const vaultReads: Array<[string, string, unknown[]?]> = [
+      [pool, "tokensPerNFT"],
+      [pool, "quoteNormalNativeFee"],
+      [pool, "inventoryCount"],
+      [pool, "oldestTokenId"],
+      [token, "balanceOf", [wallet.player]],
+      [token, "allowance", [wallet.player, pool]],
+    ];
+    rpc.getBlock
+      .mockResolvedValueOnce({ number: 100n })
+      .mockResolvedValueOnce({ number: 101n });
+    rpc.multicall
+      .mockResolvedValueOnce(["", 8n, pool, 0n])
+      .mockResolvedValueOnce([100n, 3n, 1n, 7n, 100n, 100n])
+      .mockResolvedValueOnce(["", 8n, pool, 0n])
+      .mockResolvedValueOnce([100n, 3n, 1n, changed ? 8n : 7n, 100n, 100n]);
+    const quote = await quoteSeasonNft(wallet.player, system, registry, token);
+    expect(wallet.send).not.toHaveBeenCalled();
+    const result = buySeasonNft(
+      {
+        send: wallet.send,
+        close: wallet.close,
+        sign: vi.fn(),
+        approveToken: wallet.approveToken,
+      },
+      wallet.player,
+      system,
+      registry,
+      token,
+      quote,
+    );
+    if (changed) await expect(result).rejects.toThrow("NFT 报价或库存已变化");
+    else await expect(result).resolves.toBeUndefined();
+    expectBatch(0, 100n, nftReads);
+    expectBatch(1, 100n, vaultReads);
+    expectBatch(2, 101n, nftReads);
+    expectBatch(3, 101n, vaultReads);
+    expect(wallet.send).toHaveBeenCalledTimes(changed ? 0 : 1);
+    if (!changed) expectSend(0, pool, "buyNextNFT", undefined, 3n);
+  },
+);
 
 it("keeps only the selected silver purchase pending while the wallet awaits approval and unlocks on rejection", async () => {
   const quote = [

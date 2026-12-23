@@ -1,7 +1,6 @@
 import { resourceToHex } from "@latticexyz/common";
 import {
   encodeFunctionData,
-  formatEther,
   getAddress,
   parseAbi,
   sliceHex,
@@ -496,106 +495,108 @@ export async function readSeasonNftAvailability(
   return stock > 0n ? "available" : "unavailable";
 }
 
+export async function quoteSeasonNft(
+  player: Address,
+  nft: Address,
+  registry: Address,
+  token: Address,
+) {
+  const { fixed } = await mainWalletSnapshot();
+  const { held, mint, vault } = await readSeasonNftRoutes(
+    chain,
+    fixed,
+    player,
+    nft,
+    registry,
+  );
+  if (held > 0n) throw Error("主钱包已持有本局 NFT，请直接质押");
+  const target = mint ? nft : vault;
+  if (target === zeroAddress) throw Error("当前没有可购买的本局 NFT");
+  const [cost, fee, stock, id, balance, allowance] = await chain.multicall({
+    ...fixed,
+    contracts: [
+      mint
+        ? {
+            address: nft,
+            abi: seasonNftAbi,
+            functionName: "communityTokenPrice",
+          }
+        : { address: vault, abi: ammAbi, functionName: "tokensPerNFT" },
+      mint
+        ? { address: nft, abi: seasonNftAbi, functionName: "nativePrice" }
+        : {
+            address: vault,
+            abi: ammAbi,
+            functionName: "quoteNormalNativeFee",
+          },
+      mint
+        ? {
+            address: nft,
+            abi: seasonNftAbi,
+            functionName: "remainingPaidMints",
+          }
+        : { address: vault, abi: ammAbi, functionName: "inventoryCount" },
+      mint
+        ? {
+            address: nft,
+            abi: seasonNftAbi,
+            functionName: "remainingPaidMints",
+          }
+        : { address: vault, abi: ammAbi, functionName: "oldestTokenId" },
+      {
+        address: token,
+        abi: spendingAbi,
+        functionName: "balanceOf",
+        args: [player],
+      },
+      {
+        address: token,
+        abi: spendingAbi,
+        functionName: "allowance",
+        args: [player, target],
+      },
+    ],
+  });
+  if (!stock) throw Error("本局 NFT 暂无可购买库存");
+  if (balance < cost) throw Error("购买 NFT 的游戏代币余额不足");
+  return { mint, target, cost, fee, id, allowance };
+}
+
+type SeasonNftQuote = Awaited<ReturnType<typeof quoteSeasonNft>>;
+
 export async function buySeasonNft(
   signer: GameSigner,
   player: Address,
   nft: Address,
   registry: Address,
   token: Address,
+  approvedQuote: SeasonNftQuote,
 ) {
-  async function quote() {
-    const { fixed } = await mainWalletSnapshot();
-    const { held, mint, vault } = await readSeasonNftRoutes(
-      chain,
-      fixed,
-      player,
-      nft,
-      registry,
-    );
-    if (held > 0n) throw Error("主钱包已持有本局 NFT，请直接质押");
-    const target = mint ? nft : vault;
-    if (target === zeroAddress) throw Error("当前没有可购买的本局 NFT");
-    const [cost, fee, stock, id, balance, allowance] = await chain.multicall({
-      ...fixed,
-      contracts: [
-        mint
-          ? {
-              address: nft,
-              abi: seasonNftAbi,
-              functionName: "communityTokenPrice",
-            }
-          : { address: vault, abi: ammAbi, functionName: "tokensPerNFT" },
-        mint
-          ? { address: nft, abi: seasonNftAbi, functionName: "nativePrice" }
-          : {
-              address: vault,
-              abi: ammAbi,
-              functionName: "quoteNormalNativeFee",
-            },
-        mint
-          ? {
-              address: nft,
-              abi: seasonNftAbi,
-              functionName: "remainingPaidMints",
-            }
-          : { address: vault, abi: ammAbi, functionName: "inventoryCount" },
-        mint
-          ? {
-              address: nft,
-              abi: seasonNftAbi,
-              functionName: "remainingPaidMints",
-            }
-          : { address: vault, abi: ammAbi, functionName: "oldestTokenId" },
-        {
-          address: token,
-          abi: spendingAbi,
-          functionName: "balanceOf",
-          args: [player],
-        },
-        {
-          address: token,
-          abi: spendingAbi,
-          functionName: "allowance",
-          args: [player, target],
-        },
-      ],
-    });
-    if (!stock) throw Error("本局 NFT 暂无可购买库存");
-    if (balance < cost) throw Error("购买 NFT 的游戏代币余额不足");
-    return { mint, target, cost, fee, id, allowance };
-  }
-  const first = await quote();
-  if (
-    !confirm(
-      (first.mint ? "铸造" : "购买") +
-        "一枚本局 NFT？需支付 " +
-        formatEther(first.cost) +
-        " 游戏代币及 " +
-        formatEther(first.fee) +
-        " 原生币费用。",
+  async function recheck() {
+    const current = await quoteSeasonNft(player, nft, registry, token);
+    if (
+      current.target !== approvedQuote.target ||
+      current.mint !== approvedQuote.mint ||
+      (!current.mint && current.id !== approvedQuote.id) ||
+      current.cost !== approvedQuote.cost ||
+      current.fee !== approvedQuote.fee
     )
-  )
-    return false;
-  if (first.allowance < first.cost) {
+      throw Error("NFT 报价或库存已变化，请重新确认");
+    return current;
+  }
+  let current = await recheck();
+  if (current.allowance < current.cost) {
     await signer.send(
       token,
       encodeFunctionData({
         abi: spendingAbi,
         functionName: "approve",
-        args: [first.target, first.cost],
+        args: [current.target, current.cost],
       }),
     );
+    current = await recheck();
+    if (current.allowance < current.cost) throw Error("NFT 购买授权额度不足");
   }
-  const current = await quote();
-  if (
-    current.target !== first.target ||
-    current.mint !== first.mint ||
-    (!current.mint && current.id !== first.id) ||
-    current.cost !== first.cost ||
-    current.fee !== first.fee ||
-    current.allowance < current.cost
-  )
-    throw Error("NFT 报价或库存已变化，请重新确认");
   const data = current.mint
     ? encodeFunctionData({
         abi: seasonNftAbi,
@@ -604,5 +605,4 @@ export async function buySeasonNft(
       })
     : encodeFunctionData({ abi: ammAbi, functionName: "buyNextNFT" });
   await signer.send(current.target, data, current.fee);
-  return true;
 }

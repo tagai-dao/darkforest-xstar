@@ -260,3 +260,19 @@ it("still requires exact calldata for a normal game signer request", async () =>
     signer.send(token, approval(silverSystem, 800n)),
   ).rejects.toThrow("与本局请求不匹配");
 });
+
+it("reports an unresponsive wallet before requesting a signature", async () => {
+  vi.useFakeTimers();
+  try {
+    const request = vi.fn(() => new Promise(() => {}));
+    const signer = openSpawnSigner(fixture.player, { request });
+    const rejected = expect(signer.sign(fixture.data)).rejects.toThrow(
+      "插件钱包没有响应",
+    );
+    await vi.advanceTimersByTimeAsync(8000);
+    await rejected;
+    expect(request).toHaveBeenCalledExactlyOnceWith({ method: "eth_chainId" });
+  } finally {
+    vi.useRealTimers();
+  }
+});
