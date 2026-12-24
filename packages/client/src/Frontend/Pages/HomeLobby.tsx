@@ -446,7 +446,7 @@ export function HomeLobby({
                       <dd>{nft.maxSupply ?? t("暂无数据")}</dd>
                       <dt>{t("已发行")}</dt>
                       <dd>{nft.minted ?? t("暂无数据")}</dd>
-                      <dt>{t("铸造 1 枚")}</dt>
+                      <dt>{t("铸造价格")}</dt>
                       <dd>{nft.mintPrice ?? t("暂无报价")}</dd>
                     </Details>
                     {chainId === 56 && (
