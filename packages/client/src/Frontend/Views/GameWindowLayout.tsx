@@ -563,27 +563,32 @@ const MapFooter = styled.div`
   bottom: 12px;
   inset-inline: 16px;
   z-index: 6;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 232px minmax(0, 1fr);
-  align-items: end;
-  gap: 8px 12px;
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
   pointer-events: none;
 
+  /* 宽屏给右侧星球面板留空，记录和坐标都停在它左边。 */
+  @media (min-width: 900px) {
+    padding-right: 328px;
+  }
+
   > section {
-    grid-column: 1;
+    flex: 0 1 auto;
+    min-width: 0;
     max-width: 100%;
   }
 
   > :last-child {
-    grid-column: 2;
-    justify-self: center;
+    flex: none;
   }
 
   @media (max-width: 899px) {
-    grid-template-columns: minmax(0, 1fr);
+    flex-direction: column;
+    align-items: flex-start;
 
-    > :last-child {
-      grid-column: 1;
+    > section {
+      max-width: 100%;
     }
   }
 `;

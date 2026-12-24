@@ -35,15 +35,15 @@ const COLLAPSED_ROWS = 3;
 const List = styled.section<{ $open: boolean }>`
   pointer-events: auto;
   box-sizing: border-box;
-  width: min(${({ $open }) => ($open ? 700 : 540)}px, calc(100vw - 86px));
+  /* 收起保持原来的窄条；展开按最长一行撑开，再由底部剩余宽度封顶。 */
+  width: ${({ $open }) => ($open ? "max-content" : "min(540px, 100%)")};
+  /* 展开后至少保持收起宽度；窗口不够时允许收缩，把坐标留在屏幕里。 */
+  min-width: ${({ $open }) => ($open ? "min(540px, 100%)" : "0")};
+  max-width: 100%;
   overflow: hidden;
   ${mapPanel}
   font-size: 12px;
   line-height: 1.55;
-
-  @media (min-width: 760px) {
-    max-width: calc(100vw - 370px);
-  }
 `;
 
 const Header = styled.header`
@@ -101,20 +101,25 @@ const Toggle = styled.button<{ $open: boolean }>`
 
 const Scroller = styled.div<{ $open: boolean }>`
   max-height: ${({ $open }) => ($open ? "min(46dvh, 520px)" : "none")};
+  overflow-x: ${({ $open }) => ($open ? "auto" : "hidden")};
   overflow-y: ${({ $open }) => ($open ? "auto" : "hidden")};
   scrollbar-width: thin;
   scrollbar-color: #3a536e transparent;
   overscroll-behavior: contain;
 `;
 
-const Row = styled.div`
+const Row = styled.div<{ $open: boolean }>`
   display: grid;
-  grid-template-columns: 88px minmax(0, 1fr);
+  grid-template-columns: ${({ $open }) =>
+    $open ? "88px max-content" : "88px minmax(0, 1fr)"};
   align-items: baseline;
   gap: 8px;
   min-height: 34px;
   padding: 7px 12px;
   box-sizing: border-box;
+  /* 展开后整行按内容拉宽，列表被窗口卡住时仍能横向滚到行尾。 */
+  width: ${({ $open }) => ($open ? "max-content" : "auto")};
+  min-width: 100%;
 
   & + & {
     border-top: 1px solid rgb(125 163 203 / 14%);
@@ -123,11 +128,6 @@ const Row = styled.div`
   &:hover,
   &:focus-within {
     background: rgb(114 168 219 / 8%);
-  }
-
-  @media (max-width: 480px) {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 2px;
   }
 `;
 
@@ -140,15 +140,17 @@ const DateLabel = styled.span`
 `;
 
 const ActionText = styled.div<{ $open: boolean }>`
-  min-width: 0;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
   ${({ $open }) =>
-    !$open &&
-    `
-      overflow: hidden;
-      white-space: nowrap;
-      text-overflow: ellipsis;
-    `}
+    $open
+      ? `
+          min-width: max-content;
+        `
+      : `
+          min-width: 0;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        `}
 `;
 
 const actionTone = {
@@ -474,7 +476,7 @@ export function ActionHistory({
                   )
                 : 0;
             return (
-              <Row key={startIndex + index}>
+              <Row key={startIndex + index} $open={open}>
                 <DateLabel title={action.time}>
                   {formatActionTime(action.time)}
                 </DateLabel>

@@ -9,6 +9,7 @@ import UIEmitter, { UIEmitterEvent } from "../Utils/UIEmitter";
 
 const Readout = styled.div`
   ${mapPanel}
+  pointer-events: auto;
   padding: 5px 12px;
   border-radius: 9px;
   font-size: 12px;
