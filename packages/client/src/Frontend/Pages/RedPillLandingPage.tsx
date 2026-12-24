@@ -3,6 +3,10 @@ import {
   identity,
   runLocalGameClock,
 } from "@backend/BrowserWallet/tagai";
+import {
+  areaExploration,
+  readExplorationArea,
+} from "@backend/Save/ExplorationArea";
 import { explore, type GameFolder } from "@backend/Save/BrowserRound";
 import { PairBrowser } from "../Components/BrowserWallet";
 import {
@@ -2043,6 +2047,15 @@ export function RedPillLandingPage() {
         localStorage.getItem("df.exploration") || "{}",
       );
       if (settings.paused) return;
+      const player = gameManager.getAccount();
+      const area =
+        settings.pattern === areaExploration && player
+          ? readExplorationArea(
+              { chainId: 31337, world: gameManager.getContractAddress() },
+              player,
+            )
+          : undefined;
+      if (settings.pattern === areaExploration && !area) return;
       stop = explore(
         browserGame!,
         settings.pattern === "宇宙中心" ? { x: 0, y: 0 } : home,
@@ -2056,6 +2069,11 @@ export function RedPillLandingPage() {
         {
           innerRadius: () => gameManager.getInnerRadius(),
           outerRadius: gameManager.getWorldRadius(),
+          area,
+          onAreaComplete: () =>
+            UIEmitter.getInstance().emit(
+              UIEmitterEvent.ExplorationAreaComplete,
+            ),
           hasChunk: (chunk) =>
             gameManager.persistentChunkStore.hasMinedChunk(chunk),
         },

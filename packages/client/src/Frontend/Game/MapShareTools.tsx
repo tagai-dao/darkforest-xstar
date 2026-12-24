@@ -12,6 +12,11 @@ import {
 import styled from "styled-components";
 
 import type { GameManager } from "../../Backend/GameLogic/GameManager";
+import {
+  areaExploration,
+  explorationAreaKey,
+  explorationChunkSize,
+} from "@backend/Save/ExplorationArea";
 import type { GameId } from "../../Backend/Save/GameSave";
 import {
   type MapBounds,
@@ -109,6 +114,7 @@ function canvasPoint(event: PointerEvent<HTMLDivElement>): CanvasCoords {
 export function MapShareTools({
   children,
   game,
+  player,
   manager,
   mapReady,
   onReturnHome,
@@ -116,12 +122,13 @@ export function MapShareTools({
 }: {
   children: ReactNode;
   game: GameId;
+  player?: string;
   manager: Pick<GameManager, "chunksNear" | "importSharedChunks">;
   mapReady: boolean;
   onReturnHome?: () => void;
   onSelectionChange: (selecting: boolean) => void;
 }) {
-  const [selecting, setSelecting] = useState(false);
+  const [selecting, setSelecting] = useState<"share" | "explore">();
   const [selection, setSelection] = useState<Selection>();
   const [dragBox, setDragBox] = useState<Drag>();
   const [notice, setNotice] = useState("");
@@ -135,12 +142,12 @@ export function MapShareTools({
   };
 
   useEffect(() => {
-    onSelectionChange(selecting);
+    onSelectionChange(!!selecting);
     if (!selecting) return;
     const cancel = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       event.preventDefault();
-      setSelecting(false);
+      setSelecting(undefined);
       setSelection(undefined);
       setNotice("");
       drag.current = undefined;
@@ -177,18 +184,47 @@ export function MapShareTools({
     clearDrag();
     if (Math.abs(start.x - end.x) < 4 || Math.abs(start.y - end.y) < 4) return;
     const viewport = Viewport.getInstance();
+    const chunkSize =
+      selecting === "explore" ? explorationChunkSize : MIN_CHUNK_SIZE;
     const bounds = sharedMapBounds(
       viewport.canvasToWorldCoords(start),
       viewport.canvasToWorldCoords(end),
+      chunkSize,
     );
     if (bounds.left >= bounds.right || bounds.bottom >= bounds.top) {
       setNotice(
         t(
           "选区需要至少包含一个完整的 {0} × {1} 地图区块。",
-          MIN_CHUNK_SIZE,
-          MIN_CHUNK_SIZE,
+          chunkSize,
+          chunkSize,
         ),
       );
+      return;
+    }
+    if (selecting === "explore" && player) {
+      try {
+        const settings = JSON.parse(
+          localStorage.getItem("df.exploration") || "{}",
+        );
+        localStorage.setItem(
+          explorationAreaKey(game, player),
+          JSON.stringify(bounds),
+        );
+        localStorage.setItem(
+          "df.exploration",
+          JSON.stringify({
+            ...settings,
+            pattern: areaExploration,
+            paused: false,
+          }),
+        );
+      } catch {
+        setNotice(t("无法保存探索选区，请重试。"));
+        return;
+      }
+      setSelecting(undefined);
+      setNotice(t("已开始从选区中心探索。"));
+      window.dispatchEvent(new Event("df-explore"));
       return;
     }
     const { left, bottom, right, top } = bounds;
@@ -227,7 +263,7 @@ export function MapShareTools({
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    setSelecting(false);
+    setSelecting(undefined);
     setSelection(undefined);
     setNotice(t("已导出地图文件。"));
   };
@@ -270,21 +306,38 @@ export function MapShareTools({
     const emitter = UIEmitter.getInstance();
     const share = () => {
       setNotice("");
-      setSelecting(true);
+      setSelecting("share");
+    };
+    const selectArea = () => {
+      if (!player) return;
+      setNotice("");
+      setSelecting("explore");
     };
     const pickFile = () => input.current?.click();
     emitter.on(UIEmitterEvent.ShareMap, share);
+    emitter.on(UIEmitterEvent.SelectExplorationArea, selectArea);
     emitter.on(UIEmitterEvent.ImportMap, pickFile);
     return () => {
       emitter.off(UIEmitterEvent.ShareMap, share);
+      emitter.off(UIEmitterEvent.SelectExplorationArea, selectArea);
       emitter.off(UIEmitterEvent.ImportMap, pickFile);
     };
-  }, [mapReady, selecting, importing]);
+  }, [mapReady, player, selecting, importing]);
+  useEffect(() => {
+    const emitter = UIEmitter.getInstance();
+    const complete = () => setNotice(t("指定区域探索已完成。"));
+    emitter.on(UIEmitterEvent.ExplorationAreaComplete, complete);
+    return () => {
+      emitter.off(UIEmitterEvent.ExplorationAreaComplete, complete);
+    };
+  }, []);
   return (
     <>
       {selecting && (
         <DragSurface
-          aria-label={t("地图分享选区")}
+          aria-label={t(
+            selecting === "explore" ? "地图探索选区" : "地图分享选区",
+          )}
           onPointerDown={beginDrag}
           onPointerMove={moveDrag}
           onPointerUp={finishDrag}
@@ -314,18 +367,20 @@ export function MapShareTools({
           <GameToolbarLink to="/docs/overview">{t("文档")}</GameToolbarLink>
           {selecting && (
             <>
-              <ExportButton
-                type="button"
-                disabled={!selection?.chunks.length}
-                onClick={exportMap}
-              >
-                {t("导出地图")}
-              </ExportButton>
+              {selecting === "share" && (
+                <ExportButton
+                  type="button"
+                  disabled={!selection?.chunks.length}
+                  onClick={exportMap}
+                >
+                  {t("导出地图")}
+                </ExportButton>
+              )}
               <GameToolbarButton
                 type="button"
                 onClick={() => {
                   clearDrag();
-                  setSelecting(false);
+                  setSelecting(undefined);
                   setSelection(undefined);
                   setNotice("");
                 }}
@@ -346,10 +401,15 @@ export function MapShareTools({
         {(notice || selecting) && (
           <Notice role="status" aria-live="polite">
             {notice ||
-              t(
-                "拖动鼠标框选地图，边缘按 {0} 单位区块向内对齐。",
-                MIN_CHUNK_SIZE,
-              )}
+              (selecting === "explore"
+                ? t(
+                    "拖动鼠标框选探索区域，松开后开始探索。边缘按 {0} 单位区块向内对齐。",
+                    explorationChunkSize,
+                  )
+                : t(
+                    "拖动鼠标框选地图，边缘按 {0} 单位区块向内对齐。",
+                    MIN_CHUNK_SIZE,
+                  ))}
           </Notice>
         )}
         <div hidden={selecting}>{children}</div>

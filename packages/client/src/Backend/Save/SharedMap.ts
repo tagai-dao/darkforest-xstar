@@ -26,11 +26,12 @@ export type MapBounds = {
 export function sharedMapBounds(
   start: WorldCoords,
   end: WorldCoords,
+  chunkSize = MIN_CHUNK_SIZE,
 ): MapBounds {
   const lower = (a: number, b: number) =>
-    Math.ceil(Math.min(a, b) / MIN_CHUNK_SIZE) * MIN_CHUNK_SIZE + 0;
+    Math.ceil(Math.min(a, b) / chunkSize) * chunkSize + 0;
   const upper = (a: number, b: number) =>
-    Math.floor(Math.max(a, b) / MIN_CHUNK_SIZE) * MIN_CHUNK_SIZE;
+    Math.floor(Math.max(a, b) / chunkSize) * chunkSize + 0;
   return {
     left: lower(start.x, end.x),
     bottom: lower(start.y, end.y),

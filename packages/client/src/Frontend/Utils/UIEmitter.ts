@@ -20,6 +20,8 @@ export const enum UIEmitterEvent {
   GamePlanetSelected = "GamePlanetSelected",
   CenterPlanet = "CenterPlanet",
   ShareMap = "ShareMap",
+  SelectExplorationArea = "SelectExplorationArea",
+  ExplorationAreaComplete = "ExplorationAreaComplete",
   ImportMap = "ImportMap",
   OpenWalletSettings = "OpenWalletSettings",
   WindowResize = "WindowResize",

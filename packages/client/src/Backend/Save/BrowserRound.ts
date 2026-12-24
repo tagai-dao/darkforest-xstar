@@ -25,6 +25,12 @@ import {
 import { toPersistedChunk } from "../Miner/ChunkUtils";
 import { openDB } from "idb";
 import { gameFolderName, walletFolderName } from "./GameSave";
+import {
+  areaExploration,
+  explorationChunkSize,
+  spiralInArea,
+} from "./ExplorationArea";
+import type { MapBounds } from "./SharedMap";
 
 const abi = parseAbi([
   "function getRecord(bytes32,bytes32[]) view returns(bytes,bytes32,bytes)",
@@ -357,6 +363,8 @@ type ExplorationBounds = {
   innerRadius: () => number;
   outerRadius: number;
   hasChunk: (chunk: Rectangle) => boolean;
+  area?: MapBounds;
+  onAreaComplete?: () => void;
 };
 
 export function isExplorableChunk(
@@ -398,8 +406,13 @@ export function explore(
       : pattern === "向中心探索"
         ? TowardsCenterPattern
         : SpiralPattern;
-  const route = new Pattern(center, 32);
-  let next = route.fromChunk,
+  const area = pattern === areaExploration ? bounds?.area : undefined;
+  if (pattern === areaExploration && !area) return () => {};
+  const areaRoute = area && spiralInArea(area);
+  const route = new Pattern(center, explorationChunkSize);
+  let next: Rectangle | undefined = areaRoute
+      ? areaRoute.next().value || undefined
+      : route.fromChunk,
     stopped = false,
     count = 0;
   const workers: Worker[] = [];
@@ -427,7 +440,10 @@ export function explore(
   }
   let issued = 0,
     completed = 0;
-  const finished = new Map<number, typeof next>();
+  const finished = new Map<number, Rectangle>();
+  let retired = 0;
+  const advance = (chunk: Rectangle) =>
+    areaRoute ? areaRoute.next().value || undefined : route.nextChunk(chunk);
   const stop = () => {
     stopped = true;
     workers.forEach((w) => w.terminate());
@@ -435,13 +451,14 @@ export function explore(
   let writing = Promise.resolve();
   const issue = async (worker: Worker) => {
     let skipped = 0;
-    while (bounds && !stopped) {
+    while (bounds && !stopped && next) {
       const { x, y } = next.bottomLeft;
       if (
+        !areaRoute &&
         Math.max(Math.abs(x - center.x), Math.abs(y - center.y)) >
-        bounds.outerRadius +
-          Math.max(Math.abs(center.x), Math.abs(center.y)) +
-          next.sideLength
+          bounds.outerRadius +
+            Math.max(Math.abs(center.x), Math.abs(center.y)) +
+            next.sideLength
       )
         return;
       if (
@@ -449,11 +466,16 @@ export function explore(
         !bounds.hasChunk(next)
       )
         break;
-      next = route.nextChunk(next);
+      next = advance(next);
       if (++skipped % 256 === 0)
         await new Promise<void>((resolve) => setTimeout(resolve, 0));
     }
     if (stopped) return;
+    if (!next) {
+      worker.terminate();
+      if (++retired === cores) bounds?.onAreaComplete?.();
+      return;
+    }
     worker.postMessage(
       JSON.stringify({
         ...game.round.map,
@@ -463,7 +485,7 @@ export function explore(
         jobId: issued++,
       }),
     );
-    next = route.nextChunk(next);
+    next = advance(next);
   };
   for (let i = 0; i < cores; i++) {
     const worker = new Worker(

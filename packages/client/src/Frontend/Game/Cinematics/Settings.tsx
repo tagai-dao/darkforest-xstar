@@ -1,3 +1,4 @@
+import { areaExploration } from "@backend/Save/ExplorationArea";
 import { localGame } from "@backend/BrowserWallet/tagai";
 import UIEmitter, { UIEmitterEvent } from "../../Utils/UIEmitter";
 import { WalletSettings } from "../../Components/BrowserWallet";
@@ -302,7 +303,12 @@ function MapSettings({ close }: { close: () => void }) {
     update(value);
     window.dispatchEvent(new Event("df-explore"));
   }
-  function start(event: UIEmitterEvent.ShareMap | UIEmitterEvent.ImportMap) {
+  function start(
+    event:
+      | UIEmitterEvent.ShareMap
+      | UIEmitterEvent.ImportMap
+      | UIEmitterEvent.SelectExplorationArea,
+  ) {
     close();
     UIEmitter.getInstance().emit(event);
   }
@@ -329,15 +335,27 @@ function MapSettings({ close }: { close: () => void }) {
               value={settings.pattern}
               onChange={(e) => change({ pattern: e.target.value })}
             >
-              {["螺旋探索", "稀疏探索", "向中心探索", "宇宙中心"].map(
-                (name) => (
-                  <option value={name} key={name}>
-                    {t(name)}
-                  </option>
-                ),
-              )}
+              {[
+                "螺旋探索",
+                "稀疏探索",
+                "向中心探索",
+                "宇宙中心",
+                areaExploration,
+              ].map((name) => (
+                <option value={name} key={name}>
+                  {t(name)}
+                </option>
+              ))}
             </select>
           </label>
+          {settings.pattern === areaExploration && (
+            <button
+              type="button"
+              onClick={() => start(UIEmitterEvent.SelectExplorationArea)}
+            >
+              {t("在地图上选择区域")}
+            </button>
+          )}
           <button onClick={() => change({ paused: !settings.paused })}>
             {settings.paused ? t("继续探索") : t("暂停探索")}
           </button>

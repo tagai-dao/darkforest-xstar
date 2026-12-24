@@ -83,7 +83,7 @@ export default function ControllableCanvas({
 
   const gameUIManager = useUIManager();
   const { network } = useMUD();
-  const [sharingMap, setSharingMap] = useState(false);
+  const [selectingMapArea, setSelectingMapArea] = useState(false);
   const [inputReady, setInputReady] = useState(false);
 
   const modalManager = gameUIManager.getModalManager();
@@ -260,7 +260,7 @@ export default function ControllableCanvas({
 
   // Continuous movement using animation frame
   useEffect(() => {
-    if (sharingMap) return;
+    if (selectingMapArea) return;
     let animationId: number;
 
     const moveCamera = () => {
@@ -295,7 +295,13 @@ export default function ControllableCanvas({
         cancelAnimationFrame(animationId);
       }
     };
-  }, [isUpPressed, isDownPressed, isLeftPressed, isRightPressed, sharingMap]);
+  }, [
+    isUpPressed,
+    isDownPressed,
+    isLeftPressed,
+    isRightPressed,
+    selectingMapArea,
+  ]);
 
   return (
     <CanvasWrapper
@@ -310,10 +316,11 @@ export default function ControllableCanvas({
           chainId: network.publicClient.chain.id,
           world: gameUIManager.getContractAddress(),
         }}
+        player={gameUIManager.getAccount()}
         manager={gameUIManager.getGameManager()}
         mapReady={inputReady}
         onReturnHome={onReturnHome}
-        onSelectionChange={setSharingMap}
+        onSelectionChange={setSelectingMapArea}
       >
         {children}
       </MapShareTools>

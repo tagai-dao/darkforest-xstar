@@ -10,6 +10,13 @@ import {
   snapshot,
   spawnAt,
 } from "./BrowserRound";
+import { SpiralPattern } from "../Miner/MiningPatterns";
+import {
+  areaExploration,
+  explorationChunkSize,
+  spiralInArea,
+} from "./ExplorationArea";
+import { sharedMapBounds } from "./SharedMap";
 import { assets } from "../../Frontend/Components/LocalStake";
 vi.mock("../Utils/SnarkArgsHelper", () => ({ default: {} }));
 
@@ -65,6 +72,92 @@ it("starts at the first unmined position in an existing spiral", () => {
     vi.unstubAllGlobals();
   }
 });
+it("aligns the selection inward and clips the existing spiral to its rectangle", () => {
+  const area = sharedMapBounds(
+    { x: 112, y: 68 },
+    { x: -74, y: -10 },
+    explorationChunkSize,
+  );
+  expect(area).toEqual({ left: -64, right: 96, bottom: 0, top: 64 });
+  const order = [...spiralInArea(area)];
+  const center = { x: 16, y: 32 };
+  const original = new SpiralPattern(center, explorationChunkSize);
+  let next = original.fromChunk;
+  const expected = [];
+  for (let i = 0; i < 25; i++) {
+    const { x, y } = next.bottomLeft;
+    if (x >= area.left && x < area.right && y >= area.bottom && y < area.top)
+      expected.push(next);
+    next = original.nextChunk(next);
+  }
+  expect(order).toEqual(expected);
+  expect(order).toHaveLength(10);
+  expect(order[0]).toEqual(original.fromChunk);
+});
+
+it("finishes a selected area only after writing all new in-bounds chunks", async () => {
+  const workers: StubWorker[] = [];
+  class StubWorker {
+    onmessage?: (event: { data: string }) => void;
+    postMessage = vi.fn();
+    terminate = vi.fn();
+    constructor() {
+      workers.push(this);
+    }
+  }
+  vi.stubGlobal("Worker", StubWorker);
+  vi.stubGlobal("navigator", {
+    locks: { request: (_key: string, run: () => Promise<void>) => run() },
+  });
+  const write = vi.fn().mockResolvedValue(undefined);
+  const complete = vi.fn();
+  const fail = vi.fn();
+  const file = {
+    getFile: async () => ({ size: 0 }),
+    createWritable: async () => ({ write, seek: vi.fn(), close: vi.fn() }),
+  };
+  const game = {
+    dir: { name: "test", getFileHandle: vi.fn().mockResolvedValue(file) },
+    round: { map: {} },
+    home: {},
+  } as unknown as Parameters<typeof explore>[0];
+  try {
+    const stop = explore(
+      game,
+      { x: 1024, y: 1024 },
+      2,
+      areaExploration,
+      vi.fn(),
+      fail,
+      {
+        area: { left: 64, bottom: 0, right: 160, top: 32 },
+        innerRadius: () => 80,
+        outerRadius: 1000,
+        hasChunk: ({ bottomLeft: { x } }) => x === 128,
+        onAreaComplete: complete,
+      },
+    );
+    expect(workers[0].postMessage).toHaveBeenCalledOnce();
+    expect(workers[1].postMessage).not.toHaveBeenCalled();
+    expect(workers[1].terminate).toHaveBeenCalledOnce();
+    const job = JSON.parse(workers[0].postMessage.mock.calls[0][0]);
+    expect(job.chunkFootprint.bottomLeft).toEqual({ x: 96, y: 0 });
+    expect(complete).not.toHaveBeenCalled();
+    workers[0].onmessage?.({
+      data: JSON.stringify([
+        { chunkFootprint: job.chunkFootprint, planetLocations: [], perlin: 1 },
+        job.jobId,
+      ]),
+    });
+    await vi.waitFor(() => expect(complete).toHaveBeenCalledOnce());
+    expect(write).toHaveBeenCalledOnce();
+    expect(fail).not.toHaveBeenCalled();
+    stop();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 const directoryStore = vi.hoisted(() => ({
   get: vi.fn(),
   put: vi.fn(),
