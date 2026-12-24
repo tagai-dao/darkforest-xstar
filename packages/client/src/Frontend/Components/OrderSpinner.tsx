@@ -46,6 +46,8 @@ type OrderButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   action?: string;
   /** 高频游戏操作可以在上一笔确认前继续点，进入队列。 */
   queueable?: boolean;
+  /** 加载时替换按钮文字；不传则保留原文并叠转圈。 */
+  pendingLabel?: string;
 };
 
 export function OrderButton({
@@ -53,6 +55,7 @@ export function OrderButton({
   action,
   disabled,
   queueable,
+  pendingLabel,
   children,
   ...props
 }: OrderButtonProps) {
@@ -64,14 +67,14 @@ export function OrderButton({
       disabled={disabled || (!queueable && !!action && !!pending)}
       aria-busy={loading}
     >
-      {loading ? (
-        <ButtonContent>
-          <span aria-hidden="true">{children}</span>
-          <OrderSpinner />
-        </ButtonContent>
-      ) : (
-        children
-      )}
+      {loading
+        ? (pendingLabel ?? (
+            <ButtonContent>
+              <span aria-hidden="true">{children}</span>
+              <OrderSpinner />
+            </ButtonContent>
+          ))
+        : children}
     </Button>
   );
 }

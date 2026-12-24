@@ -35,77 +35,40 @@ import {
   GuildDetails,
 } from "./GuildPanelDetails";
 import {
-  GuildTransactionButton,
   ActionButton,
-  List,
+  Badge,
+  Card,
+  CardHead,
+  CardTitle,
+  CostBar,
+  Empty,
+  Field,
+  GuildTable,
+  GuildTransactionButton,
+  Hint,
+  InviteBar,
+  JoinGrid,
+  Meta,
+  NameButton,
+  roleName,
+  Row,
+  RowLine,
+  SortChip,
+  Split,
+  Stack,
+  TabButton,
   useGuildOrderCopy,
+  WaitText,
 } from "./GuildPanelUI";
 import { WalletActionDialog } from "./WalletActionDialog";
 
 const Sections = styled.div`
   display: grid;
-  gap: 16px;
-
-  h3 {
-    margin: 0 0 6px;
-    font-size: 15px;
-    color: #e4f3ff;
-  }
+  gap: 12px;
 
   p {
     margin: 0;
     color: #b7cce0;
-  }
-`;
-
-const Form = styled.form`
-  display: grid;
-  gap: 8px;
-  padding-top: 12px;
-  border-top: 1px solid #304960;
-
-  label {
-    display: grid;
-    gap: 4px;
-    color: #c7dbee;
-  }
-
-  input {
-    min-width: 0;
-    padding: 7px 9px;
-    color: #e6f4ff;
-    background: #0b1625;
-    border: 1px solid #3e5e79;
-    border-radius: 4px;
-    font: inherit;
-  }
-
-  strong {
-    color: #a4e8fb;
-    overflow-wrap: anywhere;
-  }
-`;
-
-const DirectoryList = styled(List)`
-  li {
-    display: grid;
-    gap: 5px;
-  }
-`;
-
-const DirectoryToolbar = styled.label`
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
-
-  select {
-    padding: 4px 6px;
-    border: 1px solid #466f8c;
-    border-radius: 4px;
-    color: inherit;
-    background: #14263b;
-    font: inherit;
   }
 `;
 
@@ -119,6 +82,17 @@ const CopyStatus = styled.p`
   color: #e4f3ff;
   background: #14263b;
 `;
+
+const ApplyBar = styled.div`
+  display: flex;
+  justify-content: flex-end;
+`;
+
+const SORTS = [
+  { id: "silver", label: t("分数") },
+  { id: "members", label: t("人数") },
+  { id: "name", label: t("名称") },
+] as const;
 
 export function useCurrentGuild(account: Address | undefined) {
   const {
@@ -153,12 +127,25 @@ export function useCurrentGuild(account: Address | undefined) {
   };
 }
 
+function memberLabel(number: number, maxMembers?: number) {
+  return maxMembers
+    ? t("{0} / {1} 人", number, maxMembers)
+    : t("{0} 人", number);
+}
+
+function guildMaxMembers(value: number | undefined) {
+  const max = Number(value ?? 0);
+  return max > 0 ? max : undefined;
+}
+
 function GuildInvitationRow({
   entity,
+  maxMembers,
   onAccept,
   coolingDown,
 }: {
   entity: Entity;
+  maxMembers?: number;
   onAccept: (guildId: number) => void;
   coolingDown: boolean;
 }) {
@@ -171,29 +158,39 @@ function GuildInvitationRow({
   const label = name || t("公会 #{0}", id);
 
   return (
-    <li>
-      <span>
-        {label} {name && <small>#{id}</small>}
-      </span>
-      {guild?.status === GuildStatus.ACTIVE ? (
-        <GuildTransactionButton
-          call="df__acceptInvitation"
-          target={id}
-          type="button"
-          disabled={coolingDown}
-          aria-label={t("接受 {0} 的邀请", label)}
-          onClick={() => onAccept(id)}
-        >
-          {t("接受邀请")}
-        </GuildTransactionButton>
-      ) : (
-        <small>
-          {guild?.status === GuildStatus.DISBANDED
-            ? t("公会已解散")
-            : t("同步中…")}
-        </small>
-      )}
-    </li>
+    <Row>
+      <RowLine>
+        <div>
+          <div>
+            {label} {name && <Meta>#{id}</Meta>}
+          </div>
+          {guild && (
+            <Meta>
+              {memberLabel(guild.number, maxMembers)} ·{" "}
+              {formatGuildSilver(guild.silver)} {t("分")}
+            </Meta>
+          )}
+        </div>
+        {guild?.status === GuildStatus.ACTIVE ? (
+          <GuildTransactionButton
+            call="df__acceptInvitation"
+            target={id}
+            type="button"
+            disabled={coolingDown}
+            aria-label={t("接受 {0} 的邀请", label)}
+            onClick={() => onAccept(id)}
+          >
+            {coolingDown ? t("冷却中") : t("接受邀请")}
+          </GuildTransactionButton>
+        ) : (
+          <Meta>
+            {guild?.status === GuildStatus.DISBANDED
+              ? t("公会已解散")
+              : t("同步中…")}
+          </Meta>
+        )}
+      </RowLine>
+    </Row>
   );
 }
 
@@ -225,14 +222,20 @@ function GuildDirectory({
   canApply,
   cooldown,
   submit,
+  variant = "compact",
+  ownGuildId,
+  onInspectingChange,
 }: {
   account?: Address;
   canApply: boolean;
   cooldown: number;
   submit: (guildId: number, action: GuildAction) => void;
+  variant?: "compact" | "table";
+  ownGuildId?: number;
+  onInspectingChange?: (inspecting: boolean) => void;
 }) {
   const {
-    components: { Guild, GuildName, GuildCandidate },
+    components: { Guild, GuildName, GuildCandidate, GuildConfig },
   } = useMUD();
   const entities = useEntityQuery([
     HasValue(Guild, { status: GuildStatus.ACTIVE }),
@@ -241,8 +244,11 @@ function GuildDirectory({
     account &&
     encodeEntity(GuildCandidate.metadata.keySchema, { player: account });
   const candidate = useComponentValue(GuildCandidate, candidateEntity);
+  const maxMembers = guildMaxMembers(
+    useComponentValue(GuildConfig, singletonEntity)?.maxMembers,
+  );
   const [selected, setSelected] = useState<number>();
-  const [order, setOrder] = useState("silver");
+  const [order, setOrder] = useState<(typeof SORTS)[number]["id"]>("silver");
   const guilds = entities
     .flatMap((entity) => {
       const guild = getComponentValue(Guild, entity);
@@ -260,12 +266,17 @@ function GuildDirectory({
       return a.id - b.id;
     });
 
+  const inspect = (id: number | undefined) => {
+    setSelected(id);
+    onInspectingChange?.(id !== undefined);
+  };
+
   const joinAction = (id: number, name: string) => {
     if (!canApply) return null;
     if (candidate?.applications?.includes(id))
-      return <small>{t("已申请 · 等待审批")}</small>;
+      return <WaitText>{t("等待审批")}</WaitText>;
     if (candidate?.invitations?.includes(id))
-      return <small>{t("已收到邀请")}</small>;
+      return <Badge>{t("已收到邀请")}</Badge>;
     return (
       <GuildTransactionButton
         call="df__applyToGuild"
@@ -275,7 +286,7 @@ function GuildDirectory({
         aria-label={t("申请加入 {0}", name)}
         onClick={() => submit(id, { call: "df__applyToGuild", args: [id] })}
       >
-        {t("申请加入")}
+        {cooldown > 0 ? t("冷却中") : t("申请加入")}
       </GuildTransactionButton>
     );
   };
@@ -283,63 +294,120 @@ function GuildDirectory({
   const selectedGuild = guilds.find(({ id }) => id === selected);
   if (selectedGuild) {
     return (
-      <section>
-        <ActionButton type="button" onClick={() => setSelected(undefined)}>
+      <Stack>
+        <ActionButton type="button" onClick={() => inspect(undefined)}>
           {t("返回公会列表")}
         </ActionButton>
-        <GuildDetails guildId={selectedGuild.id} account={account} />
-        {joinAction(selectedGuild.id, selectedGuild.name)}
-      </section>
+        <GuildDetails
+          guildId={selectedGuild.id}
+          account={account}
+          footer={
+            canApply ? (
+              <ApplyBar>
+                {joinAction(selectedGuild.id, selectedGuild.name)}
+              </ApplyBar>
+            ) : undefined
+          }
+        />
+      </Stack>
+    );
+  }
+
+  const sorts = (
+    <GuildButtons>
+      {SORTS.map(({ id, label }) => (
+        <SortChip
+          key={id}
+          type="button"
+          aria-pressed={order === id}
+          onClick={() => setOrder(id)}
+        >
+          {label}
+        </SortChip>
+      ))}
+    </GuildButtons>
+  );
+
+  let directoryBody = <Empty>{t("当前没有活跃的公会")}</Empty>;
+  if (guilds.length && variant === "table") {
+    directoryBody = (
+      <GuildTable>
+        <thead>
+          <tr>
+            <th>{t("公会")}</th>
+            <th className="num">{t("人数")}</th>
+            <th className="num">{t("分数")}</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          {guilds.map(({ id, name, number, silver }) => (
+            <tr key={id} className={id === ownGuildId ? "mine" : undefined}>
+              <td>
+                <NameButton
+                  type="button"
+                  aria-label={t("查看 {0} 详情", name)}
+                  onClick={() => inspect(id)}
+                >
+                  {name} <small>#{id}</small>
+                </NameButton>{" "}
+                {id === ownGuildId && <Badge>{t("我的公会")}</Badge>}
+              </td>
+              <td className="num">{memberLabel(number, maxMembers)}</td>
+              <td className="num">{formatGuildSilver(silver)}</td>
+              <td className="num">
+                <ActionButton
+                  type="button"
+                  aria-label={t("查看 {0} 详情", name)}
+                  onClick={() => inspect(id)}
+                >
+                  {t("查看")}
+                </ActionButton>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </GuildTable>
+    );
+  } else if (guilds.length) {
+    directoryBody = (
+      <div>
+        {guilds.map(({ id, name, number, silver }) => (
+          <Row key={id}>
+            <RowLine>
+              <NameButton
+                type="button"
+                aria-label={t("查看 {0} 详情", name)}
+                onClick={() => inspect(id)}
+              >
+                {name} <small>#{id}</small>
+              </NameButton>
+              <Meta>{memberLabel(number, maxMembers)}</Meta>
+            </RowLine>
+            <RowLine>
+              <Meta>
+                {formatGuildSilver(silver)} {t("分")}
+              </Meta>
+              {joinAction(id, name)}
+            </RowLine>
+          </Row>
+        ))}
+      </div>
     );
   }
 
   return (
-    <section>
-      <h3>
-        {t("公会列表 ·")} {guilds.length} {t("个活跃公会")}
-      </h3>
-      {guilds.length ? (
-        <>
-          <DirectoryToolbar>
-            {t("排序")}
-            <select
-              value={order}
-              onChange={(event) => setOrder(event.target.value)}
-            >
-              <option value="silver">{t("公会分数")}</option>
-              <option value="members">{t("成员人数")}</option>
-              <option value="id">{t("公会编号")}</option>
-              <option value="name">{t("公会名称")}</option>
-            </select>
-          </DirectoryToolbar>
-          <DirectoryList>
-            {guilds.map(({ id, name, number, silver }) => (
-              <li key={id}>
-                <span>
-                  {name}{" "}
-                  <small>
-                    #{id} · {number} {t("人 ·")} {formatGuildSilver(silver)}{" "}
-                    {t("分")}
-                  </small>
-                </span>
-                <GuildButtons>
-                  <ActionButton
-                    type="button"
-                    aria-label={t("查看 {0} 详情", name)}
-                    onClick={() => setSelected(id)}
-                  >
-                    {t("查看详情")}
-                  </ActionButton>
-                  {joinAction(id, name)}
-                </GuildButtons>
-              </li>
-            ))}
-          </DirectoryList>
-        </>
-      ) : (
-        <p>{t("当前没有活跃的公会。")}</p>
-      )}
-    </section>
+    <Card>
+      <CardHead>
+        <CardTitle>
+          {variant === "table"
+            ? t("{0} 个活跃公会", guilds.length)
+            : t("公会列表 · {0}", guilds.length)}
+        </CardTitle>
+        {guilds.length > 0 && sorts}
+      </CardHead>
+      {directoryBody}
+    </Card>
   );
 }
 
@@ -354,12 +422,15 @@ function GuildInvitations({
 }) {
   const {
     network: { publicClient },
-    components: { Guild, GuildCandidate },
+    components: { Guild, GuildCandidate, GuildConfig },
   } = useMUD();
   const candidateEntity = encodeEntity(GuildCandidate.metadata.keySchema, {
     player: account,
   });
   const candidate = useComponentValue(GuildCandidate, candidateEntity);
+  const maxMembers = guildMaxMembers(
+    useComponentValue(GuildConfig, singletonEntity)?.maxMembers,
+  );
   const guildIds = [...new Set(candidate?.invitations)];
   const { notice, copy } = useGuildOrderCopy();
   const accept = (guildId: number) => {
@@ -368,31 +439,35 @@ function GuildInvitations({
   };
 
   return (
-    <section>
-      <h3>{t("收到的邀请")}</h3>
+    <Card>
+      <CardTitle>
+        {t("收到的邀请")}
+        {guildIds.length ? ` · ${guildIds.length}` : ""}
+      </CardTitle>
       {guildIds.length ? (
         <>
-          <p>
+          <Hint>
             {localGame
               ? t("点击「接受邀请」，在主钱包确认。")
               : t("点击「接受邀请」后，将指令粘贴给 Agent 执行。")}
-          </p>
-          <List>
+          </Hint>
+          <div>
             {guildIds.map((id) => (
               <GuildInvitationRow
                 key={id}
                 entity={encodeEntity(Guild.metadata.keySchema, { id })}
+                maxMembers={maxMembers}
                 onAccept={accept}
                 coolingDown={cooldown > 0}
               />
             ))}
-          </List>
-          {notice && <p role="status">{notice}</p>}
+          </div>
+          {notice && <Hint role="status">{notice}</Hint>}
         </>
       ) : (
-        <p>{t("暂无公会邀请。")}</p>
+        <Empty>{t("暂无公会邀请")}</Empty>
       )}
-    </section>
+    </Card>
   );
 }
 
@@ -416,6 +491,16 @@ function CreateGuildForm({
   const insufficient =
     typeof quote === "bigint" && balance !== undefined && balance < quote;
   const { id: chainId, nativeCurrency } = publicClient.chain;
+  const balanceText =
+    balance !== undefined
+      ? `${formatUnits(balance, nativeCurrency.decimals)} ${nativeCurrency.symbol}`
+      : "—";
+  let feeText = "—";
+  if (typeof quote === "bigint") {
+    feeText = `${formatUnits(quote, nativeCurrency.decimals)} ${nativeCurrency.symbol}`;
+  } else if (hasName) {
+    feeText = t("读取中…");
+  }
 
   useEffect(() => {
     if (!hasName) return;
@@ -434,7 +519,8 @@ function CreateGuildForm({
   }, [hasName, attempt, publicClient, worldAddress]);
 
   return (
-    <Form
+    <Card
+      as="form"
       onSubmit={(event) => {
         event.preventDefault();
         if (!hasName || typeof quote !== "bigint" || insufficient) return;
@@ -447,14 +533,8 @@ function CreateGuildForm({
         );
       }}
     >
-      <h3>{t("创建公会")}</h3>
-      {balance !== undefined && (
-        <p>
-          {t("钱包余额")} {formatUnits(balance, nativeCurrency.decimals)}{" "}
-          {nativeCurrency.symbol}
-        </p>
-      )}
-      <label>
+      <CardTitle>{t("创建公会")}</CardTitle>
+      <Field>
         {t("公会名称")}
         <input
           value={name}
@@ -466,47 +546,42 @@ function CreateGuildForm({
             setNotice("");
           }}
         />
-      </label>
-      {hasName &&
-        (quote === "error" ? (
-          <>
-            <p role="status">{t("暂时无法读取链上创建费用。")}</p>
-            <ActionButton
-              type="button"
-              onClick={() => {
-                setQuote(undefined);
-                setAttempt((current) => current + 1);
-              }}
-            >
-              {t("重新读取")}
-            </ActionButton>
-          </>
-        ) : (
-          <p role="status">
-            {typeof quote === "bigint" ? (
-              <>
-                {t("链上创建费用")}{" "}
-                <strong>
-                  {formatUnits(quote, nativeCurrency.decimals)}{" "}
-                  {nativeCurrency.symbol}
-                </strong>
-                {t("，另计 Gas。")}
-              </>
-            ) : (
-              t("正在读取链上创建费用…")
-            )}
-          </p>
-        ))}
+      </Field>
+      <CostBar>
+        <span>
+          {t("钱包余额")} {balanceText}
+        </span>
+        <span>
+          {t("费用")} <strong>{feeText}</strong>
+          {typeof quote === "bigint" ? ` + ${t("Gas")}` : ""}
+        </span>
+      </CostBar>
+      {quote === "error" && (
+        <>
+          <Hint role="status">{t("暂时无法读取链上创建费用。")}</Hint>
+          <ActionButton
+            type="button"
+            onClick={() => {
+              setQuote(undefined);
+              setAttempt((current) => current + 1);
+            }}
+          >
+            {t("重新读取")}
+          </ActionButton>
+        </>
+      )}
       <GuildTransactionButton
         call="df__createGuild"
         type="submit"
+        primary
+        pendingLabel={localGame ? t("创建中...") : undefined}
         disabled={!hasName || typeof quote !== "bigint" || insufficient}
       >
         {localGame ? t("创建公会") : t("复制创建指令")}
       </GuildTransactionButton>
-      {insufficient && <p role="status">{t("钱包余额低于创建费用。")}</p>}
-      {notice && <p role="status">{notice}</p>}
-    </Form>
+      {insufficient && <Hint role="status">{t("钱包余额低于创建费用。")}</Hint>}
+      {notice && <Hint role="status">{notice}</Hint>}
+    </Card>
   );
 }
 
@@ -531,7 +606,8 @@ function InviteGuildForm({
     !isAddressEqual(invitee, account);
 
   return (
-    <Form
+    <Card
+      as="form"
       onSubmit={(event) => {
         event.preventDefault();
         if (!valid) return;
@@ -545,34 +621,34 @@ function InviteGuildForm({
         );
       }}
     >
-      <h3>{t("邀请成员")}</h3>
-      <label>
-        {t("玩家钱包地址")}
+      <CardTitle>{t("邀请成员")}</CardTitle>
+      <InviteBar>
         <input
           value={address}
           placeholder="0x…"
           required
           autoComplete="off"
           spellCheck={false}
+          aria-label={t("玩家钱包地址")}
           onChange={(event) => {
             setAddress(event.target.value);
             setNotice("");
           }}
         />
-      </label>
-      <p>{t("可邀请已注册且未加入公会的玩家。")}</p>
+        <GuildTransactionButton
+          call="df__inviteToGuild"
+          type="submit"
+          disabled={!valid}
+        >
+          {localGame ? t("邀请") : t("复制邀请指令")}
+        </GuildTransactionButton>
+      </InviteBar>
+      <Hint>{t("可邀请已注册且未加入公会的玩家。")}</Hint>
       {invitee && !valid && (
-        <p role="status">{t("请输入另一位玩家的有效钱包地址。")}</p>
+        <Hint role="status">{t("请输入另一位玩家的有效钱包地址。")}</Hint>
       )}
-      <GuildTransactionButton
-        call="df__inviteToGuild"
-        type="submit"
-        disabled={!valid}
-      >
-        {localGame ? t("邀请成员") : t("复制邀请指令")}
-      </GuildTransactionButton>
-      {notice && <p role="status">{notice}</p>}
-    </Form>
+      {notice && <Hint role="status">{notice}</Hint>}
+    </Card>
   );
 }
 
@@ -596,6 +672,7 @@ export function GuildOrderPanel({
   const { ready, registered, guildId, name, role } = guild;
   const cooldown = useGuildJoinCooldown(account, tick);
   const [showDirectory, setShowDirectory] = useState(false);
+  const [inspecting, setInspecting] = useState(false);
   const { notice, setNotice, copy } = useGuildOrderCopy();
   const submit = (targetGuildId: number, action: GuildAction) => {
     if (!hasWorld || !account || !registered) return;
@@ -605,82 +682,96 @@ export function GuildOrderPanel({
   const roleCanManage = role === GuildRole.LEADER || role === GuildRole.OFFICER;
   const canAct = hasWorld && registered && !!account;
 
-  return (
-    <WalletActionDialog
-      title={guildId ? name : t("公会")}
-      wide
-      onClose={onClose}
-    >
-      <Sections>
-        {!ready ? (
-          <p>{t("正在同步公会数据…")}</p>
-        ) : guildId && account ? (
-          <>
-            <GuildButtons aria-label={t("公会视图")} role="group">
-              <ActionButton
-                type="button"
-                aria-pressed={!showDirectory}
-                onClick={() => {
-                  setShowDirectory(false);
-                  setNotice("");
-                }}
-              >
-                {t("我的公会")}
-              </ActionButton>
-              <ActionButton
-                type="button"
-                aria-pressed={showDirectory}
-                onClick={() => {
-                  setShowDirectory(true);
-                  setNotice("");
-                }}
-              >
-                {t("公会列表")}
-              </ActionButton>
-            </GuildButtons>
-            {showDirectory ? (
-              <GuildDirectory
-                account={account}
-                canApply={false}
-                cooldown={0}
-                submit={submit}
-              />
-            ) : (
-              <>
-                <GuildDetails
-                  guildId={guildId}
-                  account={account}
-                  ownRole={role ?? GuildRole.NONE}
-                  submit={
-                    canAct ? (action) => submit(guildId, action) : undefined
-                  }
-                />
-                {hasWorld && registered && roleCanManage && (
-                  <>
-                    <GuildCandidateLists
-                      guildId={guildId}
-                      submit={(action) => submit(guildId, action)}
-                    />
-                    <InviteGuildForm
-                      key={guildId}
-                      guildId={guildId}
-                      account={account}
-                      worldAddress={worldAddress}
-                    />
-                  </>
-                )}
-              </>
-            )}
-          </>
+  let createPane = <Hint>{t("注册为玩家后即可创建公会。")}</Hint>;
+  if (!hasWorld) {
+    createPane = <Hint>{t("当前游戏合约地址不可用。")}</Hint>;
+  } else if (account && registered) {
+    createPane = (
+      <CreateGuildForm
+        account={account}
+        worldAddress={worldAddress}
+        balance={balance}
+      />
+    );
+  }
+
+  let body = <p>{t("正在同步公会数据…")}</p>;
+  if (ready && guildId && account) {
+    body = (
+      <>
+        <GuildButtons aria-label={t("公会视图")} role="group">
+          <TabButton
+            type="button"
+            aria-pressed={!showDirectory}
+            onClick={() => {
+              setShowDirectory(false);
+              setInspecting(false);
+              setNotice("");
+            }}
+          >
+            {t("我的公会")}
+          </TabButton>
+          <TabButton
+            type="button"
+            aria-pressed={showDirectory}
+            onClick={() => {
+              setShowDirectory(true);
+              setNotice("");
+            }}
+          >
+            {t("公会列表")}
+          </TabButton>
+          {role !== undefined && <Badge>{roleName(role)}</Badge>}
+        </GuildButtons>
+        {showDirectory ? (
+          <GuildDirectory
+            account={account}
+            canApply={false}
+            cooldown={0}
+            submit={submit}
+            variant="table"
+            ownGuildId={guildId}
+            onInspectingChange={setInspecting}
+          />
         ) : (
           <>
-            {cooldown > 0 && (
-              <p role="status">
-                {t("入会冷却剩余")} {cooldown.toLocaleString("zh-CN")}{" "}
-                {t("tick，结束后可申请或接受邀请。")}
-              </p>
+            <GuildDetails
+              guildId={guildId}
+              account={account}
+              ownRole={role ?? GuildRole.NONE}
+              submit={canAct ? (action) => submit(guildId, action) : undefined}
+            />
+            {hasWorld && registered && roleCanManage && (
+              <Split>
+                <GuildCandidateLists
+                  guildId={guildId}
+                  submit={(action) => submit(guildId, action)}
+                />
+                <InviteGuildForm
+                  key={guildId}
+                  guildId={guildId}
+                  account={account}
+                  worldAddress={worldAddress}
+                />
+              </Split>
             )}
-            {hasWorld && account && registered && (
+          </>
+        )}
+      </>
+    );
+  } else if (ready) {
+    body = (
+      <>
+        {cooldown > 0 && (
+          <Hint role="status">
+            {t("入会冷却剩余")} {cooldown.toLocaleString("zh-CN")}{" "}
+            {t("tick，结束后可申请或接受邀请。")}
+          </Hint>
+        )}
+        {/* 详情打开时占满弹窗，成员地址才排得开。 */}
+        <JoinGrid $detail={inspecting}>
+          <Stack>
+            {!inspecting && hasWorld && account && registered && (
               <GuildInvitations
                 account={account}
                 worldAddress={worldAddress}
@@ -692,21 +783,22 @@ export function GuildOrderPanel({
               canApply={canAct}
               cooldown={cooldown}
               submit={submit}
+              onInspectingChange={setInspecting}
             />
-            {!hasWorld ? (
-              <p>{t("当前游戏合约地址不可用。")}</p>
-            ) : account && registered ? (
-              <CreateGuildForm
-                account={account}
-                worldAddress={worldAddress}
-                balance={balance}
-              />
-            ) : (
-              <p>{t("注册为玩家后即可创建公会。")}</p>
-            )}
-          </>
-        )}
-      </Sections>
+          </Stack>
+          {!inspecting && createPane}
+        </JoinGrid>
+      </>
+    );
+  }
+
+  return (
+    <WalletActionDialog
+      title={guildId ? name : t("公会")}
+      wide
+      onClose={onClose}
+    >
+      <Sections>{body}</Sections>
       {notice && <CopyStatus role="status">{notice}</CopyStatus>}
     </WalletActionDialog>
   );
