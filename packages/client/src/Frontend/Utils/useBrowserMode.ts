@@ -1,10 +1,15 @@
-import { localGame } from "@backend/BrowserWallet/tagai";
+import {
+  queuedGameActions,
+  subscribeOrderQueue,
+} from "@backend/BrowserWallet/orderQueue";
 import {
   pendingAction,
   subscribePending,
 } from "@backend/BrowserWallet/pending";
-import { useSyncExternalStore } from "react";
 import { session, subscribe } from "@backend/BrowserWallet/session";
+import { localGame } from "@backend/BrowserWallet/tagai";
+import { useSyncExternalStore } from "react";
+
 import { useUIManager } from "./AppHooks";
 
 export function useBrowserMode() {
@@ -26,4 +31,8 @@ export function useBrowserPending() {
   const direct = useBrowserMode();
   const action = usePendingOrder();
   return direct ? action : undefined;
+}
+
+export function useQueuedGameActions() {
+  return useSyncExternalStore(subscribeOrderQueue, queuedGameActions);
 }

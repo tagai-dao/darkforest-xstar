@@ -564,7 +564,7 @@ export function SelectedVoyagePane({
                 <RevertButton
                   type="button"
                   onClick={copyRevert}
-                  disabled={!!pending || !canRevert}
+                  disabled={!canRevert}
                   aria-busy={pending === `revert:${voyage.eventId}`}
                   title={revertNote}
                 >

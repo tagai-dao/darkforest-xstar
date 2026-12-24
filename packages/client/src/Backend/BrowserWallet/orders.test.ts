@@ -1,33 +1,39 @@
-import { pendingAction, subscribePending, beginAction } from "./pending";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import {
-  decodeFunctionData,
+  ARTIFACT_SYSTEM_ABI,
+  ARTIFACT_SYSTEM_ID,
+  MOVE_SYSTEM_ABI,
+  PINK_BOMB_SYSTEM_ABI,
+  PINK_BOMB_SYSTEM_ID,
+  PLANET_JUNK_SYSTEM_ABI,
+  PLANET_JUNK_SYSTEM_ID,
+} from "@df/constants";
+import {
   decodeAbiParameters,
+  decodeFunctionData,
   getAddress,
   zeroHash,
 } from "viem";
+import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
 import type { GameUIManager } from "../GameLogic/GameUIManager";
 import SnarkArgsHelper from "../Utils/SnarkArgsHelper";
+import * as history from "./history";
 import {
-  MOVE_SYSTEM_ABI,
-  PINK_BOMB_SYSTEM_ID,
-  PINK_BOMB_SYSTEM_ABI,
-  ARTIFACT_SYSTEM_ID,
-  ARTIFACT_SYSTEM_ABI,
-  PLANET_JUNK_SYSTEM_ID,
-  PLANET_JUNK_SYSTEM_ABI,
-} from "@df/constants";
+  cancelQueuedAction,
+  queuedGameActions,
+  resetOrderQueue,
+} from "./orderQueue";
 import {
   agentOrder,
-  describeOrderError,
   bufferedGasLimit,
+  describeOrderError,
   type Order,
   submitBrowserOrder,
 } from "./orders";
+import { beginAction, pendingAction, subscribePending } from "./pending";
 import * as sessions from "./session";
 import * as gameSigner from "./spawnSigner";
-import * as history from "./history";
 
 const localRound = vi.hoisted(() => ({
   enabled: false,
@@ -60,6 +66,7 @@ beforeEach(() => {
   vi.spyOn(sessions.chain, "getGasPrice").mockResolvedValue(1_000_000_000n);
 });
 afterEach(() => {
+  resetOrderQueue();
   sessions.switchSession();
   localRound.enabled = false;
   vi.restoreAllMocks();
@@ -123,8 +130,9 @@ it.each([false, true])(
       const account = privateKeyToAccount(generatePrivateKey());
       sessions.switchSession({ player, world, account, expires: 123 });
       sessions.setProxyPaused(true);
-      await expect(agentOrder(JSON.parse(upgrade.split("\n")[1]), () => true))
-        .rejects.toThrow("代理未授权");
+      await expect(
+        agentOrder(JSON.parse(upgrade.split("\n")[1]), () => true),
+      ).rejects.toThrow("代理未授权");
     }
     const signer = vi.spyOn(gameSigner, "openGameSigner").mockReturnValue({
       approveToken: vi.fn(),
@@ -328,7 +336,7 @@ it.each([
 );
 
 it.each(["success", "reverted"] as const)(
-  "locks synchronously until a %s receipt, even on repeated clicks",
+  "runs queued upgrades one after another until a %s receipt",
   async (status) => {
     const account = privateKeyToAccount(generatePrivateKey());
     sessions.switchSession({ player, world, account, expires: 123 });
@@ -344,13 +352,13 @@ it.each(["success", "reverted"] as const)(
     const write = vi
       .spyOn(sessions.wallet, "writeContract")
       .mockResolvedValue(zeroHash);
-    let finish!: () => void;
+    const finishes: Array<() => void> = [];
     const wait = vi
       .spyOn(sessions.chain, "waitForTransactionReceipt")
       .mockImplementation(
         () =>
           new Promise((resolve) => {
-            finish = () => resolve({ status } as never);
+            finishes.push(() => resolve({ status } as never));
           }),
       );
     const events: (string | undefined)[] = [];
@@ -358,20 +366,88 @@ it.each(["success", "reverted"] as const)(
     try {
       expect(submitBrowserOrder(ui, upgrade, "upgrade:42:1")).toBe(true);
       expect(pendingAction()).toBe("upgrade:42:1");
-      expect(submitBrowserOrder(ui, upgrade, "upgrade:42:1")).toBe(true);
+      expect(submitBrowserOrder(ui, upgrade, "upgrade:42:2")).toBe(true);
+      expect(queuedGameActions().some((row) => row.status === "queued")).toBe(
+        true,
+      );
       await vi.waitFor(() => expect(wait).toHaveBeenCalledTimes(1));
       expect(beginAction("revoke")).toBeUndefined();
-      expect(submitBrowserOrder(ui, upgrade, "upgrade:42:2")).toBe(true);
-      expect(pendingAction()).toBe("upgrade:42:1");
-      finish();
-      await vi.waitFor(() => expect(pendingAction()).toBeUndefined());
-      expect(events).toEqual(["upgrade:42:1", undefined]);
       expect(write).toHaveBeenCalledTimes(1);
+      finishes[0]();
+      await vi.waitFor(() => expect(wait).toHaveBeenCalledTimes(2));
+      expect(pendingAction()).toBe("upgrade:42:2");
+      finishes[1]();
+      await vi.waitFor(() => expect(pendingAction()).toBeUndefined());
+      expect(write).toHaveBeenCalledTimes(2);
+      expect(queuedGameActions()).toEqual([]);
     } finally {
       unsubscribe();
     }
   },
 );
+
+it("cancels a queued upgrade before it is broadcast", async () => {
+  const account = privateKeyToAccount(generatePrivateKey());
+  sessions.switchSession({ player, world, account, expires: 123 });
+  vi.spyOn(sessions, "grantState").mockResolvedValue({
+    control: world,
+    authorized: true,
+    balance: 1n,
+    expires: 123,
+  });
+  vi.spyOn(sessions.chain, "simulateContract").mockResolvedValue({
+    request: {},
+  } as never);
+  const write = vi
+    .spyOn(sessions.wallet, "writeContract")
+    .mockResolvedValue(zeroHash);
+  let finish!: () => void;
+  vi.spyOn(sessions.chain, "waitForTransactionReceipt").mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        finish = () => resolve({ status: "success" } as never);
+      }),
+  );
+  expect(submitBrowserOrder(ui, upgrade, "upgrade:42:1")).toBe(true);
+  expect(submitBrowserOrder(ui, upgrade, "upgrade:42:2")).toBe(true);
+  const queued = queuedGameActions().find((row) => row.status === "queued");
+  expect(queued).toBeDefined();
+  expect(cancelQueuedAction(queued!.id)).toBe(true);
+  await vi.waitFor(() => expect(write).toHaveBeenCalledTimes(1));
+  finish();
+  await vi.waitFor(() => expect(pendingAction()).toBeUndefined());
+  expect(write).toHaveBeenCalledTimes(1);
+  expect(queuedGameActions()).toEqual([]);
+});
+
+it("keeps an absolute silver withdrawal and fails it when the planet no longer has enough", async () => {
+  const account = privateKeyToAccount(generatePrivateKey());
+  sessions.switchSession({ player, world, account, expires: 123 });
+  vi.spyOn(sessions, "grantState").mockResolvedValue({
+    control: world,
+    authorized: true,
+    balance: 1n,
+    expires: 123,
+  });
+  const write = vi
+    .spyOn(sessions.wallet, "writeContract")
+    .mockResolvedValue(zeroHash);
+  const poorUi = {
+    ...ui,
+    getPlanetWithId: () => ({ silver: 0.5 }),
+  } as unknown as GameUIManager;
+  expect(
+    submitBrowserOrder(
+      poorUi,
+      'DARKFOREST_WITHDRAW_SILVER\n{"call":"df__withdrawSilver","planetHash":"42","amount":"1000"}',
+    ),
+  ).toBe(true);
+  await vi.waitFor(() =>
+    expect(sessions.getNotice()).toContain("星球资源不足"),
+  );
+  expect(write).not.toHaveBeenCalled();
+  expect(pendingAction()).toBeUndefined();
+});
 it("unlocks after failed preparation without sending a transaction", async () => {
   const account = privateKeyToAccount(generatePrivateKey());
   sessions.switchSession({ player, world, account, expires: 123 });

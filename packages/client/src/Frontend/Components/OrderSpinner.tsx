@@ -1,7 +1,8 @@
 import type { ButtonHTMLAttributes, ElementType } from "react";
-import { usePendingOrder } from "../Utils/useBrowserMode";
-import { t } from "../i18n/locale";
 import styled, { keyframes } from "styled-components";
+
+import { t } from "../i18n/locale";
+import { usePendingOrder } from "../Utils/useBrowserMode";
 
 const spin = keyframes`to {transform: rotate(360deg);}`;
 const Ring = styled.span`
@@ -43,12 +44,15 @@ const ButtonContent = styled.span`
 type OrderButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   button?: ElementType;
   action?: string;
+  /** 高频游戏操作可以在上一笔确认前继续点，进入队列。 */
+  queueable?: boolean;
 };
 
 export function OrderButton({
   button: Button = "button",
   action,
   disabled,
+  queueable,
   children,
   ...props
 }: OrderButtonProps) {
@@ -57,7 +61,7 @@ export function OrderButton({
   return (
     <Button
       {...props}
-      disabled={disabled || (!!action && !!pending)}
+      disabled={disabled || (!queueable && !!action && !!pending)}
       aria-busy={loading}
     >
       {loading ? (

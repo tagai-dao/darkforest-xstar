@@ -143,7 +143,6 @@ const COPY_TOOLTIP: Record<ArtifactUseChoice["action"], TooltipName> = {
  */
 function IconAction({
   loading,
-  pending,
   name,
   label,
   icon,
@@ -156,7 +155,6 @@ function IconAction({
   label: string;
   icon: React.ReactNode;
   loading?: boolean;
-  pending?: boolean;
   disabled?: boolean;
   /** 禁用时的原因，优先显示 */
   reason?: string;
@@ -174,10 +172,9 @@ function IconAction({
       <IconButton
         type="button"
         aria-label={label}
-        disabled={pending}
         aria-busy={loading}
-        aria-disabled={disabled || pending}
-        $disabled={disabled || !!pending}
+        aria-disabled={disabled}
+        $disabled={disabled}
         onClick={() => {
           if (!disabled) onClick();
         }}
@@ -509,7 +506,6 @@ export function ArtifactUseActions({
                   }[choice.action]
                 : choice.label
             }
-            pending={!!pending}
             loading={pending === `artifact:${artifact.id}:${choice.action}`}
             icon={<Icon />}
             disabled={disabled}

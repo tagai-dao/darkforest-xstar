@@ -191,7 +191,7 @@ export function BatchWithdrawal({ planet }: { planet: Planet }) {
       : undefined;
   const action = "batch:" + planet.locationId;
   const submit = () => {
-    if (!order || pending) return;
+    if (!order) return;
     if (submitBrowserOrder(ui, order.text, action)) return;
     void copyText(order.text).then((copied) => {
       UIEmitter.getInstance().emit(UIEmitterEvent.MoveOrderCopied, {
@@ -211,7 +211,7 @@ export function BatchWithdrawal({ planet }: { planet: Planet }) {
         <b>{t("批量换分")}</b>
         <button
           type="button"
-          disabled={!eligible.length || !!pending}
+          disabled={!eligible.length}
           onClick={() =>
             set(
               all
@@ -239,7 +239,7 @@ export function BatchWithdrawal({ planet }: { planet: Planet }) {
         {options.map((r) => {
           const checked = values[r.id] !== undefined;
           const min = show(minimumWithdrawal(r.cap));
-          const disabled = !!pending || r.available < minimumWithdrawal(r.cap);
+          const disabled = r.available < minimumWithdrawal(r.cap);
           const name = r.id === 0 ? t("银") : materialNames[r.id];
           return (
             <div key={r.id} className="resource" data-checked={checked}>
@@ -248,7 +248,7 @@ export function BatchWithdrawal({ planet }: { planet: Planet }) {
                   type="checkbox"
                   aria-label={name}
                   checked={checked}
-                  disabled={!!pending || (!checked && disabled)}
+                  disabled={!checked && disabled}
                   onChange={() => {
                     const next = { ...values };
                     if (checked) delete next[r.id];
@@ -302,7 +302,7 @@ export function BatchWithdrawal({ planet }: { planet: Planet }) {
           type="button"
           data-guide-target="convert-score"
           onClick={submit}
-          disabled={!order || !!pending}
+          disabled={!order}
           aria-busy={pending === action}
         >
           {pending === action ? (

@@ -189,7 +189,7 @@ export function WithdrawSilver({
             <Btn
               onClick={() => withdraw(amt)}
               aria-busy={pending === `silver:${wrapper.value.locationId}`}
-              disabled={!!pending || withdrawing || empty || !enough}
+              disabled={withdrawing || empty || !enough}
             >
               <TextWrapper>
                 {pending === `silver:${wrapper.value.locationId}` ? (

@@ -146,7 +146,7 @@ export function ManageJunkButton({
           onClick={handleAction}
           onShortcutPressed={handleAction}
           aria-busy={submitting}
-          disabled={!!pending || adding || clearing}
+          disabled={adding || clearing}
         >
           {preAddJunkCheck && (
             <TextWrapper>

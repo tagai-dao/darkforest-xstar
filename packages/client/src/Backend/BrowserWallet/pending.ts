@@ -20,3 +20,15 @@ export function beginAction(action: string) {
     for (const notify of listeners) notify();
   };
 }
+
+/** 队列里的下一笔要等当前锁释放后再执行。 */
+export function waitForPendingIdle() {
+  if (pending === undefined) return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    const stop = subscribePending(() => {
+      if (pending !== undefined) return;
+      stop();
+      resolve();
+    });
+  });
+}

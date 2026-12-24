@@ -371,7 +371,7 @@ function UpgradeCopy({ planet }: { planet: LocatablePlanet }) {
             </TierPrice>
             <CopyScore
               type="button"
-              disabled={!!pending || !enoughSilver || branchFull}
+              disabled={!enoughSilver || branchFull}
               aria-busy={
                 pending === `upgrade:${planet.locationId}:${branch.index}`
               }
@@ -464,7 +464,6 @@ function JunkCopy({ planet }: { planet: LocatablePlanet }) {
           <CopyScore
             type="button"
             data-guide-target={junkIsMine ? undefined : "add-junk"}
-            disabled={!!pending}
             aria-busy={pending === `junk:${planet.locationId}`}
             onClick={copyAdd}
           >
@@ -477,7 +476,6 @@ function JunkCopy({ planet }: { planet: LocatablePlanet }) {
         ) : (
           <CopyScore
             type="button"
-            disabled={!!pending}
             aria-busy={pending === "clear:" + planet.locationId}
             onClick={copyClear}
           >
@@ -576,7 +574,7 @@ function ArtifactCopy({ planet }: { planet: LocatablePlanet }) {
           <TierPrice>{artifactCopyHint(junkIsMine, phase)}</TierPrice>
           <CopyScore
             type="button"
-            disabled={!!pending || !junkIsMine}
+            disabled={!junkIsMine}
             aria-busy={pending === `find:${planet.locationId}`}
             onClick={copyArtifact}
           >

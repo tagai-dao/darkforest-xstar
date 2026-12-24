@@ -1,12 +1,14 @@
 import {
+  type BrowserAction,
   historyKey,
   mergeActions,
   watchActions,
-  type BrowserAction,
 } from "@backend/BrowserWallet/history";
+import {
+  cancelQueuedAction,
+  type QueuedGameAction,
+} from "@backend/BrowserWallet/orderQueue";
 import { locationIdFromDecStr } from "@df/serde";
-import { formatUnits, getAddress } from "viem";
-import { materialNames } from "../Utils/materialColor";
 import { ArtifactType } from "@df/types";
 import { language, t } from "@frontend/i18n/locale";
 import { useComponentValue } from "@latticexyz/react";
@@ -14,13 +16,14 @@ import { encodeEntity } from "@latticexyz/store-sync/recs";
 import { useMUD } from "@mud/MUDContext";
 import {
   useEffect,
-  useMemo,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
 import styled from "styled-components";
+import { formatUnits, getAddress } from "viem";
 
 import type {
   ActionRecord,
@@ -28,6 +31,8 @@ import type {
 } from "../../Backend/Save/FileChunkSource";
 import { mapPanel } from "../Styles/mapPanel";
 import { useUIManager } from "../Utils/AppHooks";
+import { materialNames } from "../Utils/materialColor";
+import { useQueuedGameActions } from "../Utils/useBrowserMode";
 import { ownedArtifactName, ownedArtifactRarity } from "./ownedArtifacts";
 
 const COLLAPSED_ROWS = 3;
@@ -179,6 +184,26 @@ const ActionType = styled.span<{ $tone: keyof typeof actionTone }>`
   margin-right: 6px;
   color: ${({ $tone }) => actionTone[$tone]};
   font-weight: 650;
+`;
+
+const QueueState = styled.span`
+  color: #f2cf8d;
+  margin-right: 6px;
+`;
+
+const CancelQueued = styled.button`
+  margin-right: 6px;
+  padding: 0 6px;
+  color: #ffd0d8;
+  background: rgb(255 120 140 / 12%);
+  border: 1px solid rgb(255 156 173 / 35%);
+  border-radius: 4px;
+  font: inherit;
+  cursor: pointer;
+
+  &:hover {
+    background: rgb(255 120 140 / 22%);
+  }
 `;
 
 const TxLink = styled.a`
@@ -347,9 +372,17 @@ export function ActionHistory({
     if (!key || !scope) return;
     return watchActions(scope, (rows) => setLocal({ key, rows }));
   }, [key, scope]);
-  const actions = useMemo(
+  const queued = useQueuedGameActions();
+  const history = useMemo(
     () => mergeActions(agent, local && local.key === key ? local.rows : []),
     [agent, key, local],
+  );
+  const actions = useMemo(
+    () => [
+      ...history,
+      ...queued.map((row) => ({ ...row, source: "browser" as const })),
+    ],
+    [history, queued],
   );
   const location = (hash?: string) => {
     if (!hash) return "";
@@ -361,7 +394,7 @@ export function ActionHistory({
       return "";
     }
   };
-  const describe = (row: BrowserAction) => {
+  const describe = (row: BrowserAction | QueuedGameAction) => {
     const route = [location(row.from), location(row.to)]
       .filter(Boolean)
       .join(" → ");
@@ -454,7 +487,15 @@ export function ActionHistory({
             const [label, tone] =
               actionTypes.get(action.action) ??
               ([action.action, "neutral"] as const);
-            const browser = "status" in action ? action : undefined;
+            const queuedRow =
+              "status" in action &&
+              (action.status === "queued" || action.status === "preparing")
+                ? (action as QueuedGameAction)
+                : undefined;
+            const browser =
+              "status" in action && !queuedRow
+                ? (action as BrowserAction)
+                : undefined;
             const source = action.source ?? (browser ? undefined : "agent");
             const sourceLabel =
               source === "browser"
@@ -467,7 +508,9 @@ export function ActionHistory({
                     : browser?.legacySigner === "proxy"
                       ? t("代理签名")
                       : undefined;
-            const detail = browser ? describe(browser) : (action.detail ?? "");
+            let detail = action.detail ?? "";
+            if (queuedRow) detail = describe(queuedRow);
+            else if (browser) detail = describe(browser);
             // 新日志已包含名称和稀有度，只给以神器编号结尾的旧记录补显示。
             const foundArtifactId =
               action.action === "find-artifact"
@@ -492,6 +535,21 @@ export function ActionHistory({
                   <ActionType $tone={tone} title={action.action}>
                     {label}
                   </ActionType>
+                  {queuedRow && (
+                    <>
+                      <QueueState>
+                        {queuedRow.status === "preparing"
+                          ? t("准备中")
+                          : t("排队中")}
+                      </QueueState>
+                      <CancelQueued
+                        type="button"
+                        onClick={() => cancelQueuedAction(queuedRow.id)}
+                      >
+                        {t("取消")}
+                      </CancelQueued>
+                    </>
+                  )}
                   {browser && (
                     <TxLink
                       href={`https://bscscan.com/tx/${browser.tx}`}

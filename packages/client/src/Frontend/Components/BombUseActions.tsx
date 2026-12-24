@@ -317,7 +317,6 @@ export function BombUseActions({
             primary
             reason={disabledReason(!target)}
             reasonShown={beforeLaunch && !!levelReason && junkOk}
-            pending={!!pending}
             loading={pending === `artifact:${artifact.id}:charge`}
             onClick={() => copy("charge", target)}
           />
@@ -349,7 +348,6 @@ export function BombUseActions({
               primary
               reason={disabledReason(false)}
               reasonShown={beforeLaunch && !!levelReason && junkOk}
-              pending={!!pending}
               loading={pending === `artifact:${artifact.id}:activate`}
               onClick={() => copy("activate", planet)}
             />
@@ -424,7 +422,6 @@ export function BombUseActions({
             </Select>
             <ActionButton
               label={direct ? t("摧毁") : t("复制摧毁")}
-              pending={!!pending}
               loading={pending === `artifact:${artifact.id}:land`}
               primary
               reason={disabledReason(!victim)}
@@ -471,7 +468,6 @@ export function BombUseActions({
               label={direct ? t("关闭") : t("复制关闭")}
               reason={disabledReason(false)}
               reasonShown={beforeLaunch && !!levelReason && junkOk}
-              pending={!!pending}
               loading={pending === `artifact:${artifact.id}:shutdown`}
               onClick={() => copy("shutdown")}
             />
@@ -508,7 +504,6 @@ function StepBar({ steps }: { steps: BombStep[] }) {
 /** 文字按钮。不可用时用 aria-disabled 置灰，悬浮仍能看到原因。 */
 function ActionButton({
   loading,
-  pending,
   label,
   reason,
   reasonShown = false,
@@ -521,7 +516,6 @@ function ActionButton({
   reasonShown?: boolean;
   primary?: boolean;
   loading?: boolean;
-  pending?: boolean;
   onClick: () => void;
 }) {
   const disabled = reason !== undefined;
@@ -530,10 +524,9 @@ function ActionButton({
       <Button
         type="button"
         title={reason}
-        disabled={pending}
         aria-busy={loading}
-        aria-disabled={disabled || pending}
-        $disabled={disabled || !!pending}
+        aria-disabled={disabled}
+        $disabled={disabled}
         $primary={primary}
         onClick={() => {
           if (!disabled) onClick();
