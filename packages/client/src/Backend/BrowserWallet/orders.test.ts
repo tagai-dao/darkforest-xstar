@@ -115,24 +115,35 @@ it.each([true, false])(
   },
 );
 
-it("records a direct TagAI-wallet action as TagAI", async () => {
-  localRound.enabled = true;
-  vi.spyOn(gameSigner, "openGameSigner").mockReturnValue({
-    approveToken: vi.fn(),
-    send: vi.fn().mockResolvedValue(zeroHash),
-    sign: vi.fn(),
-    close: vi.fn(),
-  });
-  const recorded = vi
-    .spyOn(history, "waitForAction")
-    .mockResolvedValue({ status: "success" } as never);
-  expect(submitBrowserOrder(ui, upgrade)).toBe(true);
-  await vi.waitFor(() => expect(pendingAction()).toBeUndefined());
-  expect(recorded).toHaveBeenCalledExactlyOnceWith(
-    { player, world },
-    expect.objectContaining({ source: "tagai" }),
-  );
-});
+it.each([false, true])(
+  "records a direct TagAI-wallet action as TagAI (proxy paused=%s)",
+  async (paused) => {
+    localRound.enabled = true;
+    if (paused) {
+      const account = privateKeyToAccount(generatePrivateKey());
+      sessions.switchSession({ player, world, account, expires: 123 });
+      sessions.setProxyPaused(true);
+      await expect(agentOrder(JSON.parse(upgrade.split("\n")[1]), () => true))
+        .rejects.toThrow("代理未授权");
+    }
+    const signer = vi.spyOn(gameSigner, "openGameSigner").mockReturnValue({
+      approveToken: vi.fn(),
+      send: vi.fn().mockResolvedValue(zeroHash),
+      sign: vi.fn(),
+      close: vi.fn(),
+    });
+    const recorded = vi
+      .spyOn(history, "waitForAction")
+      .mockResolvedValue({ status: "success" } as never);
+    expect(submitBrowserOrder(ui, upgrade)).toBe(true);
+    await vi.waitFor(() => expect(pendingAction()).toBeUndefined());
+    expect(signer).toHaveBeenCalledExactlyOnceWith(player);
+    expect(recorded).toHaveBeenCalledExactlyOnceWith(
+      { player, world },
+      expect.objectContaining({ source: "tagai" }),
+    );
+  },
+);
 
 it("handles an invalid local order in the game without falling through to command copying", () => {
   localRound.enabled = true;

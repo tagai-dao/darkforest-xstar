@@ -1,7 +1,19 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { bsc } from "viem/chains";
 import { getAddress, padHex, zeroHash } from "viem";
-import { chain, controlId, grantState } from "./session";
+import {
+  chain,
+  controlId,
+  grantState,
+  isProxyPaused,
+  session,
+  setProxyPaused,
+  subscribe,
+  switchSession,
+  unlockedSession,
+  type Session,
+} from "./session";
+import { privateKeyToAccount } from "viem/accounts";
 
 const world = getAddress("0x1111111111111111111111111111111111111111");
 const player = getAddress("0x2222222222222222222222222222222222222222");
@@ -59,4 +71,35 @@ describe("browser session authorization", () => {
       ]);
     },
   );
+});
+
+it("pauses signing for the current page without clearing the unlocked proxy session", () => {
+  const active: Session = {
+    player,
+    world,
+    account: privateKeyToAccount(`0x${"11".repeat(32)}`),
+    expires: 101,
+  };
+  const stateChanged = vi.fn();
+  const unsubscribe = subscribe(stateChanged);
+  try {
+    switchSession(active);
+    setProxyPaused(true);
+    expect(session()).toBeUndefined();
+    expect(unlockedSession()).toBe(active);
+    expect(isProxyPaused()).toBe(true);
+
+    setProxyPaused(false);
+    expect(session()).toBe(active);
+    expect(isProxyPaused()).toBe(false);
+    expect(stateChanged).toHaveBeenCalledTimes(3);
+
+    setProxyPaused(true);
+    switchSession();
+    expect(unlockedSession()).toBeUndefined();
+    expect(isProxyPaused()).toBe(false);
+  } finally {
+    unsubscribe();
+    switchSession();
+  }
 });

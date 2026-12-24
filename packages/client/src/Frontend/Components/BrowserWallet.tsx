@@ -10,6 +10,7 @@ import {
   wallet,
   controlAbi,
   grantState,
+  isProxyPaused,
   loadKey,
   rememberBrowser,
   restoreBrowser,
@@ -21,6 +22,7 @@ import {
   announce,
   getNotice,
   matches,
+  unlockedSession,
   type Scope,
 } from "@backend/BrowserWallet/session";
 import { t } from "../i18n/locale";
@@ -410,23 +412,24 @@ export function PairBrowser({
 
 export function WalletStatus() {
   const message = useSyncExternalStore(subscribe, getNotice);
-  const s = useSyncExternalStore(subscribe, session);
+  const s = useSyncExternalStore(subscribe, unlockedSession);
+  const paused = useSyncExternalStore(subscribe, isProxyPaused);
   const ui = useUIManager();
   useEffect(() => {
     const player = ui.getAccount();
     const world = ui.getContractAddress();
     if (!player) return;
     const scope = { player: getAddress(player), world: getAddress(world) };
-    const current = session();
+    const current = unlockedSession();
     if (current && matches(current, scope)) return;
     if (current) switchSession();
     let cancelled = false;
     void restoreBrowser(scope)
       .then((next) => {
-        if (!cancelled && next && !session()) switchSession(next);
+        if (!cancelled && next && !unlockedSession()) switchSession(next);
       })
       .catch(() => {
-        if (!cancelled && !session()) announce(t("请重新解锁"));
+        if (!cancelled && !unlockedSession()) announce(t("请重新解锁"));
       });
     return () => {
       cancelled = true;
@@ -450,31 +453,32 @@ export function WalletStatus() {
     const check = async () => {
       try {
         const grant = await grantState(s, s.account.address);
-        if (session() !== s) return;
+        if (unlockedSession() !== s) return;
         if (!grant.authorized) {
           switchSession();
           await forgetBrowser(s);
           announce(t("授权已失效"));
-        } else if (grant.balance < parseEther("0.00005"))
+        } else if (!isProxyPaused() && grant.balance < parseEther("0.00005"))
           announce(t("Gas 不足"));
       } catch {
-        if (session() === s) announce(t("暂时无法读取"));
+        if (unlockedSession() === s) announce(t("暂时无法读取"));
       }
     };
     void check();
     const timer = setInterval(check, 30000);
     return () => clearInterval(timer);
   }, [s, ui]);
+  const label = paused ? t("代理钱包已暂停") : shown || t("浏览器已授权");
   return shown || s ? (
     <Badge
       type="button"
-      title={[shown, t("钱包与授权")].filter(Boolean).join(" · ")}
-      aria-label={`${shown || t("浏览器已授权")} · ${t("钱包与授权")}`}
+      title={`${label} · ${t("钱包与授权")}`}
+      aria-label={`${label} · ${t("钱包与授权")}`}
       onClick={() =>
         UIEmitter.getInstance().emit(UIEmitterEvent.OpenWalletSettings)
       }
     >
-      <span role="status">{shown || t("浏览器已授权")}</span>
+      <span role="status">{label}</span>
     </Badge>
   ) : null;
 }

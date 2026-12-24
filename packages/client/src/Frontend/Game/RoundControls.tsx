@@ -1,5 +1,6 @@
 import { t } from "@frontend/i18n/locale";
-import { beginAction } from "@backend/BrowserWallet/pending";
+import { beginAction, pendingAction } from "@backend/BrowserWallet/pending";
+import { usePendingOrder } from "../Utils/useBrowserMode";
 import { OrderButton } from "../Components/OrderSpinner";
 import {
   gasTransferValue,
@@ -26,6 +27,7 @@ import {
   forgetAgentPair,
   forgetBrowser,
   grantState,
+  isProxyPaused,
   loadAgentPair,
   loadKey,
   localAccount,
@@ -33,8 +35,10 @@ import {
   rememberAgentPair,
   rememberBrowser,
   session,
+  setProxyPaused,
   subscribe,
   switchSession,
+  unlockedSession,
   type AgentPair,
   type Session,
 } from "@backend/BrowserWallet/session";
@@ -153,7 +157,9 @@ export function RoundControls({ visible }: { visible: boolean }) {
     amount: string;
   }>();
   const [balanceRevision, refreshBalance] = useState(0);
-  const current = useSyncExternalStore(subscribe, session);
+  const current = useSyncExternalStore(subscribe, unlockedSession);
+  const paused = useSyncExternalStore(subscribe, isProxyPaused);
+  const pending = usePendingOrder();
   const revokedToken = useRef<string | undefined>(undefined);
   const [pairState, setPairState] = useState<{
     session: Session;
@@ -164,6 +170,9 @@ export function RoundControls({ visible }: { visible: boolean }) {
     player && current && matches({ player, world: roundWorld }, current)
       ? current
       : undefined;
+  useEffect(() => {
+    setProxyPaused(false);
+  }, [player]);
   const pairLoaded = !!active && pairState?.session === active;
   const pair = pairLoaded ? pairState?.pair : undefined;
   const proxy =
@@ -213,7 +222,7 @@ export function RoundControls({ visible }: { visible: boolean }) {
     };
   }, [active]);
   useEffect(() => {
-    if (!pair || !active) return;
+    if (!pair || !active || paused) return;
     const credential = pair;
     const scope = active;
     let lease = crypto.randomUUID();
@@ -302,7 +311,7 @@ export function RoundControls({ visible }: { visible: boolean }) {
       window.removeEventListener("pageshow", resume);
       disconnect();
     };
-  }, [pair, active, player]);
+  }, [pair, active, player, paused]);
   useEffect(() => {
     setProxyStatus(undefined);
     setBalanceFailed(false);
@@ -486,7 +495,11 @@ export function RoundControls({ visible }: { visible: boolean }) {
       notify(error instanceof Error ? error.message : String(error));
       return;
     }
-    if (gasTransfer.direction === "withdraw" && !active && !password) return;
+    if (
+      gasTransfer.direction === "withdraw" &&
+      (paused || (!active && !password))
+    )
+      return;
     await run(async () => {
       try {
         if (gasTransfer.direction === "withdraw") {
@@ -557,7 +570,7 @@ export function RoundControls({ visible }: { visible: boolean }) {
                   disabled={
                     busy ||
                     !gasTransfer.amount.trim() ||
-                    (withdrawing && !active && !password)
+                    (withdrawing && (paused || (!active && !password)))
                   }
                 >
                   {withdrawing ? t("确认提现") : t("确认充值")}
@@ -585,7 +598,7 @@ export function RoundControls({ visible }: { visible: boolean }) {
                 )}
                 <button
                   type="button"
-                  disabled={busy || proxy?.balance === 0n}
+                  disabled={busy || paused || proxy?.balance === 0n}
                   onClick={() =>
                     setGasTransfer({ direction: "withdraw", amount: "" })
                   }
@@ -597,14 +610,32 @@ export function RoundControls({ visible }: { visible: boolean }) {
           </>
         )}
         {active ? (
-          <OrderButton
-            action="revoke"
-            type="button"
-            disabled={busy}
-            onClick={() => run(() => withSigner("revoke", revoke))}
-          >
-            {t("撤销代理授权")}
-          </OrderButton>
+          <>
+            <button
+              type="button"
+              disabled={busy || !!pending}
+              onClick={() => {
+                if (pendingAction()) return;
+                setGasTransfer(undefined);
+                setProxyPaused(!paused);
+              }}
+            >
+              {paused ? t("恢复使用代理") : t("暂停使用代理")}
+            </button>
+            {paused && (
+              <small role="status">
+                {t("此页面已切换为主钱包。链上授权保留，重新打开游戏会恢复使用代理。")}
+              </small>
+            )}
+            <OrderButton
+              action="revoke"
+              type="button"
+              disabled={busy}
+              onClick={() => run(() => withSigner("revoke", revoke))}
+            >
+              {t("撤销代理授权")}
+            </OrderButton>
+          </>
         ) : (
           <>
             <input
@@ -633,7 +664,7 @@ export function RoundControls({ visible }: { visible: boolean }) {
           </>
         )}
       </section>
-      {active && (
+      {active && !paused && (
         <section aria-label={t("Agent 操作")}>
           <strong>{t("Agent 操作")}</strong>
           <button

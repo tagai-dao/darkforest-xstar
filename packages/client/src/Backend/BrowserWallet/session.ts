@@ -240,6 +240,7 @@ export async function grantState(scope: Scope, delegate: Address) {
 }
 
 let active: Session | undefined;
+let proxyPaused = false;
 let notice = "";
 const listeners = new Set<() => void>();
 export function subscribe(listener: () => void) {
@@ -256,10 +257,22 @@ export function getNotice() {
   return notice;
 }
 export function session() {
+  return proxyPaused ? undefined : active;
+}
+export function unlockedSession() {
   return active;
+}
+export function isProxyPaused() {
+  return proxyPaused;
+}
+export function setProxyPaused(paused: boolean) {
+  if (!active || proxyPaused === paused) return;
+  proxyPaused = paused;
+  announce(paused ? t("代理钱包已暂停") : t("浏览器已授权"));
 }
 export function switchSession(next?: Session) {
   active = next;
+  proxyPaused = false;
   announce(next ? t("浏览器已授权") : t("Agent 操作模式"));
 }
 export function matches(scope: Scope, other: Scope) {

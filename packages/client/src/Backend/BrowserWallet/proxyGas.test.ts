@@ -9,6 +9,7 @@ const setup = vi.hoisted(() => ({
   account: { address: "0x3333333333333333333333333333333333333333" as const },
   identity: vi.fn(),
   session: vi.fn(),
+  isProxyPaused: vi.fn(),
   localAccount: vi.fn(),
   getChainId: vi.fn(),
   getGasPrice: vi.fn(),
@@ -35,6 +36,7 @@ vi.mock("./session", () => ({
   wallet: { sendTransaction: setup.send },
   localAccount: setup.localAccount,
   session: setup.session,
+  isProxyPaused: setup.isProxyPaused,
   matches: (
     first: { player: string; world: string },
     second: { player: string; world: string },
@@ -138,4 +140,14 @@ it("accepts exact decimal amounts and rejects zero or more than 18 decimals", ()
   expect(gasTransferValue(" .001 ")).toBe(value);
   expect(() => gasTransferValue("0")).toThrow("大于 0");
   expect(() => gasTransferValue("0.0000000000000000001")).toThrow("18 位");
+});
+
+it("does not spend proxy gas while proxy signing is paused", async () => {
+  setup.isProxyPaused.mockReturnValue(true);
+  await expect(
+    withdrawProxyGas(setup.player, setup.account.address, value, "local password"),
+  ).rejects.toThrow("请先恢复使用代理");
+  expect(setup.localAccount).not.toHaveBeenCalled();
+  expect(setup.send).not.toHaveBeenCalled();
+  expect(pendingAction()).toBeUndefined();
 });

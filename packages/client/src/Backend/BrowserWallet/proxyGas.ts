@@ -2,7 +2,14 @@ import { t } from "@frontend/i18n/locale";
 import { maxUint256, parseEther, type Address } from "viem";
 import { browserAction, waitForAction } from "./history";
 import { beginAction } from "./pending";
-import { chain, localAccount, matches, session, wallet } from "./session";
+import {
+  chain,
+  isProxyPaused,
+  localAccount,
+  matches,
+  session,
+  wallet,
+} from "./session";
 import { identity, localGame, roundWorld } from "./tagai";
 
 export function gasTransferValue(text: string) {
@@ -29,6 +36,7 @@ export async function withdrawProxyGas(
       throw Error(t("当前 TagAI 主钱包已变化，请重试"));
   };
   checkPlayer();
+  if (isProxyPaused()) throw Error(t("请先恢复使用代理再提现 Gas"));
   if (value <= 0n || value > maxUint256 || expectedDelegate === expectedPlayer)
     throw Error(t("提现金额或代理地址无效"));
   const release = beginAction("withdraw-gas");
