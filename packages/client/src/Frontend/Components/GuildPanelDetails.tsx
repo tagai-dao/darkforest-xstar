@@ -168,6 +168,8 @@ function GuildDelegation({
   return (
     <Fold>
       <summary>{t("公会授权")}</summary>
+      {/* 这是成员把自己的星球交给别人代管，避免被看成会长管理入口。 */}
+      <Hint>{t("把你自己星球的操作权限，交给符合条件的同公会成员。")}</Hint>
       <p>
         {t("当前授权范围 ·")}{" "}
         {grant ? GRANTS.find(({ role }) => role === grant)?.label : t("未授权")}
