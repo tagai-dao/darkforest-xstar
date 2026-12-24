@@ -1,6 +1,12 @@
 import runtime from "../../../../contracts/script/multicall3.bytecode?raw";
 import { expect, it, vi } from "vitest";
-import { padHex, stringToHex, type Hex } from "viem";
+import {
+  decodeFunctionData,
+  padHex,
+  parseAbi,
+  stringToHex,
+  type Hex,
+} from "viem";
 import { bsc } from "viem/chains";
 import {
   explore,
@@ -17,6 +23,7 @@ import {
   spiralInArea,
 } from "./ExplorationArea";
 import { sharedMapBounds } from "./SharedMap";
+import { tagaiPlayerName } from "../BrowserWallet/tagaiPlayerName";
 import { assets } from "../../Frontend/Components/LocalStake";
 vi.mock("../Utils/SnarkArgsHelper", () => ({ default: {} }));
 
@@ -246,12 +253,55 @@ it("pins World and NFT stages to verified Multicall3 and ordered target/argument
   ]);
 });
 
+it("registers a new player under the TagAI public username", async () => {
+  const home = {
+    hash: padHex("0x01").slice(2),
+    coords: { x: 337, y: -76078 },
+  } as Parameters<typeof spawnAt>[3];
+  const stream = { write: vi.fn(), close: vi.fn() };
+  const dir = {
+    getFileHandle: async () => ({ createWritable: async () => stream }),
+  } as unknown as FileSystemDirectoryHandle;
+  calls.mockResolvedValueOnce([
+    [zero(34)],
+    [zero(32)],
+    [zero(32)],
+    false,
+    [zero(25)],
+    [locker],
+  ]);
+  const cancelled = new Error("stop after inspecting registration");
+  const sign = vi.fn().mockRejectedValue(cancelled);
+  const name = tagaiPlayerName(user, "tagai_player", "Another display name");
+  await expect(spawnAt(user, name, dir, home, vi.fn(), sign)).rejects.toBe(
+    cancelled,
+  );
+  expect(
+    decodeFunctionData({
+      abi: parseAbi(["function df__registerPlayer(string,address)"]),
+      data: sign.mock.calls[0][0],
+    }),
+  ).toEqual({
+    functionName: "df__registerPlayer",
+    args: ["tagai_player", user],
+  });
+});
+
+it("never uses an email-valued TagAI username or display name as the on-chain name", () => {
+  expect(tagaiPlayerName(user, "alice@example.com", "Alice")).toBe(
+    "Alice · 222222222222",
+  );
+  expect(tagaiPlayerName(user, "alice@example.com", "alice@example.com")).toBe(
+    "df222222222222",
+  );
+});
+
 it("restores a confirmed home without sending another spawn transaction", async () => {
   const hash = padHex("0x01");
   const home = {
     hash: hash.slice(2),
     coords: { x: 337, y: -76078 },
-  } as Parameters<typeof spawnAt>[2];
+  } as Parameters<typeof spawnAt>[3];
   const stream = { write: vi.fn(), close: vi.fn() };
   const getFileHandle = vi.fn(async () => ({
     createWritable: async () => stream,
@@ -267,7 +317,7 @@ it("restores a confirmed home without sending another spawn transaction", async 
   ]);
 
   const sign = vi.fn();
-  await spawnAt(user, dir, home, vi.fn(), sign);
+  await spawnAt(user, "tagai_player", dir, home, vi.fn(), sign);
 
   expect(getFileHandle).toHaveBeenCalledExactlyOnceWith("homeLocations.json", {
     create: true,

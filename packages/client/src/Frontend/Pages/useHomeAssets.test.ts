@@ -1,6 +1,14 @@
+import { resourceToHex } from "@latticexyz/common";
+import {
+  encodeValueArgs,
+  getSchemaTypes,
+  getValueSchema,
+} from "@latticexyz/protocol-parser/internal";
+import mudConfig from "contracts/mud.config";
 import {
   concatHex,
   numberToHex,
+  padHex,
   parseEther,
   type PublicClient,
   zeroHash,
@@ -35,9 +43,22 @@ const FRONTIER_TABLE =
   "0x7462646600000000000000000000000053696c76657246726f6e746965720000";
 const STATS_TABLE =
   "0x74626466000000000000000000000000476c6f62616c53746174730000000000";
-const REGISTRY = "0x0000000000000000000000000000000000000020";
 const PLAYER = "0x0000000000000000000000000000000000000030";
 const PLAYER_WITHOUT_HANDLE = "0x0000000000000000000000000000000000000040";
+const PLAYER_TABLE = resourceToHex({
+  type: "table",
+  namespace: "df",
+  name: "Player",
+});
+const playerSchema = getSchemaTypes(
+  getValueSchema(mudConfig.namespaces.df.tables.Player),
+);
+const namedPlayer = encodeValueArgs(playerSchema, {
+  burner: PLAYER,
+  index: 1,
+  createdAt: 1n,
+  name: "tagai_player",
+});
 
 type Query = {
   address: string;
@@ -63,8 +84,11 @@ function assetClient(
     rewardCalculator: CALCULATOR,
     getCommunityToken: rewardToken,
     getCurrentRewardRate: parseEther("100"),
-    handleRegistry: REGISTRY,
-    [PLAYER]: "explorer",
+    [`${PLAYER_TABLE}:${padHex(PLAYER)}`]: [
+      namedPlayer.staticData,
+      namedPlayer.encodedLengths,
+      namedPlayer.dynamicData,
+    ],
     name: "Game Pass NFT",
     [`${NFT}.symbol`]: "PASS",
     totalSupply: 1n,
@@ -106,8 +130,10 @@ function assetClient(
       Promise.resolve(
         contracts.map(({ address, functionName, args }) => {
           const key =
-            functionName === "getRecord" || functionName === "handleOf"
-              ? String(args?.[0])
+            functionName === "getRecord"
+              ? Array.isArray(args?.[1]) && args[1].length
+                ? `${String(args[0])}:${String(args[1][0])}`
+                : String(args?.[0])
               : functionName;
           const result = response[`${address}.${key}`] ?? response[key];
           return result === undefined
@@ -163,7 +189,7 @@ describe("home assets", () => {
     );
     expect(assets.match).toMatchObject({ players: 8, maxPlanetLevel: 5 });
     expect(assets.match?.shrinkPct).toBeCloseTo(10);
-    expect(assets.handles).toEqual(new Map([[PLAYER, "explorer"]]));
+    expect(assets.names).toEqual(new Map([[PLAYER, "tagai_player"]]));
 
     expect(assets.burnedAmount).toBe("5,000");
     expect(assets.totalRewards).toBe("60,251.1");
@@ -199,7 +225,6 @@ describe("home assets", () => {
 
         [TOKEN, "decimals", []],
         [LOCKER, "nft", []],
-        [LOCKER, "handleRegistry", []],
         [COMMUNITY, "rewardCalculator", []],
         [COMMUNITY, "getCommunityToken", []],
       ],
@@ -217,8 +242,8 @@ describe("home assets", () => {
         ].map((name) => [NFT, name, []]),
       ],
       [
-        [REGISTRY, "handleOf", [PLAYER]],
-        [REGISTRY, "handleOf", [PLAYER_WITHOUT_HANDLE]],
+        [WORLD, "getRecord", [PLAYER_TABLE, [padHex(PLAYER)]]],
+        [WORLD, "getRecord", [PLAYER_TABLE, [padHex(PLAYER_WITHOUT_HANDLE)]]],
       ],
     ]);
     for (const [call] of mock.multicall.mock.calls) {

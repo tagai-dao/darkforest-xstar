@@ -13,7 +13,7 @@ describe("home leaderboard labels", () => {
     expect(displayPlayerName(ADDRESS, "alice")).toBe("alice");
   });
 
-  it("falls back to a short address when the handle is blank", () => {
+  it("falls back to a short address when the player name is blank", () => {
     expect(displayPlayerName(ADDRESS, "  ")).toBe("0x8153…add0");
     expect(shortAddress(ADDRESS)).toBe("0x8153…add0");
   });

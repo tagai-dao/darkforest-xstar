@@ -1,4 +1,5 @@
 import { orderRelay } from "./local-orders";
+import { tagaiPlayerName } from "../src/Backend/BrowserWallet/tagaiPlayerName";
 import type { Plugin } from "vite";
 import { createReadStream } from "node:fs";
 import { join } from "node:path";
@@ -8,7 +9,7 @@ import { randomBytes, createHash } from "node:crypto";
 const tagaiApi = "https://bsc-api.tagai.fun";
 const walletPattern = /^0x[0-9a-f]{40}$/i;
 
-async function walletTypeForAddress(address: string, accountId?: string) {
+async function tagaiProfileForAddress(address: string, accountId?: string) {
   const profile = async (path: string, params: Record<string, string>) => {
     const response = await fetch(
       tagaiApi + path + "?" + new URLSearchParams(params),
@@ -38,7 +39,14 @@ async function walletTypeForAddress(address: string, accountId?: string) {
     !["0", "1"].includes(String(user.walletType))
   )
     throw Error();
-  return String(user.walletType) === "1" ? "privy" : "injected";
+  return {
+    walletType: String(user.walletType) === "1" ? "privy" : "injected",
+    playerName: tagaiPlayerName(
+      address,
+      user.twitterUsername,
+      user.twitterName,
+    ),
+  };
 }
 
 export function localTagAI(): Plugin {
@@ -151,9 +159,7 @@ export function localTagAI(): Plugin {
             const address = params.get("address") || "";
             if (!walletPattern.test(address)) throw Error();
             return res.end(
-              JSON.stringify({
-                walletType: await walletTypeForAddress(address),
-              }),
+              JSON.stringify(await tagaiProfileForAddress(address)),
             );
           }
           if (path !== "/df-auth/exchange") return next();
@@ -186,7 +192,7 @@ export function localTagAI(): Plugin {
             !/^0x[0-9a-f]{40}$/i.test(account.walletAddress)
           )
             throw Error();
-          const walletType = await walletTypeForAddress(
+          const profile = await tagaiProfileForAddress(
             account.walletAddress,
             String(account.id),
           );
@@ -195,7 +201,7 @@ export function localTagAI(): Plugin {
               name: account.name,
               address: account.walletAddress,
               expiresAt,
-              walletType,
+              ...profile,
             }),
           );
         } catch {

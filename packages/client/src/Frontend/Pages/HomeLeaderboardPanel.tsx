@@ -214,7 +214,7 @@ type ListedRow = HomeBoardRow & { name: string };
 
 type Props = {
   boards?: HomeBoards;
-  handles?: ReadonlyMap<string, string>;
+  names?: ReadonlyMap<string, string>;
   /** 预览条数；不传则显示全部。 */
   previewLimit?: number;
   /** false 时去掉外边框，嵌进「游戏数据」卡片。 */
@@ -224,7 +224,7 @@ type Props = {
 
 export function HomeLeaderboardPanel({
   boards,
-  handles,
+  names,
   previewLimit,
   framed = true,
   showTitle = true,
@@ -238,7 +238,7 @@ export function HomeLeaderboardPanel({
       ...row,
       name: displayPlayerName(
         row.address,
-        handles?.get(row.address.toLowerCase()),
+        names?.get(row.address.toLowerCase()),
       ),
     }));
   const scoreRows = withName(boards?.score ?? []);

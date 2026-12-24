@@ -1,8 +1,14 @@
 import { formatWholeToken, getInnerCircleShrinkPercent } from "@df/gamelogic";
 import { t } from "@frontend/i18n/locale";
 import { resourceToHex } from "@latticexyz/common";
+import {
+  decodeValueArgs,
+  getSchemaTypes,
+  getValueSchema,
+} from "@latticexyz/protocol-parser/internal";
 import { getNetworkConfig } from "@mud/getNetworkConfig";
 import { useMUD } from "@mud/MUDContext";
+import mudConfig from "contracts/mud.config";
 import { useEffect, useState } from "react";
 import {
   type Abi,
@@ -11,6 +17,7 @@ import {
   getAddress,
   type Hex,
   isAddress,
+  padHex,
   parseAbi,
   type PublicClient,
   sliceHex,
@@ -62,13 +69,15 @@ const nftAbi = parseAbi([
   "function nativePrice() view returns (uint256)",
 ]);
 
-const lockerAbi = parseAbi([
-  "function nft() view returns (address)",
-  "function handleRegistry() view returns (address)",
-]);
-const registryAbi = parseAbi([
-  "function handleOf(address owner) view returns (string)",
-]);
+const lockerAbi = parseAbi(["function nft() view returns (address)"]);
+const playerTable = resourceToHex({
+  type: "table",
+  namespace: "df",
+  name: "Player",
+});
+const playerSchema = getSchemaTypes(
+  getValueSchema(mudConfig.namespaces.df.tables.Player),
+);
 export type PoolRow = {
   address: string;
   label: string;
@@ -102,7 +111,7 @@ export type HomeAssets = {
   rewardsUnavailable?: boolean;
   match?: { players?: number; maxPlanetLevel?: number; shrinkPct?: number };
   boards?: HomeBoards;
-  handles?: ReadonlyMap<string, string>;
+  names?: ReadonlyMap<string, string>;
 };
 
 const EMPTY: HomeAssets = {
@@ -230,6 +239,23 @@ function packedNumber(data: Hex | undefined, offset: number, size: number) {
   return Number(BigInt(sliceHex(data, offset, offset + size)));
 }
 
+/** 从 World 的 Player 记录里取出已注册玩家的链上名字。 */
+function playerNameFromRecord(record: unknown) {
+  if (!Array.isArray(record) || record.length < 3) return;
+  try {
+    const { index, name } = decodeValueArgs(playerSchema, {
+      staticData: record[0] as Hex,
+      encodedLengths: record[1] as Hex,
+      dynamicData: record[2] as Hex,
+    });
+    if (!index || typeof name !== "string") return;
+    const trimmed = name.trim();
+    return trimmed || undefined;
+  } catch {
+    return;
+  }
+}
+
 export async function loadHomeAssets(
   publicClient: PublicClient,
   worldAddress: Address,
@@ -337,14 +363,6 @@ export async function loadHomeAssets(
       abi: lockerAbi,
       functionName: "nft",
     });
-    if (boardPromise) {
-      round1.push({
-        slot: "registry",
-        address: passAddress,
-        abi: lockerAbi,
-        functionName: "handleRegistry",
-      });
-    }
   }
   if (community) {
     round1.push(
@@ -499,37 +517,31 @@ export async function loadHomeAssets(
   onMetadata?.({ ...next });
 
   const boards = await boardPromise;
-  const registry = configured(first.get("registry") as Address | undefined);
   const boardAddresses = new Set(
     [...(boards?.score ?? []), ...(boards?.kills ?? [])]
       .map(({ address }) => address.toLowerCase())
       .filter((address): address is Address => isAddress(address)),
   );
-  const handleReads: AssetRead[] = [];
-  if (registry) {
-    for (const address of boardAddresses) {
-      handleReads.push({
-        slot: address,
-        address: registry,
-        abi: registryAbi,
-        functionName: "handleOf",
-        args: [address],
-      });
-    }
-  }
-
-  const handleResults = await readAssetStage(
+  // 排行榜显示出生时写入的链上角色名，也就是 TagAI 公开用户名。
+  const nameReads: AssetRead[] = [...boardAddresses].map((address) => ({
+    slot: address,
+    address: worldAddress,
+    abi: worldAbi,
+    functionName: "getRecord",
+    args: [playerTable, [padHex(address)]],
+  }));
+  const nameResults = await readAssetStage(
     publicClient,
     blockNumber,
-    handleReads,
+    nameReads,
   ).catch(() => undefined);
-  const handles = new Map<string, string>();
+  const names = new Map<string, string>();
   for (const address of boardAddresses) {
-    const handle = handleResults?.get(address);
-    if (typeof handle === "string" && handle) handles.set(address, handle);
+    const name = playerNameFromRecord(nameResults?.get(address));
+    if (name) names.set(address, name);
   }
   next.boards = boards;
-  next.handles = handles;
+  next.names = names;
 
   const quote = await quotePromise;
   next.tokenPrice = quote.price ?? (paymentToken ? t("价格未接入") : undefined);
@@ -563,7 +575,7 @@ export function useHomeAssets(enabled: boolean): HomeAssets {
           setAssets((previous) => ({
             ...metadata,
             boards: previous.boards,
-            handles: previous.handles,
+            names: previous.names,
             totalRewards:
               metadata.totalRewards ??
               (!metadata.rewardsUnavailable &&

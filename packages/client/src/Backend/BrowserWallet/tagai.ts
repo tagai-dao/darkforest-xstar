@@ -65,12 +65,13 @@ export function identity() {
   )
     return saved as {
       name: string;
+      playerName?: string;
       address: Address;
       expiresAt: number;
       walletType?: "privy" | "injected";
     };
 }
-export async function refreshWalletType(address: Address) {
+export async function refreshTagAIProfile(address: Address) {
   const saved = sessionStorage.getItem("df.tagai");
   if (!saved || identity()?.address.toLowerCase() !== address.toLowerCase())
     throw Error(t("无法核对当前 TagAI 钱包"));
@@ -79,15 +80,17 @@ export async function refreshWalletType(address: Address) {
     body: new URLSearchParams({ address }),
   });
   if (!response.ok) throw Error(t("暂时无法读取 TagAI 钱包类型"));
-  const { walletType } = await response.json();
+  const { walletType, playerName } = await response.json();
   if (
     !["privy", "injected"].includes(walletType) ||
+    typeof playerName !== "string" ||
+    !playerName ||
     sessionStorage.getItem("df.tagai") !== saved
   )
     throw Error(t("TagAI 钱包信息已变化"));
   sessionStorage.setItem(
     "df.tagai",
-    JSON.stringify({ ...JSON.parse(saved), walletType }),
+    JSON.stringify({ ...JSON.parse(saved), walletType, playerName }),
   );
 }
 

@@ -268,7 +268,11 @@ export function TopBar({
           name={TooltipName.Empty}
           extraContent={<Text>Your main account. </Text>}
         >
-          <AccountLabel includeAddressIfHasTwitter={true} width={"50px"} />
+          {player.value?.name?.trim() ? (
+            <Text>{player.value.name}</Text>
+          ) : (
+            <AccountLabel includeAddressIfHasTwitter={true} width={"50px"} />
+          )}
         </TooltipTrigger>
         <TooltipTrigger
           name={TooltipName.Empty}

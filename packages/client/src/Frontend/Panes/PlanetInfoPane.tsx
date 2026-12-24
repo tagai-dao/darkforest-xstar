@@ -8,7 +8,7 @@ import { AccountLabel } from "../Components/Labels/Labels";
 import { Text } from "../Components/Text";
 import { TextPreview } from "../Components/TextPreview";
 import dfstyles from "../Styles/dfstyles";
-import { usePlanet, useUIManager } from "../Utils/AppHooks";
+import { usePlanet, usePlayer, useUIManager } from "../Utils/AppHooks";
 import { useEmitterValue } from "../Utils/EmitterHooks";
 import type { ModalHandle } from "../Views/ModalPane";
 import { ClaimPlanetPane } from "./ClaimPlanetPane";
@@ -30,6 +30,7 @@ export function PlanetInfoPane({
     initialPlanetId,
   );
   const planet = usePlanet(uiManager, planetId).value;
+  const owner = usePlayer(uiManager, planet?.owner).value;
 
   if (!isLocatable(planet)) {
     return (
@@ -61,11 +62,15 @@ export function PlanetInfoPane({
         </TooltipTrigger>
         <br />
         <TooltipTrigger name={TooltipName.Empty} extraContent={<>owner</>}>
-          <AccountLabel
-            style={{ color: dfstyles.colors.subtext }}
-            ethAddress={planet.owner}
-            includeAddressIfHasTwitter
-          />
+          {owner?.name?.trim() ? (
+            <Text style={{ color: dfstyles.colors.subtext }}>{owner.name}</Text>
+          ) : (
+            <AccountLabel
+              style={{ color: dfstyles.colors.subtext }}
+              ethAddress={planet.owner}
+              includeAddressIfHasTwitter
+            />
+          )}
         </TooltipTrigger>
         {/* <br />
         <br />

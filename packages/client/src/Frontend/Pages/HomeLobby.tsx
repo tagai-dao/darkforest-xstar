@@ -368,7 +368,7 @@ export function HomeLobby({
               <h3>{t("排行榜")}</h3>
               <HomeLeaderboardPanel
                 boards={assets.boards}
-                handles={assets.handles}
+                names={assets.names}
                 previewLimit={15}
                 framed={false}
                 showTitle={false}

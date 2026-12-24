@@ -18,7 +18,7 @@ export function shortAddress(address: string): string {
 }
 
 /**
- * 首页榜只显示名字。加入游戏必须有名字，读不到 handle 时才退回缩短地址。
+ * 首页榜只显示名字。加入游戏必须有名字，读不到链上角色名时才退回缩短地址。
  */
 export function displayPlayerName(
   address: string,

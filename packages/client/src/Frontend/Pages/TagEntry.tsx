@@ -10,7 +10,7 @@ import { mapPanel, PlanetSection } from "@frontend/Styles/mapPanel";
 import {
   identity,
   login,
-  refreshWalletType,
+  refreshTagAIProfile,
 } from "@backend/BrowserWallet/tagai";
 import { openSpawnSigner } from "@backend/BrowserWallet/spawnSigner";
 import {
@@ -245,14 +245,14 @@ export function TagEntry({
     player: string;
     saved: RoundDirectory;
   }>();
-  const player = user?.walletType ? user.address : undefined;
+  const player = user?.walletType && user.playerName ? user.address : undefined;
   const directory =
     directoryState?.player === player ? directoryState?.saved : undefined;
-  const legacyWallet = user && !user.walletType ? user.address : undefined;
+  const legacyWallet = user && !player ? user.address : undefined;
   useEffect(() => {
     if (!legacyWallet || walletRefreshStarted.current) return;
     walletRefreshStarted.current = true;
-    void refreshWalletType(legacyWallet)
+    void refreshTagAIProfile(legacyWallet)
       .then(() => setWalletRefresh("ready"))
       .catch((error: unknown) => {
         setMessage(error instanceof Error ? error.message : String(error));
@@ -335,7 +335,7 @@ export function TagEntry({
     };
   }, [game, point, cores, search]);
   async function confirm() {
-    if (!user || !game || !candidate || busy) return;
+    if (!player || !user?.playerName || !game || !candidate || busy) return;
     const release = beginAction("spawn-player");
     if (!release) return;
     setSpawnError("");
@@ -344,7 +344,14 @@ export function TagEntry({
     let signer: Awaited<ReturnType<typeof openSpawnSigner>> | undefined;
     try {
       signer = await openSpawnSigner(user.address);
-      await spawnAt(user.address, game.dir, candidate, setMessage, signer.sign);
+      await spawnAt(
+        player,
+        user.playerName,
+        game.dir,
+        candidate,
+        setMessage,
+        signer.sign,
+      );
       setGame(undefined);
       setMessage("");
       enter({ dir: game.dir, round: game.round, home: candidate });
@@ -363,7 +370,7 @@ export function TagEntry({
         <span role="status">正在核对 TagAI 登录信息</span>
       </Box>
     );
-  if (!user?.walletType)
+  if (!user || !player)
     return (
       <Box>
         <button className="primary" onClick={() => login().catch(failed)}>
@@ -376,7 +383,7 @@ export function TagEntry({
   return (
     <Box>
       <strong>
-        {user.name} · {user.address.slice(0, 6)}…{user.address.slice(-4)}
+        {user.playerName} · {user.address.slice(0, 6)}…{user.address.slice(-4)}
       </strong>
       <button
         className="primary"

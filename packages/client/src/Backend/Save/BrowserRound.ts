@@ -284,11 +284,14 @@ export async function folder(player: Address, saved: RoundDirectory) {
 export type GameFolder = NonNullable<Awaited<ReturnType<typeof folder>>>;
 export async function spawnAt(
   player: Address,
+  playerName: string,
   dir: FileSystemDirectoryHandle,
   home: WorldLocation,
   status: (message: string) => void,
   sign: SpawnSigner,
 ) {
+  const name = playerName.trim();
+  if (!name) throw Error("缺少玩家名字");
   const { registered, spawn, map } = await snapshot(player);
   const homeHash = BigInt("0x" + home.hash);
   if (spawn) {
@@ -304,7 +307,7 @@ export async function spawnAt(
       encodeFunctionData({
         abi,
         functionName: "df__registerPlayer",
-        args: ["df" + player.slice(2, 14), player],
+        args: [name, player],
       }),
     );
   }
