@@ -256,7 +256,7 @@ class NotificationManager extends EventEmitter {
   welcomePlayer(): void {
     this.notify(
       NotificationType.WelcomePlayer,
-      <span>{t("欢迎进入游戏。点击星球名定位，点击 × 移除通知。")}</span>,
+      <span>{t("欢迎进入游戏。点击星球名定位，点击 × 标为已读。")}</span>,
     );
   }
 

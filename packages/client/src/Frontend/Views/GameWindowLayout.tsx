@@ -1,4 +1,4 @@
-import { WalletStatus, StatusStack } from "../Components/BrowserWallet";
+import { StatusBar, WalletStatus } from "../Components/BrowserWallet";
 import type { GameManager } from "@backend/GameLogic/GameManager";
 import type { ModalId } from "@df/types";
 import { ModalName, Setting } from "@df/types";
@@ -382,9 +382,10 @@ export function GameWindowLayout({
         blocked={guideStart !== undefined}
       />
       {!showPublicStatus && (
-        <StatusStack>
+        <StatusBar>
           <WalletStatus />
-        </StatusStack>
+          <NotificationsPane />
+        </StatusBar>
       )}
       {showPublicStatus && (
         <PublicGameStatus homeReady={homeReady} onOpenGuide={openGuide} />
@@ -531,7 +532,6 @@ export function GameWindowLayout({
               </MapViewControls>
             </ControllableCanvas>
           </CanvasWrapper>
-          <NotificationsPane />
           {paneVisible && <ExplorePane />}
           {!spectate &&
             bottomHotkeyVisible &&

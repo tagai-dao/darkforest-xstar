@@ -29,6 +29,7 @@ import { t } from "../i18n/locale";
 import { WalletPanel } from "./WalletPanel";
 import { API_BASE_URL } from "../Pages/homeLeaderboard";
 import { useUIManager } from "../Utils/AppHooks";
+import { DFZIndex } from "../Utils/constants";
 import { copyWithNotice } from "@frontend/Utils/copyNotice";
 
 const Card = styled.div`
@@ -94,6 +95,21 @@ const Overlay = styled.div`
     font-size: 22px;
   }
 `;
+// 右上角第一行：授权状态和通知铃铛并排。层级要高于地图浮窗，通知列表才能盖在上面。
+export const StatusBar = styled.div`
+  position: fixed;
+  top: 12px;
+  right: 16px;
+  z-index: ${DFZIndex.TooltipPopup};
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  pointer-events: none;
+  > * {
+    pointer-events: auto;
+  }
+`;
 export const StatusStack = styled.div`
   position: fixed;
   top: 12px;
@@ -112,7 +128,7 @@ export const StatusStack = styled.div`
     pointer-events: auto;
   }
   > [data-public-status]:first-child {
-    // Leave the top row clear when there is no wallet status button.
+    // 上面那一行留给授权按钮和通知铃铛。
     margin-top: 40px;
   }
 `;

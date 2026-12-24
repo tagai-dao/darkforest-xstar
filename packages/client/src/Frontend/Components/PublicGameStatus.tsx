@@ -36,7 +36,8 @@ import UIEmitter, {
   type GuidedOrderKind,
   UIEmitterEvent,
 } from "../Utils/UIEmitter";
-import { StatusStack, WalletStatus } from "./BrowserWallet";
+import { StatusBar, StatusStack, WalletStatus } from "./BrowserWallet";
+import { NotificationsPane } from "../Views/Notifications";
 import { BuyJunkOrderPanel } from "./BuyJunkOrderPanel";
 import {
   readRewardClaimQuote,
@@ -79,10 +80,15 @@ const InfoPanel = styled.div`
 
 function Panel({ children }: { children: React.ReactNode }) {
   return (
-    <StatusStack data-status-stack>
-      <WalletStatus />
-      <InfoPanel data-public-status>{children}</InfoPanel>
-    </StatusStack>
+    <>
+      <StatusBar>
+        <WalletStatus />
+        <NotificationsPane />
+      </StatusBar>
+      <StatusStack data-status-stack>
+        <InfoPanel data-public-status>{children}</InfoPanel>
+      </StatusStack>
+    </>
   );
 }
 
