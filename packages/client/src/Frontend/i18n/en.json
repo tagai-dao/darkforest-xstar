@@ -563,6 +563,7 @@
   "复制星球 Hash": "Copy Planet Hash",
   "已复制星球 Hash": "Copied Planet Hash",
   "复制 Hash": "Copy Hash",
+  "拥有者": "Owner",
   "能量从 1 点沿 S 形曲线升向上限，大约 8.4 小时到达一半": "Energy rising from point 1 to upper limit of the S-shaped curve, approximately 8.4 hours to half",
   "能量随时间的 S 形曲线": "S-shaped curves of energy at all times",
   "时": "Time",

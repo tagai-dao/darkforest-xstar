@@ -3,17 +3,15 @@ import {
   handleMainWalletError,
   silverPurchaseAction,
 } from "@backend/BrowserWallet/mainWalletActions";
-import { localGame } from "@backend/BrowserWallet/tagai";
-import { BatchWithdrawal } from "../Components/BatchWithdrawal";
-import { OrderSpinner } from "@frontend/Components/OrderSpinner";
-import { useBrowserMode, useBrowserPending } from "../Utils/useBrowserMode";
 import { submitBrowserOrder } from "@backend/BrowserWallet/orders";
+import { localGame } from "@backend/BrowserWallet/tagai";
 import { EMPTY_ADDRESS } from "@df/constants";
 import { isLocatable } from "@df/gamelogic";
 import { getPlanetName } from "@df/procedural";
 import { quoteSilverPurchase } from "@df/silverMarket";
 import type { LocatablePlanet, Materials } from "@df/types";
 import { PlanetType } from "@df/types";
+import { OrderSpinner } from "@frontend/Components/OrderSpinner";
 import { t } from "@frontend/i18n/locale";
 import { useComponentValue } from "@latticexyz/react";
 import { singletonEntity } from "@latticexyz/store-sync/recs";
@@ -31,25 +29,34 @@ import {
 } from "../../Backend/GameLogic/moveOrder";
 import { getPlanetMaxRank } from "../../Backend/Utils/Utils";
 import { PlanetArtifactUse } from "../Components/ArtifactUseActions";
+import { BatchWithdrawal } from "../Components/BatchWithdrawal";
 import { MATERIAL_NAME } from "../Components/OwnedPlanetsPanel";
+import { shortAddress } from "../Pages/homeLeaderboard";
 import {
   mapPanel,
   PanelBody,
-  PlanetSection,
-  PlanetName as Name,
   PlanetCoords as Coords,
+  PlanetName as Name,
+  PlanetSection,
   PlanetSectionTitle as SectionTitle,
 } from "../Styles/mapPanel";
-import { useAccount, useSelectedPlanet, useUIManager } from "../Utils/AppHooks";
+import {
+  useAccount,
+  usePlayer,
+  useSelectedPlanet,
+  useUIManager,
+} from "../Utils/AppHooks";
 import { DFZIndex } from "../Utils/constants";
 import { useEmitterSubscribe } from "../Utils/EmitterHooks";
 import UIEmitter, { UIEmitterEvent } from "../Utils/UIEmitter";
+import { useBrowserMode, useBrowserPending } from "../Utils/useBrowserMode";
 import {
+  DestroyedLabel,
   PlanetCard,
   PlanetCardMetadata,
-  DestroyedLabel,
 } from "../Views/PlanetCard";
 import { getMaterialColor } from "./PlanetMaterialsPane";
+import { shouldShowSidePaneOwner } from "./planetOwnerDisplay";
 
 const STATUS_SELECTOR = "[data-status-stack]";
 const PANEL_GAP = 8;
@@ -709,12 +716,43 @@ function SilverBuyCopy({ planet }: { planet: LocatablePlanet }) {
 }
 
 /**
+ * 固定框里的 owner 行。父组件只在别人占领时挂载，并用地址作 key，换星球会重新读名字。
+ */
+function PlanetOwner({
+  owner,
+  onCopy,
+}: {
+  owner: string;
+  onCopy: (address: string) => void;
+}) {
+  const uiManager = useUIManager();
+  const name = usePlayer(uiManager, owner).value?.name?.trim();
+
+  return (
+    <Owner data-planet-owner={owner}>
+      <span>{t("拥有者")}</span>
+      {name ? <strong>{name}</strong> : null}
+      <OwnerAddress title={owner}>{shortAddress(owner)}</OwnerAddress>
+      <CopyCoordButton
+        type="button"
+        title={t("点击复制地址")}
+        aria-label={t("点击复制地址")}
+        onClick={() => onCopy(owner)}
+      >
+        <CopyCoordIcon />
+      </CopyCoordButton>
+    </Owner>
+  );
+}
+
+/**
  * 点中星球后固定在屏幕右边，排在右上角游戏信息的下面。
  */
 export function SelectedPlanetSidePane() {
   const uiManager = useUIManager();
   const planet = useSelectedPlanet(uiManager);
   const selected = planet.value;
+  const account = useAccount(uiManager);
   const [top, setTop] = useState(DEFAULT_TOP);
 
   // 游戏信息的行数会变，量它的底边，避免星球详情盖住它。
@@ -736,6 +774,7 @@ export function SelectedPlanetSidePane() {
   if (!selected || !isLocatable(selected)) return null;
 
   const { x, y } = selected.location.coords;
+  const showOwner = shouldShowSidePaneOwner(selected.owner, account);
   const copyIdentity = (text: string, label: string) => {
     void copyText(text).then((copied) => {
       UIEmitter.getInstance().emit(UIEmitterEvent.MoveOrderCopied, {
@@ -756,7 +795,7 @@ export function SelectedPlanetSidePane() {
           )}
         </Name>
         <PlanetCardMetadata planet={selected} />
-        <Coords>
+        <Coords style={showOwner ? { marginBottom: 4 } : undefined}>
           <span>
             {t("坐标")} {formatCoord(x)}, {formatCoord(y)}
           </span>
@@ -783,6 +822,13 @@ export function SelectedPlanetSidePane() {
             {t("复制 Hash")}
           </CopyHashButton>
         </Coords>
+        {showOwner && (
+          <PlanetOwner
+            key={selected.owner}
+            owner={selected.owner}
+            onCopy={(address) => copyIdentity(address, t("地址已复制"))}
+          />
+        )}
       </PlanetHeader>
       <PlanetBody>
         <DepartureSliders planet={selected} />
@@ -846,6 +892,26 @@ const CopyHashButton = styled(CopyCoordButton)`
   &:hover {
     background: #21384e;
   }
+`;
+
+const Owner = styled.div`
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 10px;
+  color: #a4bfcb;
+  font-size: 12px;
+
+  strong {
+    color: #dceafa;
+    font-weight: 700;
+  }
+`;
+
+const OwnerAddress = styled.span`
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: #78f8df;
 `;
 
 function CopyCoordIcon() {
