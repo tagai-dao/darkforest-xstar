@@ -7,15 +7,21 @@ import { localGame } from "@backend/BrowserWallet/tagai";
 import UIEmitter, { UIEmitterEvent } from "../../Utils/UIEmitter";
 import { WalletSettings } from "../../Components/BrowserWallet";
 import { RoundControls } from "../RoundControls";
-import { changeLanguage, language, t } from "@frontend/i18n/locale";
+import { changeLanguage, language, reloadGame, t } from "@frontend/i18n/locale";
+import { getNetworkConfig } from "@mud/getNetworkConfig";
+import { checkRpc, type RpcProblem, savedRpc, saveRpc } from "@mud/rpcEndpoint";
 import { useEffect, useId, useRef, useState } from "react";
 import styled from "styled-components";
-import { zeroAddress } from "viem";
+import { Setting } from "@df/types";
+import { type Address, zeroAddress } from "viem";
 
 import { ownedArtifactName } from "../../Components/ownedArtifacts";
 import { mapPanel } from "../../Styles/mapPanel";
 import { useUIManager } from "../../Utils/AppHooks";
 import { DFZIndex } from "../../Utils/constants";
+import { useGameShortcut } from "../../Utils/useGameShortcut";
+import { useBooleanSetting, useNumberSetting } from "../../Utils/SettingsHooks";
+import Viewport, { getDefaultScroll } from "../Viewport";
 import {
   type ArtifactIndex,
   type Kind,
@@ -146,6 +152,25 @@ const Panel = styled.section`
     font-size: 13px;
     flex: 1;
   }
+  .map-settings button:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  .map-settings small {
+    color: #9baecb;
+    font-size: 12px;
+    line-height: 1.45;
+  }
+  input.rpc {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 7px 9px;
+    border: 1px solid #485776;
+    border-radius: 6px;
+    background: #101a31;
+    font-size: 13px;
+    cursor: text;
+  }
   .map-actions {
     display: flex;
     gap: 8px;
@@ -211,7 +236,8 @@ const Panel = styled.section`
     font-size: 13px;
     color: #d5e3ff;
   }
-  .row label {
+  .row label,
+  .row .name {
     cursor: pointer;
     flex: 1;
   }
@@ -376,6 +402,154 @@ function MapSettings({ close }: { close: () => void }) {
   );
 }
 
+// 滑杆用 1～100 的整数，对应滚轮缩放系数 1.0001～1.01。
+const SCROLL_SCALE = 10_000;
+
+/** 默认派遣能量、滚轮缩放速度和默认快捷键开关。 */
+function ControlSettings() {
+  const ui = useUIManager();
+  const [shortcutsDisabled, setShortcutsDisabled] = useBooleanSetting(
+    ui,
+    Setting.DisableDefaultShortcuts,
+  );
+  // 没有单独调过出发能量的星球，都按这个比例派出。
+  const [defaultEnergy, setDefaultEnergy] = useNumberSetting(
+    ui,
+    Setting.PlanetDefaultEnergyLevelToSend,
+  );
+  const [scrollSpeed, setScrollSpeed] = useState(() =>
+    Math.round(
+      ((Viewport.instance?.mouseSensitivity ?? getDefaultScroll()) - 1) *
+        SCROLL_SCALE,
+    ),
+  );
+  return (
+    <div className="rows">
+      <label className="row">
+        <span className="name">{t("默认派遣能量")}</span>
+        <input
+          type="range"
+          min={1}
+          max={100}
+          value={defaultEnergy}
+          onChange={(e) => setDefaultEnergy(Number(e.target.value))}
+        />
+        <output style={{ width: 38 }}>{defaultEnergy}%</output>
+      </label>
+      <label className="row">
+        <span className="name">{t("滚动速度")}</span>
+        <input
+          type="range"
+          min={1}
+          max={100}
+          value={scrollSpeed}
+          onChange={(e) => {
+            const speed = Number(e.target.value);
+            setScrollSpeed(speed);
+            // 立即生效，并由 Viewport 写入本地存储。
+            Viewport.instance?.setMouseSensitivty(speed / SCROLL_SCALE);
+          }}
+        />
+        <output style={{ width: 38 }}>{scrollSpeed}</output>
+      </label>
+      <div className="row">
+        <label>
+          <input
+            type="checkbox"
+            checked={shortcutsDisabled}
+            onChange={(e) => setShortcutsDisabled(e.target.checked)}
+          />
+          {t("禁用默认快捷键")}
+        </label>
+      </div>
+    </div>
+  );
+}
+
+const rpcProblems: Record<RpcProblem, string> = {
+  url: t("请输入以 http:// 或 https:// 开头的地址。"),
+  unreachable: t("连接不上这个节点，请检查地址。"),
+  chain: t("RPC 链与当前游戏网络不一致"),
+  world: t("这个节点上找不到本局游戏。"),
+  logs: t("这个节点不支持查询游戏日志，无法同步，请换一个。"),
+};
+
+/** 修改 RPC 节点。先试连，通过后才保存，再重新载入游戏让所有连接一起切换。 */
+function RpcSettings() {
+  const [network] = useState(getNetworkConfig);
+  const [saved] = useState(() => savedRpc(network.chainId));
+  const [url, setUrl] = useState(saved ?? "");
+  const [checking, setChecking] = useState(false);
+  const [error, setError] = useState("");
+  const next = url.trim();
+
+  function apply(value: string | undefined) {
+    try {
+      saveRpc(network.chainId, value);
+    } catch {
+      setError(t("无法保存节点设置。"));
+      return;
+    }
+    reloadGame();
+  }
+  async function submit() {
+    setError("");
+    setChecking(true);
+    const problem = await checkRpc(
+      next,
+      network.chainId,
+      network.worldAddress as Address,
+    );
+    setChecking(false);
+    if (problem) setError(rpcProblems[problem]);
+    else apply(next);
+  }
+
+  return (
+    <form
+      className="map-settings"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void submit();
+      }}
+    >
+      <input
+        className="rpc"
+        type="text"
+        inputMode="url"
+        autoComplete="off"
+        spellCheck={false}
+        aria-label={t("RPC 节点地址")}
+        placeholder={network.provider.jsonRpcUrl}
+        value={url}
+        disabled={checking}
+        onChange={(e) => {
+          setUrl(e.target.value);
+          setError("");
+        }}
+      />
+      <small>
+        {t("留空时使用默认节点。自定义节点失效时，会自动改用默认节点。")}
+      </small>
+      <div className="map-actions">
+        <button type="submit" disabled={checking || !next || next === saved}>
+          {checking ? t("正在检查…") : t("保存并重新载入")}
+        </button>
+        {saved && (
+          <button
+            type="button"
+            disabled={checking}
+            onClick={() => apply(undefined)}
+          >
+            {t("恢复默认")}
+          </button>
+        )}
+      </div>
+      {error && <div role="alert">{error}</div>}
+    </form>
+  );
+}
+
 export function Settings({
   audio,
   historySetting,
@@ -395,12 +569,18 @@ export function Settings({
   const [open, setOpen] = useState(false);
   const [showMap, setShowMap] = useState(true);
   const [showWallet, setShowWallet] = useState(false);
+  const [showControls, setShowControls] = useState(true);
+  const [showRpc, setShowRpc] = useState(false);
   const [sound, setSound] = useState(true);
   const [animations, setAnimations] = useState(false);
   const [effect, setEffect] = useState<Kind>("bloom");
   const [sample, setSample] = useState<ArtifactIndex>(5);
   const root = useRef<HTMLDivElement>(null);
   const gear = useRef<HTMLButtonElement>(null);
+  // 播放动画时设置入口是隐藏的，此时按键也不响应。
+  useGameShortcut("settings", () => {
+    if (!busy) setOpen(!open);
+  });
   const id = useId();
   const panel = useRef<HTMLElement>(null);
   const walletToggle = useRef<HTMLButtonElement>(null);
@@ -411,6 +591,8 @@ export function Settings({
       setOpen(true);
       setShowWallet(true);
       setShowMap(false);
+      setShowControls(false);
+      setShowRpc(false);
       setSound(false);
       setAnimations(false);
       frame = requestAnimationFrame(() => {
@@ -500,6 +682,24 @@ export function Settings({
           {caret}
         </button>
         {open && showMap && <MapSettings close={close} />}
+        <button
+          className="section"
+          aria-expanded={showControls}
+          onClick={() => setShowControls(!showControls)}
+        >
+          {t("操作与快捷键")}
+          {caret}
+        </button>
+        {open && showControls && <ControlSettings />}
+        <button
+          className="section"
+          aria-expanded={showRpc}
+          onClick={() => setShowRpc(!showRpc)}
+        >
+          {t("修改 RPC 节点")}
+          {caret}
+        </button>
+        {open && showRpc && <RpcSettings />}
         <button
           className="section"
           aria-expanded={sound}

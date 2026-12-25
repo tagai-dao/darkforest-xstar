@@ -1,6 +1,7 @@
 import { MaterialType } from "@df/types";
 import { t } from "@frontend/i18n/locale";
 
+import { gameShortcuts } from "../../Utils/gameShortcuts";
 import { getMaterialColor } from "../../Utils/materialColor";
 import {
   artifactTutorials,
@@ -1286,6 +1287,22 @@ export const gameDocs: DocChapter[] = [
         text: t(
           "揭示会公开坐标，冷却 14400 tick。游戏运行时，舰队发起人可在航程未过半、出发星球仍归自己时召回。返程用时等于已飞时间，保留神器，能量、银和材料各保留一半，向下取整。返程不能再次召回。",
         ),
+      },
+      { kind: "h2", id: "shortcuts", title: t("快捷键") },
+      {
+        kind: "p",
+        text: t(
+          "以下按键在游戏画面中使用，在输入框里打字时不会触发。可在「游戏设置 → 操作与快捷键」里勾选「禁用默认快捷键」，全部关闭。",
+        ),
+      },
+      {
+        kind: "table",
+        headers: [t("按键"), t("作用")],
+        // 和游戏内帮助面板共用一份定义，改键后文档自动同步。
+        rows: Object.values(gameShortcuts).map(({ key, label }) => [
+          key.toUpperCase(),
+          t(label),
+        ]),
       },
     ],
   },

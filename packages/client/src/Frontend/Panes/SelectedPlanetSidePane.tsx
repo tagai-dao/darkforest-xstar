@@ -10,7 +10,7 @@ import { isLocatable } from "@df/gamelogic";
 import { getPlanetName } from "@df/procedural";
 import { quoteSilverPurchase } from "@df/silverMarket";
 import type { LocatablePlanet, Materials } from "@df/types";
-import { PlanetType } from "@df/types";
+import { PlanetType, Setting } from "@df/types";
 import { OrderSpinner } from "@frontend/Components/OrderSpinner";
 import { t } from "@frontend/i18n/locale";
 import { useComponentValue } from "@latticexyz/react";
@@ -46,6 +46,7 @@ import {
   useSelectedPlanet,
   useUIManager,
 } from "../Utils/AppHooks";
+import { useNumberSetting } from "../Utils/SettingsHooks";
 import { DFZIndex } from "../Utils/constants";
 import { useEmitterSubscribe } from "../Utils/EmitterHooks";
 import UIEmitter, { UIEmitterEvent } from "../Utils/UIEmitter";
@@ -133,6 +134,15 @@ function DepartureSliders({ planet }: { planet: LocatablePlanet }) {
     }
     setCarryPercents(next);
   }, [planet.locationId, materialKey, uiManager]);
+
+  // 选中星球时改了默认派遣能量，滑条要跟着变；单独调过的星球仍读回自己的比例。
+  const [defaultEnergy] = useNumberSetting(
+    uiManager,
+    Setting.PlanetDefaultEnergyLevelToSend,
+  );
+  useEffect(() => {
+    setEnergyPercent(uiManager.getForcesSending(planet.locationId));
+  }, [defaultEnergy, planet.locationId, uiManager]);
 
   if (!uiManager.canLaunchFrom(planet)) {
     return null;

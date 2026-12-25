@@ -1,7 +1,8 @@
 import { t } from "@frontend/i18n/locale";
-import { createPublicClient, type Hex, http } from "viem";
+import { createPublicClient, type Hex } from "viem";
 
 import type { NetworkConfig } from "../../mud/getNetworkConfig";
+import { rpcTransport } from "../../mud/rpcEndpoint";
 import { BOARD_LOG_NAME, type BoardPosition, readBoardFile } from "./BoardLog";
 import {
   decideGameStatus,
@@ -126,7 +127,7 @@ async function readSpawnPlanet(
 ): Promise<bigint> {
   const client = createPublicClient({
     chain: network.chain,
-    transport: http(network.provider.jsonRpcUrl),
+    transport: rpcTransport(network.chain.id, network.provider.jsonRpcUrl),
   });
   if ((await client.getChainId()) !== network.chain.id) {
     throw new Error("RPC chain does not match the selected game");

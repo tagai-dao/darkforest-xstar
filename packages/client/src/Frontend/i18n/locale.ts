@@ -36,15 +36,19 @@ export function changeLanguage(next: Language, resumeGame: boolean) {
   } catch {
     return false;
   }
-  if (resumeGame) {
-    try {
-      window.sessionStorage.setItem(resumeKey, window.location.pathname);
-    } catch {
-      // The language change still works without session storage.
-    }
+  if (resumeGame) reloadGame();
+  else window.location.reload();
+  return true;
+}
+
+/** Reload the page and go straight back into the current game. */
+export function reloadGame() {
+  try {
+    window.sessionStorage.setItem(resumeKey, window.location.pathname);
+  } catch {
+    // Reloading still works without session storage.
   }
   window.location.reload();
-  return true;
 }
 
 export function shouldResumeGame(): boolean {

@@ -11,12 +11,12 @@ import {
   createPublicClient,
   getContract,
   type Hex,
-  http,
 } from "viem";
 import { bsc } from "viem/chains";
 
 import { LocalVoyages } from "../Backend/GameLogic/LocalVoyages";
 import { getNetworkConfig } from "./getNetworkConfig";
+import { rpcTransport } from "./rpcEndpoint";
 import { syncGameStore } from "./syncGameStore";
 import { world } from "./world";
 
@@ -37,7 +37,9 @@ export async function setupNetwork() {
    */
   const clientOptions = {
     chain: networkConfig.chain,
-    transport: transportObserver(http(networkConfig.provider.jsonRpcUrl)),
+    transport: transportObserver(
+      rpcTransport(networkConfig.chainId, networkConfig.provider.jsonRpcUrl),
+    ),
     pollingInterval: isBsc ? 3000 : 1000,
   } as const satisfies ClientConfig;
 

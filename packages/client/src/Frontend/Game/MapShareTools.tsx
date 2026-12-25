@@ -119,7 +119,6 @@ export function MapShareTools({
   manager,
   mapReady,
   onReturnHome,
-  onSelectionChange,
 }: {
   children: ReactNode;
   game: GameId;
@@ -127,7 +126,6 @@ export function MapShareTools({
   manager: Pick<GameManager, "chunksNear" | "importSharedChunks">;
   mapReady: boolean;
   onReturnHome?: () => void;
-  onSelectionChange: (selecting: boolean) => void;
 }) {
   const [selecting, setSelecting] = useState<"share" | "explore">();
   const [selection, setSelection] = useState<Selection>();
@@ -143,7 +141,6 @@ export function MapShareTools({
   };
 
   useEffect(() => {
-    onSelectionChange(!!selecting);
     if (!selecting) return;
     const cancel = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
@@ -155,11 +152,8 @@ export function MapShareTools({
       setDragBox(undefined);
     };
     window.addEventListener("keydown", cancel);
-    return () => {
-      window.removeEventListener("keydown", cancel);
-      onSelectionChange(false);
-    };
-  }, [onSelectionChange, selecting]);
+    return () => window.removeEventListener("keydown", cancel);
+  }, [selecting]);
 
   const beginDrag = (event: PointerEvent<HTMLDivElement>) => {
     if (!event.isPrimary || event.button !== 0) return;

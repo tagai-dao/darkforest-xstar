@@ -6,6 +6,9 @@ import diamondContractAbiUrl from "contracts/out/IWorld.sol/IWorld.abi.json";
 import ArtifactNFTAbi from "contracts/out/ArtifactNFT.sol/ArtifactNFT.abi.json";
 import type { Contract, providers, Wallet } from "ethers";
 
+import { getNetworkConfig } from "../../mud/getNetworkConfig";
+import { savedRpc } from "../../mud/rpcEndpoint";
+
 /**
  * Loads the game contract, which is responsible for updating the state of the game.
  */
@@ -27,7 +30,7 @@ export async function loadArtifactNFTContract<T extends Contract>(
   return createContract<T>(address, ArtifactNFTAbi, provider, signer);
 }
 
-export function getEthConnection(): Promise<EthConnection> {
+export async function getEthConnection(): Promise<EthConnection> {
   const isProd = import.meta.env.VITE_NODE_ENV === "production";
   const defaultUrl = import.meta.env.VITE_DEFAULT_RPC as string;
   const faucetServiceUrl = process.env.FAUCET_SERVICE_URL as string;
@@ -37,7 +40,7 @@ export function getEthConnection(): Promise<EthConnection> {
   if (import.meta.env.VITE_TAGAI_LOCAL === "true") {
     url = defaultUrl;
   } else if (isProd) {
-    url = localStorage.getItem("RPC_ENDPOINT_v5") || defaultUrl;
+    url = defaultUrl;
   } else {
     url = "http://localhost:8545";
   }
@@ -49,5 +52,14 @@ export function getEthConnection(): Promise<EthConnection> {
   console.log(`leaderboard url: ${process.env.LEADER_BOARD_URL}`);
   console.log(`faucet service url:${faucetServiceUrl}`);
 
+  // 和游戏其他连接一样，优先用玩家在设置里填的节点，连不上再用默认节点。
+  const custom = savedRpc(getNetworkConfig().chainId);
+  if (custom) {
+    try {
+      return await createEthConnection(custom);
+    } catch (error) {
+      console.warn("自定义 RPC 不可用，改用默认节点", error);
+    }
+  }
   return createEthConnection(url);
 }

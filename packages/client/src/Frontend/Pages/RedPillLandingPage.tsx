@@ -1746,9 +1746,6 @@ export function RedPillLandingPage() {
               <TopLevelDivProvider value={topLevelContainer.current}>
                 <UIManagerProvider value={gameUIManagerRef.current}>
                   <GameWindowLayout
-                    terminalVisible={terminalVisible}
-                    setTerminalVisible={setTerminalVisible}
-                    spectate={spectate}
                     showPublicStatus={spectate}
                     homeReady={homeReady}
                     guideWallet={

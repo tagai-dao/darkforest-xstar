@@ -14,13 +14,6 @@ import styled from "styled-components";
 
 import type { RendererGameContext } from "../../Shared/renderer/Renderer";
 import { useUIManager } from "../Utils/AppHooks";
-import { useIsDown } from "../Utils/KeyEmitters";
-import {
-  MOVE_DOWN,
-  MOVE_LEFT,
-  MOVE_RIGHT,
-  MOVE_UP,
-} from "../Utils/ShortcutConstants";
 import UIEmitter, { UIEmitterEvent } from "../Utils/UIEmitter";
 import { bindCanvasPointerEvents } from "./canvasPointerEvents";
 import { MapShareTools } from "./MapShareTools";
@@ -83,7 +76,6 @@ export default function ControllableCanvas({
 
   const gameUIManager = useUIManager();
   const { network } = useMUD();
-  const [selectingMapArea, setSelectingMapArea] = useState(false);
   const [inputReady, setInputReady] = useState(false);
 
   const modalManager = gameUIManager.getModalManager();
@@ -252,57 +244,6 @@ export default function ControllableCanvas({
     evtRef,
   ]);
 
-  // Keyboard movement handlers with continuous movement supportAdd commentMore actions
-  const isUpPressed = useIsDown(MOVE_UP);
-  const isDownPressed = useIsDown(MOVE_DOWN);
-  const isLeftPressed = useIsDown(MOVE_LEFT);
-  const isRightPressed = useIsDown(MOVE_RIGHT);
-
-  // Continuous movement using animation frame
-  useEffect(() => {
-    if (selectingMapArea) return;
-    let animationId: number;
-
-    const moveCamera = () => {
-      const uiEmitter = UIEmitter.getInstance();
-
-      if (isUpPressed) {
-        uiEmitter.emit(UIEmitterEvent.MoveUp);
-      }
-      if (isDownPressed) {
-        uiEmitter.emit(UIEmitterEvent.MoveDown);
-      }
-      if (isLeftPressed) {
-        uiEmitter.emit(UIEmitterEvent.MoveLeft);
-      }
-      if (isRightPressed) {
-        uiEmitter.emit(UIEmitterEvent.MoveRight);
-      }
-
-      // Continue the animation loop if any key is pressed
-      if (isUpPressed || isDownPressed || isLeftPressed || isRightPressed) {
-        animationId = requestAnimationFrame(moveCamera);
-      }
-    };
-
-    // Start movement if any key is pressed
-    if (isUpPressed || isDownPressed || isLeftPressed || isRightPressed) {
-      animationId = requestAnimationFrame(moveCamera);
-    }
-
-    return () => {
-      if (animationId) {
-        cancelAnimationFrame(animationId);
-      }
-    };
-  }, [
-    isUpPressed,
-    isDownPressed,
-    isLeftPressed,
-    isRightPressed,
-    selectingMapArea,
-  ]);
-
   return (
     <CanvasWrapper
       ref={wrapperRef}
@@ -320,7 +261,6 @@ export default function ControllableCanvas({
         manager={gameUIManager.getGameManager()}
         mapReady={inputReady}
         onReturnHome={onReturnHome}
-        onSelectionChange={setSelectingMapArea}
       >
         {children}
       </MapShareTools>

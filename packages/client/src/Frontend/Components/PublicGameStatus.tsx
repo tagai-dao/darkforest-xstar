@@ -29,8 +29,10 @@ import {
 } from "../../Backend/GameLogic/moveOrder";
 import { engineConsts } from "../../Shared/renderer/EngineConsts";
 import Viewport from "../Game/Viewport";
+import { HelpPane } from "../Panes/HelpPane";
 import { mapPanel, PanelBody } from "../Styles/mapPanel";
 import { useUIManager } from "../Utils/AppHooks";
+import { useGameShortcut } from "../Utils/useGameShortcut";
 import { getMaterialColor } from "../Utils/materialColor";
 import UIEmitter, {
   type GuidedOrderKind,
@@ -521,6 +523,38 @@ export function PublicGameStatus({
   const [artifactsOpen, setArtifactsOpen] = useState(false);
   const [guildOpen, setGuildOpen] = useState(false);
   const [junkBuyOpen, setJunkBuyOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  // 这些面板共用屏幕左上角的位置，打开一个之前先收起其他的。
+  const closePanels = () => {
+    setPlanetsOpen(false);
+    setRevealedOpen(false);
+    setArtifactsOpen(false);
+    setGuildOpen(false);
+    setJunkBuyOpen(false);
+    setHelpOpen(false);
+  };
+  useGameShortcut("gameInfo", toggleCollapsed);
+  useGameShortcut("help", () => {
+    closePanels();
+    setHelpOpen(!helpOpen);
+  });
+  useGameShortcut("planets", () => {
+    closePanels();
+    setPlanetsOpen(!planetsOpen);
+  });
+  useGameShortcut("artifacts", () => {
+    closePanels();
+    setArtifactsOpen(!artifactsOpen);
+  });
+  // 公会是模态弹窗，它自己打开时也要能用同一个键关掉。
+  useGameShortcut(
+    "guild",
+    () => {
+      closePanels();
+      setGuildOpen(!guildOpen);
+    },
+    guildOpen,
+  );
   const [accountRead, setAccountRead] = useState<AccountRead>();
   const [refreshing, setRefreshing] = useState(false);
   const [claimCopy, setClaimCopy] = useState<{
@@ -891,9 +925,7 @@ export function PublicGameStatus({
                   data-guide-target="buy-junk"
                   disabled={facts.junkLimit === undefined}
                   onClick={() => {
-                    setPlanetsOpen(false);
-                    setArtifactsOpen(false);
-                    setRevealedOpen(false);
+                    closePanels();
                     setJunkBuyOpen(true);
                   }}
                 >
@@ -1111,10 +1143,8 @@ export function PublicGameStatus({
                 data-guide-target="owned-planets"
                 aria-expanded={planetsOpen}
                 onClick={() => {
-                  setArtifactsOpen(false);
-                  setJunkBuyOpen(false);
-                  setRevealedOpen(false);
-                  setPlanetsOpen((open) => !open);
+                  closePanels();
+                  setPlanetsOpen(!planetsOpen);
                 }}
               >
                 <AssetValue>{whole(facts.planetCount)}</AssetValue>
@@ -1124,10 +1154,8 @@ export function PublicGameStatus({
                 type="button"
                 aria-expanded={revealedOpen}
                 onClick={() => {
-                  setPlanetsOpen(false);
-                  setArtifactsOpen(false);
-                  setJunkBuyOpen(false);
-                  setRevealedOpen((open) => !open);
+                  closePanels();
+                  setRevealedOpen(!revealedOpen);
                 }}
               >
                 <AssetValue>{whole(revealedEntities.length)}</AssetValue>
@@ -1137,10 +1165,8 @@ export function PublicGameStatus({
                 type="button"
                 aria-expanded={artifactsOpen}
                 onClick={() => {
-                  setPlanetsOpen(false);
-                  setJunkBuyOpen(false);
-                  setRevealedOpen(false);
-                  setArtifactsOpen((open) => !open);
+                  closePanels();
+                  setArtifactsOpen(!artifactsOpen);
                 }}
               >
                 <AssetValue>
@@ -1155,10 +1181,7 @@ export function PublicGameStatus({
                 aria-haspopup="dialog"
                 aria-expanded={guildOpen}
                 onClick={() => {
-                  setPlanetsOpen(false);
-                  setJunkBuyOpen(false);
-                  setRevealedOpen(false);
-                  setArtifactsOpen(false);
+                  closePanels();
                   setGuildOpen(true);
                 }}
               >
@@ -1225,6 +1248,7 @@ export function PublicGameStatus({
           </PanelBody>
         )}
       </Panel>
+      {helpOpen && <HelpPane onClose={() => setHelpOpen(false)} />}
       {planetsOpen && (
         <OwnedPlanetsPanel onClose={() => setPlanetsOpen(false)} />
       )}

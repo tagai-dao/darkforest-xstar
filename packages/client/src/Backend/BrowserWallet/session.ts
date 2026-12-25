@@ -4,7 +4,6 @@ import {
   createPublicClient,
   createWalletClient,
   encodeFunctionData,
-  http,
   parseAbi,
   padHex,
   parseEther,
@@ -21,9 +20,11 @@ import {
 } from "viem/accounts";
 import { bsc, foundry } from "viem/chains";
 import { t } from "@frontend/i18n/locale";
+import { rpcTransport } from "@mud/rpcEndpoint";
 
 const gameChain = import.meta.env.VITE_TAGAI_LOCAL === "true" ? foundry : bsc;
-const transport = http(
+const transport = rpcTransport(
+  gameChain.id,
   import.meta.env.VITE_DEFAULT_RPC || "https://bsc.publicnode.com",
 );
 export const chain = createPublicClient({ chain: gameChain, transport });

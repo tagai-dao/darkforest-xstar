@@ -10,6 +10,7 @@ import NotificationManager, {
 } from "../Game/NotificationManager";
 import { mapPanel, PanelBody } from "../Styles/mapPanel";
 import { useUIManager } from "../Utils/AppHooks";
+import { useGameShortcut } from "../Utils/useGameShortcut";
 
 /** 本局通知历史。unread 只影响角标和行样式，清除未读不会删掉这条事件。 */
 type HistoryNotification = NotificationInfo & {
@@ -127,6 +128,11 @@ export function NotificationsPane() {
     setPinned(false);
     setHovered(false);
   };
+
+  // 鼠标悬停也会展开列表，所以按“当前是否看得见”来切换。
+  useGameShortcut("notifications", () =>
+    listOpen ? close() : setPinned(true),
+  );
 
   const markRead = (id?: string) => {
     setItems((arr) =>
