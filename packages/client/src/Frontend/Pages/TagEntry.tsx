@@ -161,13 +161,14 @@ const SpawnPanel = styled.div`
   }
 
   small,
-  [role="status"] {
+  > [role="status"] {
     color: #b8c7dd;
     font-size: 13px;
     line-height: 1.55;
   }
 
-  [role="status"]:empty {
+  /* 只藏空的进度文案。按钮里的转圈也是空的 role=status，不能一起藏掉。 */
+  > [role="status"]:empty {
     display: none;
   }
 
@@ -584,11 +585,9 @@ export function TagEntry({
                       aria-busy={pending === "spawn-player"}
                       onClick={confirm}
                     >
-                      {pending === "spawn-player" ? (
-                        <OrderSpinner />
-                      ) : (
-                        "确认出生"
-                      )}
+                      {/* 处理中保留原文，旁边叠转圈，避免按钮变成空白。 */}
+                      {pending === "spawn-player" && <OrderSpinner />}
+                      确认出生
                     </SpawnAction>
                   )}
                   <SpawnAction
