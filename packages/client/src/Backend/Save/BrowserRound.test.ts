@@ -13,6 +13,7 @@ import {
   folder,
   isExplorableChunk,
   savedRoundDirectory,
+  SaveFolderMissing,
   snapshot,
   spawnAt,
 } from "./BrowserRound";
@@ -432,4 +433,129 @@ it("does not use a previous root as evidence of a save for the current World", a
     2,
     `31337-${world}`,
   );
+});
+
+type FakeDirectory = {
+  name: string;
+  dirs: Map<string, FakeDirectory>;
+  files: Map<string, string>;
+  requestPermission: ReturnType<typeof vi.fn>;
+  getDirectoryHandle: ReturnType<typeof vi.fn>;
+};
+/** 内存版目录，权限状态和选择器都可控。 */
+function fakeRoot(name: string, permissionResult: PermissionState = "granted") {
+  const missing = () => new DOMException("Missing", "NotFoundError");
+  const make = (dirName: string): FakeDirectory => {
+    const dirs = new Map<string, FakeDirectory>();
+    const files = new Map<string, string>();
+    const directory = {
+      name: dirName,
+      dirs,
+      files,
+      queryPermission: vi.fn(async () => "prompt" as PermissionState),
+      requestPermission: vi.fn(async () => permissionResult),
+      getDirectoryHandle: vi.fn(
+        async (child: string, options?: { create?: boolean }) => {
+          if (!dirs.has(child)) {
+            if (!options?.create) throw missing();
+            dirs.set(child, make(child));
+          }
+          return dirs.get(child)!;
+        },
+      ),
+      getFileHandle: async (file: string, options?: { create?: boolean }) => {
+        if (!files.has(file) && !options?.create) throw missing();
+        return {
+          getFile: async () => ({ text: async () => files.get(file) ?? "" }),
+          createWritable: async () => ({
+            write: async (text: string) => void files.set(file, text),
+            close: async () => {},
+            abort: async () => {},
+          }),
+        };
+      },
+    };
+    return directory;
+  };
+  return make(name);
+}
+const freshRound = () =>
+  calls.mockResolvedValueOnce([
+    [zero(34)],
+    [zero(32)],
+    [zero(32)],
+    false,
+    [zero(25)],
+    [locker],
+  ]);
+type Saved = Parameters<typeof folder>[1];
+
+it("starts a new round in the remembered root by re-requesting access instead of picking again", async () => {
+  const showDirectoryPicker = vi.fn();
+  vi.stubGlobal("window", { showDirectoryPicker });
+  try {
+    const root = fakeRoot("A");
+    freshRound();
+    const result = await folder(user, { previousRoot: root } as never as Saved);
+    expect(root.requestPermission).toHaveBeenCalledExactlyOnceWith({
+      mode: "readwrite",
+    });
+    expect(showDirectoryPicker).not.toHaveBeenCalled();
+    expect(result.dir).toBe(root.dirs.get("11111111")!.dirs.get("22222222"));
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("creates nothing when access to the remembered root is denied", async () => {
+  const root = fakeRoot("A", "denied");
+  await expect(
+    folder(user, { previousRoot: root } as never as Saved),
+  ).rejects.toThrow("请允许浏览器访问存档目录「A」");
+  expect(root.dirs.size).toBe(0);
+});
+
+it("asks for a new choice when the remembered root was deleted", async () => {
+  const root = fakeRoot("A");
+  root.getDirectoryHandle.mockRejectedValue(
+    new DOMException("Missing", "NotFoundError"),
+  );
+  await expect(
+    folder(user, { previousRoot: root } as never as Saved),
+  ).rejects.toBeInstanceOf(SaveFolderMissing);
+});
+
+it("does not get stuck on a root that lacks the save of a spawned round", async () => {
+  calls.mockResolvedValueOnce([
+    [zero(34)],
+    [zero(32)],
+    [padHex("0x1")],
+    false,
+    [zero(25)],
+    [locker],
+  ]);
+  await expect(
+    folder(user, { previousRoot: fakeRoot("A") } as never as Saved),
+  ).rejects.toBeInstanceOf(SaveFolderMissing);
+});
+
+it("picks a root when none is remembered and accepts the save folder itself", async () => {
+  const root = fakeRoot("B");
+  const showDirectoryPicker = vi.fn(async () => root);
+  vi.stubGlobal("window", { showDirectoryPicker });
+  try {
+    freshRound();
+    const first = await folder(user, {});
+    expect(showDirectoryPicker).toHaveBeenCalledWith({ mode: "readwrite" });
+
+    // 误选到本局存档目录时直接使用，不会再套一层。
+    const save = root.dirs.get("11111111")!.dirs.get("22222222")!;
+    showDirectoryPicker.mockResolvedValueOnce(save);
+    freshRound();
+    const second = await folder(user, {});
+    expect(second.dir).toBe(first.dir);
+    expect(save.dirs.size).toBe(0);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

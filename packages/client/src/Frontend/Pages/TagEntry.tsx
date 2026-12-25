@@ -23,6 +23,7 @@ import {
   folder,
   explore,
   savedRoundDirectory,
+  SaveFolderMissing,
   spawnAt,
   type GameFolder,
   type RoundDirectory,
@@ -330,11 +331,12 @@ export function TagEntry({
         setMessage("");
       }
     } catch (e) {
+      // 记住的目录失效了，清掉后再点一次就会弹出选择器。
+      if (e instanceof SaveFolderMissing)
+        setDirectoryState({ player, saved: {} });
       if (
-        !(
-          e instanceof DOMException &&
-          ["AbortError", "NotFoundError"].includes(e.name)
-        )
+        // 用户自己关掉选择器不算错误。
+        !(e instanceof DOMException && e.name === "AbortError")
       )
         failed(e);
     } finally {
@@ -448,6 +450,9 @@ export function TagEntry({
         {/* 没有本局存档是第一次进入；已有存档则直接回到这局。 */}
         {directory?.directory ? "进入游戏" : "开始游戏"}
       </button>
+      {directory && !directory.directory && !directory.previousRoot && (
+        <small>接下来请选择游戏存放的根目录，以后每局都会存到这里。</small>
+      )}
       {!game && message}
       {game &&
         createPortal(

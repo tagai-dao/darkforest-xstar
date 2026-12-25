@@ -249,6 +249,10 @@ export function RedPillLandingPage() {
   const [folderCard, setFolderCard] = useState<FolderCard | undefined>();
   const [importNotice, setImportNotice] = useState<string | undefined>();
   const [importing, setImporting] = useState(false);
+  // 记住但权限已被浏览器收回的目录，点击时重新申请即可。
+  const rememberedFolderRef = useRef<FileSystemDirectoryHandle | undefined>(
+    undefined,
+  );
   const grantedFolderRef = useRef<FileSystemDirectoryHandle | undefined>(
     undefined,
   );
@@ -617,18 +621,32 @@ export function RedPillLandingPage() {
       window as Window & {
         showDirectoryPicker?: (options: {
           mode: "read";
+          startIn?: FileSystemDirectoryHandle;
         }) => Promise<FileSystemDirectoryHandle>;
       }
     ).showDirectoryPicker;
     try {
-      // 选目录必须发生在第一次 await 之前，否则浏览器会丢掉这次点击。
-      let handle = !forcePick ? grantedFolderRef.current : undefined;
+      // 申请权限或选目录必须是第一个 await，否则浏览器会丢掉这次点击。
+      const remembered =
+        grantedFolderRef.current ?? rememberedFolderRef.current;
+      let handle = !forcePick ? remembered : undefined;
+      if (handle && !grantedFolderRef.current) {
+        if ((await directoryPermission(handle, true)) !== "granted") {
+          setImportNotice(t("请允许浏览器访问存档目录「{0}」", handle.name));
+          return;
+        }
+        if (session !== sessionRef.current) return;
+        grantedFolderRef.current = handle;
+      }
       if (!handle) {
         if (!picker) {
           setImportNotice(t("这个浏览器没有目录选择窗口。"));
           return;
         }
-        handle = await picker({ mode: "read" });
+        handle = await picker({
+          mode: "read",
+          ...(remembered && { startIn: remembered }),
+        });
       }
       if (session !== sessionRef.current) return;
       setImporting(true);
@@ -1425,6 +1443,7 @@ export function RedPillLandingPage() {
           return;
         }
         if (permission !== "granted") {
+          rememberedFolderRef.current = handle;
           setFolderCard({ folderName: handle.name });
           return;
         }

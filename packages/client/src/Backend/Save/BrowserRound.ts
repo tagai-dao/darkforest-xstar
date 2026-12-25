@@ -245,49 +245,74 @@ export async function savedRoundDirectory(
   }
 }
 
+/** 记住的目录已经用不了（被删、被移走或没有本局存档），需要重新选择。 */
+export class SaveFolderMissing extends Error {}
+const missingFolder = "找不到原来的存档目录，请再点一次并选择游戏存放的根目录";
+
+/** 浏览器收回权限后，用记住的目录句柄重新申请，只弹授权提示，不用重新选目录。 */
+async function requestAccess(dir: WritableDirectory) {
+  if ((await dir.requestPermission?.(permission)) !== "granted")
+    throw Error("请允许浏览器访问存档目录「" + dir.name + "」");
+}
+
+/** 在根目录下找到本局存档；没有就为本局新建，地图文件不会写进上一局。 */
+async function openRoundInRoot(
+  root: WritableDirectory,
+  game: { chainId: number; world: string },
+  player: Address,
+): Promise<FileSystemDirectoryHandle> {
+  const existing = await openSavedWalletDirectory(root, game, player);
+  if (existing) return existing;
+  const base = await root.getDirectoryHandle(gameFolderName(game), {
+    create: true,
+  });
+  return base.getDirectoryHandle(walletFolderSlug(player), { create: true });
+}
+
+/**
+ * 打开本局存档目录。优先用记住的目录，没有记住的目录时才弹选择器。
+ * 申请权限和弹选择器都必须紧跟用户点击，前面不能有别的异步操作。
+ */
 export async function folder(player: Address, saved: RoundDirectory) {
-  const picker = (window as Window & { showDirectoryPicker?: DirectoryPicker })
-    .showDirectoryPicker;
   const { game, key } = saveLocation(player);
   let dir: FileSystemDirectoryHandle;
   let root: WritableDirectory | undefined;
-  const existing = saved.directory;
-  // These calls need the activation from clicking the game entry button.
+  const { directory: existing, previousRoot: remembered } = saved;
   if (existing?.requestPermission) {
-    if ((await existing.requestPermission(permission)) !== "granted")
-      throw Error("请允许浏览器访问当前游戏存档目录");
+    await requestAccess(existing);
     dir = existing;
+  } else if (remembered?.requestPermission) {
+    await requestAccess(remembered);
+    root = remembered;
+    try {
+      dir = await openRoundInRoot(root, game, player);
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "NotFoundError")
+        throw new SaveFolderMissing(missingFolder);
+      throw error;
+    }
   } else {
+    const picker = (
+      window as Window & { showDirectoryPicker?: DirectoryPicker }
+    ).showDirectoryPicker;
     if (!picker) throw Error("这个浏览器没有目录选择窗口");
-    const startIn = existing ?? saved.previousRoot;
+    const startIn = remembered ?? existing;
     const chosen = await picker.call(
       window,
       startIn ? { ...permission, startIn } : permission,
     );
-    if (existing) {
-      if (!(await existing.isSameEntry(chosen)))
-        throw Error("请选择当前账号在本局的原存档目录");
-      dir = chosen;
-    } else {
+    // 直接选中了本局存档目录也可以用，不在里面再套一层。选到别的存档会报错。
+    const picked = await readBinding(chosen, player);
+    if (picked.game && picked.agent) dir = chosen;
+    else {
       root = chosen;
-      const existingRound = await openSavedWalletDirectory(root, game, player);
-      if (existingRound) {
-        dir = existingRound;
-      } else {
-        // 新局单独建 World 目录，地图文件不会写进上一局。
-        const base = await root.getDirectoryHandle(gameFolderName(game), {
-          create: true,
-        });
-        dir = await base.getDirectoryHandle(walletFolderSlug(player), {
-          create: true,
-        });
-      }
+      dir = await openRoundInRoot(root, game, player);
     }
   }
 
   const binding = await readBinding(dir, player);
   if (existing && (!binding.game || !binding.agent))
-    throw Error("当前存档目录缺少游戏信息");
+    throw new SaveFolderMissing(missingFolder);
   const round = await snapshot(player);
   const homes: WorldLocation[] = (await read(dir, "homeLocations.json")) ?? [];
   const candidate: WorldLocation | undefined = await read(
@@ -300,7 +325,9 @@ export async function folder(player: Address, saved: RoundDirectory) {
       )
     : undefined;
   if (round.spawn && !home)
-    throw Error("本局已出生，请选择原存档所在的父目录。");
+    throw new SaveFolderMissing(
+      "本局已出生，但这里没有存档。请再点一次并选择原存档所在的根目录。",
+    );
   if (!binding.game) await write(dir, "game.json", game);
   if (!binding.agent) await write(dir, "agent.json", { address: player });
   if (home && !homes.includes(home))

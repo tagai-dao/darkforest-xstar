@@ -1672,5 +1672,6 @@
   "忘记密码或怀疑泄露时使用。打开 Agent 返回的链接后，选择更换为新的代理地址。": "Use this if you forgot the password or suspect a leak. Open the link from your Agent and choose to use a new delegate address.",
   "生成新的代理地址，由主钱包确认并补充 Gas，不需要旧密码。更换只影响本局和之后的新局。之前未结束的局仍使用旧地址，怀疑泄露时请分别进入更换。": "Creates a new delegate address, confirmed and funded by your main wallet. The old password is not needed. This only affects this round and later ones. Earlier unfinished rounds keep the old address. If you suspect a leak, replace it in each of them.",
   "新代理的本地密码": "Local password for the new delegate",
-  "确认更换": "Confirm replacement"
+  "确认更换": "Confirm replacement",
+  "请允许浏览器访问存档目录「{0}」": "Allow the browser to access the save folder “{0}”."
 }
