@@ -1,8 +1,8 @@
 import { OrderSpinner } from "./OrderSpinner";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import styled from "styled-components";
 import { formatEther, type Address } from "viem";
-import { language, t } from "../i18n/locale";
+import { t } from "../i18n/locale";
 
 const Surface = styled.div`
   && {
@@ -55,6 +55,11 @@ const Surface = styled.div`
   }
   svg {
     flex: none;
+  }
+  section {
+    display: grid;
+    gap: 8px;
+    overflow-wrap: anywhere;
   }
   .identity {
     background: radial-gradient(ellipse at 0 0, #0db9a034, transparent 63%),
@@ -248,7 +253,6 @@ const paths = {
   agent: "M4 7h16v13H4z M12 3v4 M9 12v2 M15 12v2 M1 12v3 M23 12v3",
   copy: "M9 9h11v12H9z M15 6V3H4v12h2",
   gas: "M14 2 4 14h7l-1 8 10-13h-7z",
-  renew: "M3 4v6h6 M3.5 10a9 9 0 1 1 1 7 M12 8v5l3 2",
   switch: "M3 7h17l-4-4 M21 17H4l4 4",
 };
 function Icon({ name }: { name: keyof typeof paths }) {
@@ -272,7 +276,7 @@ function Icon({ name }: { name: keyof typeof paths }) {
 type Props = {
   player: Address;
   delegate?: Address;
-  info?: { authorized: boolean; balance: bigint; expires: number };
+  info?: { authorized: boolean; balance: bigint };
   enabled: boolean;
   failed: boolean;
   loading: boolean;
@@ -287,6 +291,7 @@ type Props = {
   onRequest: (action: string) => void;
   onCopy: (address: Address) => void;
   onRetry: () => void;
+  children?: ReactNode;
 };
 
 export function WalletPanel({
@@ -307,12 +312,12 @@ export function WalletPanel({
   onRequest,
   onCopy,
   onRetry,
+  children,
 }: Props) {
   const [confirm, setConfirm] = useState(false);
   const valid = info?.authorized;
   const balance = info && formatEther(info.balance);
   const low = info && info.balance < 50000000000000n;
-  const expiry = valid && new Date(info.expires * 1000);
   const address = (name: string, value: Address) => (
     <div className="address">
       {name}
@@ -372,20 +377,6 @@ export function WalletPanel({
                 <span>BNB</span>
               </b>
             </div>
-            <div>
-              {t("授权到期")}
-              <b title={expiry ? expiry.toLocaleString(language) : undefined}>
-                {expiry
-                  ? expiry.toLocaleString(language, {
-                      month: "2-digit",
-                      day: "2-digit",
-                      hour: "2-digit",
-                      minute: "2-digit",
-                      hour12: false,
-                    })
-                  : "—"}
-              </b>
-            </div>
           </div>
         )}
       </div>
@@ -430,10 +421,6 @@ export function WalletPanel({
               <Icon name="gas" />
               {t("请求补充 Gas")}
             </button>
-            <button onClick={() => onRequest(t("请为我的浏览器代理续期"))}>
-              <Icon name="renew" />
-              {t("请求续期")}
-            </button>
           </div>
           <details
             onToggle={(e) => {
@@ -443,6 +430,18 @@ export function WalletPanel({
             <summary>{t("配对与撤销")}</summary>
             <div className="more">
               {pair}
+              <button
+                onClick={() =>
+                  onRequest(t("请为我更换浏览器代理钱包并发送配对链接"))
+                }
+              >
+                {t("更换代理钱包")}
+              </button>
+              <p className="hint">
+                {t(
+                  "忘记密码或怀疑泄露时使用。打开 Agent 返回的链接后，选择更换为新的代理地址。",
+                )}
+              </p>
               <button onClick={() => onRequest(t("请撤销我的浏览器授权"))}>
                 {t("通过 Agent 撤销")}
               </button>
@@ -495,6 +494,7 @@ export function WalletPanel({
           </>
         ))
       )}
+      {children}
       {(feedback || busy) && (
         <div className="feedback" role="status">
           {busy ? t("处理中…") : feedback}

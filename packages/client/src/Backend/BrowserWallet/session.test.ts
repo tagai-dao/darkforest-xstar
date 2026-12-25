@@ -1,9 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { bsc } from "viem/chains";
-import { getAddress, padHex, zeroHash } from "viem";
+import { getAddress, padHex, zeroAddress } from "viem";
 import {
   chain,
-  controlId,
   grantState,
   isProxyPaused,
   session,
@@ -18,57 +16,42 @@ import { privateKeyToAccount } from "viem/accounts";
 const world = getAddress("0x1111111111111111111111111111111111111111");
 const player = getAddress("0x2222222222222222222222222222222222222222");
 const device = getAddress("0x3333333333333333333333333333333333333333");
-const controller = getAddress("0x4444444444444444444444444444444444444444");
+const playerTable =
+  "0x74626466000000000000000000000000506c6179657200000000000000000000";
+
+function playerRecord(burner: string) {
+  return `${burner}${"00".repeat(12)}` as `0x${string}`;
+}
+
 describe("browser session authorization", () => {
   afterEach(() => vi.restoreAllMocks());
   it.each([
-    [controlId, 101n, true],
-    [controlId, 100n, false],
-    [zeroHash, 101n, false],
+    [device, true],
+    [player, false],
+    [zeroAddress, false],
   ] as const)(
-    "checks the World delegation and device grant at the same block (%s, %s)",
-    async (delegation, expiry, expected) => {
+    "treats the proxy as authorized only when it is the player's burner (%s)",
+    async (burner, expected) => {
       vi.spyOn(chain, "getChainId").mockResolvedValue(56);
       vi.spyOn(chain, "getBlock").mockResolvedValue({
         number: 987n,
         timestamp: 100n,
       } as Awaited<ReturnType<typeof chain.getBlock>>);
       vi.spyOn(chain, "getBalance").mockResolvedValue(1n);
-      const batch = vi
-        .spyOn(chain, "multicall")
-        .mockResolvedValueOnce([[`${controller}01`], [delegation]])
-        .mockResolvedValueOnce([world, [device, expiry]]);
+      const read = vi
+        .spyOn(chain, "readContract")
+        .mockResolvedValue([playerRecord(burner), "0x", "0x"] as never);
       const state = await grantState({ player, world }, device);
       expect(state.authorized).toBe(expected);
-      expect(batch).toHaveBeenCalledTimes(2);
-      for (const [params] of batch.mock.calls)
-        expect(params).toMatchObject({
-          blockNumber: 987n,
-          allowFailure: false,
-          multicallAddress: bsc.contracts.multicall3.address,
-        });
-      expect(batch.mock.calls[0][0].contracts).toMatchObject([
-        {
+      expect(state.burner).toBe(getAddress(burner));
+      expect(state.expires).toBe(0);
+      expect(read).toHaveBeenCalledWith(
+        expect.objectContaining({
           address: world,
           functionName: "getRecord",
-          args: [
-            "0x7462776f726c6400000000000000000053797374656d73000000000000000000",
-            [controlId],
-          ],
-        },
-        {
-          address: world,
-          functionName: "getRecord",
-          args: [
-            "0x7462776f726c640000000000000000005573657244656c65676174696f6e436f",
-            [padHex(player), padHex(device)],
-          ],
-        },
-      ]);
-      expect(batch.mock.calls[1][0].contracts).toMatchObject([
-        { address: controller, functionName: "world" },
-        { address: controller, functionName: "grants", args: [player] },
-      ]);
+          args: [playerTable, [padHex(player)]],
+        }),
+      );
     },
   );
 });

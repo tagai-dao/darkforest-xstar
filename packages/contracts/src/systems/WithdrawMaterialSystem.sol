@@ -10,7 +10,6 @@ import { PlayerScore } from "codegen/tables/PlayerScore.sol";
 import { RipWithdrawal } from "libraries/RipWithdrawal.sol";
 import { DFUtils } from "libraries/DFUtils.sol";
 import { GuildUtils } from "libraries/GuildUtils.sol";
-import { Guild } from "codegen/tables/Guild.sol";
 import { GlobalStats } from "codegen/tables/GlobalStats.sol";
 import { PlayerStats } from "codegen/tables/PlayerStats.sol";
 import { Errors } from "interfaces/errors.sol";
@@ -85,8 +84,7 @@ contract WithdrawMaterialSystem is BaseSystem {
 
   function _settle(Planet memory planet, address player, uint256 score) private {
     PlayerScore.set(player, PlayerScore.get(player) + score);
-    uint8 guildId = GuildUtils.getCurrentGuildId(player);
-    if (guildId != 0) Guild.setSilver(guildId, Guild.getSilver(guildId) + score);
+    GuildUtils.addWithdrawScore(player, score);
     planet.writeToStore();
     DFXStarStakingLib.stakeScoreDelta(player, score);
   }

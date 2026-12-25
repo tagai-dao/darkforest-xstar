@@ -64,6 +64,9 @@ const upgrade =
 beforeEach(() => {
   vi.spyOn(sessions.chain, "estimateContractGas").mockResolvedValue(527642n);
   vi.spyOn(sessions.chain, "getGasPrice").mockResolvedValue(1_000_000_000n);
+  vi.spyOn(sessions.chain, "readContract").mockRejectedValue(
+    new Error("no planet owner"),
+  );
 });
 afterEach(() => {
   resetOrderQueue();
@@ -121,6 +124,41 @@ it.each([true, false])(
     }
   },
 );
+
+it("submits a guild planet order as the planet owner", async () => {
+  localRound.enabled = true;
+  const owner = getAddress("0x4444444444444444444444444444444444444444");
+  const account = privateKeyToAccount(generatePrivateKey());
+  sessions.switchSession({ player, world, account, expires: 0 });
+  vi.spyOn(sessions, "grantState").mockResolvedValue({
+    control: world,
+    authorized: true,
+    balance: 10n ** 18n,
+    expires: 0,
+  });
+  const simulate = vi
+    .spyOn(sessions.chain, "simulateContract")
+    .mockResolvedValue({ request: {} } as never);
+  vi.spyOn(sessions.wallet, "writeContract").mockResolvedValue(zeroHash);
+  vi.spyOn(history, "waitForAction").mockResolvedValue({
+    status: "success",
+  } as never);
+  vi.spyOn(sessions.chain, "waitForTransactionReceipt").mockResolvedValue({
+    status: "success",
+  } as never);
+  const guildUi = {
+    ...ui,
+    getPlanetWithId: () => ({ owner }),
+  } as unknown as GameUIManager;
+  expect(submitBrowserOrder(guildUi, upgrade)).toBe(true);
+  await vi.waitFor(() => expect(simulate).toHaveBeenCalled());
+  expect(simulate).toHaveBeenCalledWith(
+    expect.objectContaining({
+      functionName: "callFrom",
+      args: [owner, expect.any(String), expect.any(String)],
+    }),
+  );
+});
 
 it.each([false, true])(
   "records a direct TagAI-wallet action as TagAI (proxy paused=%s)",

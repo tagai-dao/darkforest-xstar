@@ -9,7 +9,6 @@ export const PlayPauseTickButton = () => {
   const {
     network: { waitForTransaction },
     components: { Ticker },
-    systemCalls: { tick },
   } = useMUD();
 
   const [tickerNewValue, setTickerNewValue] = useState(10n);
@@ -68,7 +67,13 @@ export const PlayPauseTickButton = () => {
   };
 
   const handleTick = async () => {
-    tick();
+    if (!externalWorldContract) return;
+    try {
+      const tx = await externalWorldContract.write.df__tick();
+      await waitForTransaction(tx);
+    } catch (error) {
+      console.error("Error ticking:", error);
+    }
   };
 
   if (isPaused === null) {

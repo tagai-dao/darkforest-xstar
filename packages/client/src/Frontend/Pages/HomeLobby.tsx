@@ -98,7 +98,7 @@ function openingInstructions() {
     t("请学习 Dark Forest Punk 的游戏 Skill，并按其中的说明加载所需文件。"),
     url,
     t(
-      "请使用我授权的 BSC 钱包签名器，核对钱包地址和本局 World。和我确认后注册并出生，再告诉我存档目录。",
+      "请先读取本站 /round.json，再用我授权的钱包签名器核对地址和本局 World。和我确认后注册并出生，再告诉我存档目录。",
     ),
   ].join("\n");
 }
@@ -252,7 +252,7 @@ export function HomeLobby({
                 <h3>{t("授权自己的钱包签名器")}</h3>
                 <p>
                   {t(
-                    "任何支持 BSC 的钱包都可以。授权 Agent 使用签名器，核对地址后确认注册和出生。",
+                    "任何能连接本局游戏链的钱包都可以。授权 Agent 使用签名器，核对地址后确认注册和出生。",
                   )}
                 </p>
                 <CopyArea>

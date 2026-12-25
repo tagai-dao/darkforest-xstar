@@ -69,32 +69,35 @@ export function formatGuildSilver(value: bigint) {
 type SendGuildAction = (action: GuildAction) => void;
 
 function GuildMemberRow({
+  guildId,
   addr,
   role,
   isSelf,
   submit,
 }: {
+  guildId: number;
   addr: string;
   role: number;
   isSelf: boolean;
   submit?: SendGuildAction;
 }) {
   const {
-    components: { PlayerWithdrawSilver },
+    components: { GuildMemberScore },
   } = useMUD();
   const player = addr.toLowerCase() as Address;
-  const silverEntity = encodeEntity(PlayerWithdrawSilver.metadata.keySchema, {
+  // 累计得分按「公会 + 玩家」记账，退会再入会也接着显示。
+  const scoreEntity = encodeEntity(GuildMemberScore.metadata.keySchema, {
+    guildId,
     player,
   });
-  const silver =
-    useComponentValue(PlayerWithdrawSilver, silverEntity)?.silver ?? 0n;
+  const score = useComponentValue(GuildMemberScore, scoreEntity)?.score ?? 0n;
 
   return (
     <li>
       <MemberMain>
         <code>{addr}</code>
         <Meta>
-          {t("提取贡献")} {formatGuildSilver(silver)}
+          {t("累计得分")} {formatGuildSilver(score)}
         </Meta>
       </MemberMain>
       <Badge>
@@ -275,6 +278,7 @@ export function GuildDetails({
           {members.map(({ addr, role }) => (
             <GuildMemberRow
               key={addr}
+              guildId={guildId}
               addr={addr}
               role={role}
               isSelf={addr.toLowerCase() === account}

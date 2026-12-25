@@ -228,17 +228,9 @@ export async function delegation(ctx) {
   );
   await write(player, "changeBurnerWallet", [player]);
   await rejects(signer, emoji, "revoked burner");
-  const expires = (await block()).timestamp + 3600n;
-  const init = payload(world, "authorize(address,uint64)", [signer, expires]);
-  await send(
-    player,
-    payload(world, "registerDelegation(address,bytes32,bytes)", [
-      signer,
-      id("sy", "df", "BrowserSession"),
-      init.data,
-    ]),
-    "browser grant",
-  );
+  // 代理地址重新写成 burner 后，才能继续代签出航。
+  await write(signer, "authorizeBurnerFor", [player]);
+  await write(player, "changeBurnerWallet", [signer]);
   const launch = via(
     "MoveSystem",
     payload(
@@ -247,18 +239,14 @@ export async function delegation(ctx) {
       moveArgs("a", "shop", 30000n),
     ).data,
   );
-  await send(signer, launch, "browser BLS fleet");
+  await send(signer, launch, "burner BLS fleet");
   const recall = via(
     "MoveSystem",
     payload(world, "revertMove(uint64,bytes32)", [1n, word(key("shop"))]).data,
   );
-  await send(signer, recall, "browser recall");
-  await send(
-    player,
-    payload(world, "unregisterDelegation(address)", [signer]),
-    "browser revoke",
-  );
-  await rejects(signer, launch, "revoked browser session");
+  await send(signer, recall, "burner recall");
+  await write(player, "changeBurnerWallet", [player]);
+  await rejects(signer, launch, "revoked burner fleet");
 }
 
 export async function guild(ctx) {

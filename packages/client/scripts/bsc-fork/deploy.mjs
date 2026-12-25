@@ -155,22 +155,6 @@ async function withOwner(task) {
     await rpc("anvil_stopImpersonatingAccount", [owner]);
   }
 }
-await withOwner(() =>
-  run("forge", [
-    "script",
-    "browser/DeployBrowserSession.s.sol:DeployBrowserSession",
-    "--sig",
-    "run(address)",
-    world,
-    "--rpc-url",
-    endpoint,
-    "--broadcast",
-    "--slow",
-    "--sender",
-    owner,
-    "--unlocked",
-  ]),
-);
 if (local) {
   const { toFunctionSelector } = await import("viem");
   await withOwner(async () => {

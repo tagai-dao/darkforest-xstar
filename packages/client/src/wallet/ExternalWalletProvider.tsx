@@ -23,11 +23,6 @@ export type Props = {
 export function ExternalWalletProvider({ networkConfig, children }: Props) {
   const { data: externalWalletClient } = useWalletClient();
   useEffect(() => {
-    // Punk
-    // if (networkConfig.useBurner) {
-    //   return;
-    // }
-
     if (!externalWalletClient) {
       useStore.setState({
         externalWalletClient: null,
@@ -64,7 +59,6 @@ export function ExternalWalletProvider({ networkConfig, children }: Props) {
   }, [
     externalWalletClient,
     networkConfig.chain,
-    networkConfig.useBurner,
     networkConfig.worldAddress,
   ]);
 

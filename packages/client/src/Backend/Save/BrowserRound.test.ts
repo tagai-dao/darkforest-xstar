@@ -287,6 +287,40 @@ it("registers a new player under the TagAI public username", async () => {
   });
 });
 
+it("registers a returning player with the existing browser proxy as burner", async () => {
+  const home = {
+    hash: padHex("0x01").slice(2),
+    coords: { x: 337, y: -76078 },
+  } as Parameters<typeof spawnAt>[3];
+  const stream = { write: vi.fn(), close: vi.fn() };
+  const dir = {
+    getFileHandle: async () => ({ createWritable: async () => stream }),
+  } as unknown as FileSystemDirectoryHandle;
+  calls.mockResolvedValueOnce([
+    [zero(34)],
+    [zero(32)],
+    [zero(32)],
+    false,
+    [zero(25)],
+    [locker],
+  ]);
+  const proxy = "0x5555555555555555555555555555555555555555";
+  const cancelled = new Error("stop after inspecting registration");
+  const sign = vi.fn().mockRejectedValue(cancelled);
+  await expect(
+    spawnAt(user, "tagai_player", dir, home, vi.fn(), sign, proxy),
+  ).rejects.toBe(cancelled);
+  expect(
+    decodeFunctionData({
+      abi: parseAbi(["function df__registerPlayer(string,address)"]),
+      data: sign.mock.calls[0][0],
+    }),
+  ).toEqual({
+    functionName: "df__registerPlayer",
+    args: ["tagai_player", proxy],
+  });
+});
+
 it("never uses an email-valued TagAI username or display name as the on-chain name", () => {
   expect(tagaiPlayerName(user, "alice@example.com", "Alice")).toBe(
     "Alice · 222222222222",
@@ -355,7 +389,7 @@ it("requests permission on the saved account directory without reopening the pic
     expect(saved.directory).toBe(directory);
     expect(directoryStore.get).toHaveBeenLastCalledWith(
       "parents",
-      `31337-${world}/${user}`,
+      "11111111/22222222",
     );
     expect(requestPermission).not.toHaveBeenCalled();
     calls.mockResolvedValueOnce([
@@ -387,9 +421,15 @@ it("does not use a previous root as evidence of a save for the current World", a
   };
   directoryStore.get
     .mockResolvedValueOnce(undefined)
+    .mockResolvedValueOnce(undefined)
     .mockResolvedValueOnce(previousRoot);
   expect(await savedRoundDirectory(user)).toEqual({ previousRoot });
-  expect(previousRoot.getDirectoryHandle).toHaveBeenCalledExactlyOnceWith(
+  expect(previousRoot.getDirectoryHandle).toHaveBeenNthCalledWith(
+    1,
+    "11111111",
+  );
+  expect(previousRoot.getDirectoryHandle).toHaveBeenNthCalledWith(
+    2,
     `31337-${world}`,
   );
 });

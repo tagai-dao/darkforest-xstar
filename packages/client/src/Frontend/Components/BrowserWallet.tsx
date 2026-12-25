@@ -1,31 +1,37 @@
-import { browserAction, waitForAction } from "@backend/BrowserWallet/history";
 import UIEmitter, { UIEmitterEvent } from "../Utils/UIEmitter";
 import { beginAction } from "@backend/BrowserWallet/pending";
 import { useBrowserPending } from "../Utils/useBrowserMode";
 import { useEffect, useState, useSyncExternalStore, useRef } from "react";
 import styled from "styled-components";
 import { getAddress, parseEther, type Address, type Hex } from "viem";
+import { openGameSigner } from "@backend/BrowserWallet/spawnSigner";
 import {
-  chain,
-  wallet,
-  controlAbi,
+  adoptReplacement,
+  checkReplaceable,
+  createReplacement,
   grantState,
   isProxyPaused,
   loadKey,
+  loadKeyByAddress,
   rememberBrowser,
+  renewUnlock,
   restoreBrowser,
   forgetBrowser,
   localAccount,
+  consentProxyBurner,
+  revokeProxyBurner,
   session,
   subscribe,
   switchSession,
   announce,
   getNotice,
   matches,
+  unlockByAddress,
   unlockedSession,
   type Scope,
 } from "@backend/BrowserWallet/session";
 import { t } from "../i18n/locale";
+import { RetiredProxies } from "./RetiredProxies";
 import { WalletPanel } from "./WalletPanel";
 import { API_BASE_URL } from "../Pages/homeLeaderboard";
 import { useUIManager } from "../Utils/AppHooks";
@@ -233,10 +239,11 @@ export function PairBrowser({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [password, setPassword] = useState("");
-  const [days, setDays] = useState(7);
   const [gas, setGas] = useState("0.003");
   const [ready, setReady] = useState(false);
   const [existing, setExisting] = useState(false);
+  // 忘记密码或怀疑泄露时，改用一把新的代理私钥。
+  const [replacing, setReplacing] = useState(false);
   useEffect(() => {
     if (!open || !link) return;
     let stopped = false;
@@ -250,9 +257,11 @@ export function PairBrowser({
       .then(async (p) => {
         if (p.world.toLowerCase() !== world.toLowerCase())
           throw Error(t("游戏世界不匹配"));
-        const key = await loadKey(p);
-        if (p.delegate && key?.delegate !== p.delegate)
-          throw Error(t("代理地址不匹配"));
+        // 链接已登记过代理时按地址找，它可能是还没上链的新代理。
+        const key = p.delegate
+          ? await loadKeyByAddress(p.player, p.delegate)
+          : await loadKey(p);
+        if (p.delegate && !key) throw Error(t("代理地址不匹配"));
         if (!stopped) {
           setExisting(!!key);
           setPair(p);
@@ -269,11 +278,18 @@ export function PairBrowser({
     setBusy(true);
     setError("");
     try {
-      const account = await localAccount(pair, password, true);
+      const account = pair.delegate
+        ? await unlockByAddress(pair.player, pair.delegate, password)
+        : replacing
+          ? await createReplacement(pair.player, password)
+          : await localAccount(pair, password, true);
+      if (replacing && !pair.delegate)
+        await checkReplaceable(pair, account.address);
       if (cancelled.current) return;
       setPassword("");
       setExisting(true);
-      const grantUntil = Math.floor(Date.now() / 1000) + days * 86400;
+      // 代理绑定写成链上 burner，不再使用 7 天期限。
+      const grantUntil = 0;
       const funding = parseEther(gas).toString();
       if (!pair.delegate) {
         const message = [
@@ -296,29 +312,31 @@ export function PairBrowser({
           }),
         );
       }
+      let consented = false;
       while (!cancelled.current && Date.now() < pair.expires) {
         const state = await pairing();
         if (state.delegate !== account.address)
           throw Error(t("代理地址不匹配"));
-        if (state.transaction) {
-          const grant = await grantState(pair, account.address);
-          if (
-            !cancelled.current &&
-            grant.authorized &&
-            grant.expires === state.grantUntil
-          ) {
-            const next = {
-              world: pair.world,
-              player: pair.player,
-              account,
-              expires: grant.expires,
-            };
-            await rememberBrowser(next);
-            if (cancelled.current) return;
-            switchSession(next);
-            setReady(true);
-            return;
+        const grant = await grantState(pair, account.address);
+        if (!grant.authorized) {
+          // 主钱包改 burner 前，代理要先自己发出同意；Gas 不够就等 Agent 转入。
+          if (grant.balance > 0n && !consented) {
+            await consentProxyBurner(pair, account);
+            consented = true;
           }
+        } else if (state.transaction && !cancelled.current) {
+          const next = {
+            world: pair.world,
+            player: pair.player,
+            account,
+            expires: grant.expires,
+          };
+          await adoptReplacement(pair.player, account.address);
+          await rememberBrowser(next);
+          if (cancelled.current) return;
+          switchSession(next);
+          setReady(true);
+          return;
         }
         await new Promise((resolve) => setTimeout(resolve, 2500));
       }
@@ -365,40 +383,51 @@ export function PairBrowser({
                     "允许调度舰队（含携带神器）、升级、登记和取消垃圾配额、换分及使用神器（含粉红炸弹摧毁星球）。取消自己星球的登记会放弃所有权。新设备会替换旧设备。",
                   )}
                 </div>
+                {existing && !pair.delegate && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      setReplacing(!replacing);
+                      setPassword("");
+                      // 新地址没有余额，必须先补 Gas。
+                      if (!replacing && gas === "0") setGas("0.003");
+                    }}
+                  >
+                    {replacing
+                      ? t("继续使用原来的代理地址")
+                      : t("更换为新的代理地址（不需要旧密码）")}
+                  </button>
+                )}
+                {replacing && (
+                  <div>
+                    {t(
+                      "更换只影响本局和之后的新局。之前未结束的局仍使用旧地址，怀疑泄露时请分别进入更换。",
+                    )}
+                  </div>
+                )}
                 {!pair.delegate && (
-                  <>
-                    <label>
-                      {t("授权期限")}
-                      <select
-                        disabled={busy}
-                        value={days}
-                        onChange={(e) => setDays(Number(e.target.value))}
-                      >
-                        {[1, 3, 7].map((d) => (
-                          <option key={d} value={d}>
-                            {t("{0} 天", d)}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      {t("请求补充 Gas")}
-                      <select
-                        disabled={busy}
-                        value={gas}
-                        onChange={(e) => setGas(e.target.value)}
-                      >
-                        {["0", "0.001", "0.003", "0.005", "0.01"].map((x) => (
+                  <label>
+                    {t("请求补充 Gas")}
+                    <select
+                      disabled={busy}
+                      value={gas}
+                      onChange={(e) => setGas(e.target.value)}
+                    >
+                      {["0", "0.001", "0.003", "0.005", "0.01"]
+                        .filter((x) => !replacing || x !== "0")
+                        .map((x) => (
                           <option key={x}>{x}</option>
                         ))}
-                      </select>
-                      BNB
-                    </label>
-                  </>
+                    </select>
+                    BNB
+                  </label>
                 )}
                 {!busy && (
                   <label>
-                    {existing ? t("输入本地密码") : t("请设置本地密码")}
+                    {existing && (!replacing || pair.delegate)
+                      ? t("输入本地密码")
+                      : t("请设置本地密码")}
                     <input
                       type="password"
                       autoComplete="off"
@@ -468,11 +497,19 @@ export function WalletStatus() {
     }
     const check = async () => {
       try {
+        // 页面一直开着也算在玩，顺便续期。电脑休眠超过 3 天则在这里锁定。
+        const remembered = await renewUnlock(s.player, s.account.address);
+        if (unlockedSession() !== s) return;
+        if (!remembered) {
+          switchSession();
+          announce(t("请重新解锁"));
+          return;
+        }
         const grant = await grantState(s, s.account.address);
         if (unlockedSession() !== s) return;
         if (!grant.authorized) {
+          // 只是本局失效，其他局可能还在用，免密记录留着。
           switchSession();
-          await forgetBrowser(s);
           announce(t("授权已失效"));
         } else if (!isProxyPaused() && grant.balance < parseEther("0.00005"))
           announce(t("Gas 不足"));
@@ -575,19 +612,13 @@ function WalletDetails({ scope }: { scope: Scope }) {
       const state = await grantState(scope, account.address);
       if (!state.authorized) throw Error(t("授权已失效"));
       if (revoke) {
-        const { request } = await chain.simulateContract({
-          address: state.control,
-          abi: controlAbi,
-          functionName: "revoke",
-          args: [scope.player],
-          account,
-        });
-        const hash = await wallet.writeContract(request);
-        const receipt = await waitForAction(
-          scope,
-          browserAction("revoke", hash),
-        );
-        if (receipt.status !== "success") throw Error(t("交易未成功"));
+        // burner 只能由主钱包改回自己，代理自己撤不掉。
+        const signer = openGameSigner(scope.player);
+        try {
+          await revokeProxyBurner(scope, signer);
+        } finally {
+          signer.close();
+        }
         switchSession();
         await forgetBrowser(scope);
         setInfo(await grantState(scope, account.address));
@@ -634,6 +665,8 @@ function WalletDetails({ scope }: { scope: Scope }) {
         void copyWithNotice(address, t("地址已复制"));
       }}
       onRetry={() => setRetry((n) => n + 1)}
-    />
+    >
+      <RetiredProxies player={scope.player} current={delegate} />
+    </WalletPanel>
   );
 }

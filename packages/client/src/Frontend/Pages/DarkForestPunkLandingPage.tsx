@@ -54,7 +54,7 @@ function PillChoice() {
     <PillContainer>
       <PillButtonWrapper side="left">
         <MatrixHand color="red" />
-        <PillButton color="red" onClick={() => navigate("/redpill")}>
+        <PillButton color="red" onClick={() => navigate("/")}>
           <PillGlow color="red" />
           <PillContent>
             <PillText>Red Pill</PillText>

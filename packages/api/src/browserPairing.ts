@@ -57,7 +57,7 @@ export function browserPairing(): express.Router {
       id,
       agent: pair.agent,
       expires: pair.expires,
-      link: `https://starlinkdf.tagai.fun/redpill/${world}#pair=${id}.${pair.browser}`,
+      link: `https://starlinkdf.tagai.fun/${world.slice(2, 10)}#pair=${id}.${pair.browser}`,
     });
   });
   router.all(["/status", "/bind", "/complete"], async (req, res) => {
@@ -83,8 +83,9 @@ export function browserPairing(): express.Router {
         !isHex(signature) ||
         signature.length !== 132 ||
         !Number.isSafeInteger(grantUntil) ||
-        grantUntil <= now ||
-        grantUntil > now + 604800 ||
+        // 0 表示代理绑定不过期。旧的 1 到 7 天授权仍接受，避免配对签名对不上。
+        (grantUntil !== 0 &&
+          (grantUntil <= now || grantUntil > now + 604800)) ||
         typeof funding !== "string" ||
         !/^\d{1,17}$/.test(funding) ||
         BigInt(funding) > 10000000000000000n

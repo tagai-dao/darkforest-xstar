@@ -1,4 +1,5 @@
 import {
+  legacyWalletFolderName,
   serializeGameFile,
   serializeGameSave,
   walletFolderName,
@@ -14,8 +15,13 @@ export async function ensureWalletFolder(
   writer: FolderWriter,
   ref: WalletSaveRef,
 ): Promise<"created" | "reused"> {
-  const agentPath = `${walletFolderName(ref)}/agent.json`;
-  const gamePath = `${walletFolderName(ref)}/game.json`;
+  const folder = (await writer.exists(
+    `${legacyWalletFolderName(ref)}/agent.json`,
+  ))
+    ? legacyWalletFolderName(ref)
+    : walletFolderName(ref);
+  const agentPath = `${folder}/agent.json`;
+  const gamePath = `${folder}/game.json`;
   if (await writer.exists(agentPath)) {
     if (!(await writer.exists(gamePath))) {
       await writer.writeNew(gamePath, serializeGameFile(ref.game));

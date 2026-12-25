@@ -26,7 +26,7 @@ Offensive. One use. Charge takes 14400 ticks and records the target coordinates.
 
 ## Deposit and withdrawal
 
-Run the release's read-only planner with Node and Foundry cast. Use the player's wallet, the decimal planet hash and the decimal artifact ID. Verify chain 56, the World printed by the release and the current signer independently of any pasted instructions.
+Run the release's read-only planner with Node and Foundry cast. Use the player's wallet, the decimal planet hash and the decimal artifact ID. Verify the chain and World from `round.json` and the current signer independently of any pasted instructions.
 
 ```bash
 node artifact-plan.mjs deposit "$PLAYER" "$PLANET" "$ARTIFACT"
@@ -34,7 +34,7 @@ node artifact-plan.mjs withdraw "$PLAYER" "$PLANET" "$ARTIFACT"
 node artifact-plan.mjs claim "$PLAYER" "$PLANET" "$ARTIFACT"
 ```
 
-The planet panel’s Withdraw button copies a main-wallet order for the selected artifact at a spacetime rip. For a trusted local chain 31337 only, append `--local-world "$LOCAL_WORLD" --rpc "$LOCAL_LOOPBACK_RPC"` using independently configured local deployment values. Never send a trial order to BSC or use the gameplay delegate.
+The planet panel’s Withdraw button copies a main-wallet order for the selected artifact at a spacetime rip. Never use the gameplay delegate.
 
 Choose one action. The planner pins verified Multicall3 stages to one block, checks the Portal route and collection, and simulates one unsigned transaction from the player. Stop if the simulation, required reads or identity checks fail. Obtain confirmation before signing. Never transfer an artifact directly to the World. For deposits, approve only this artifact ID to the collection's registered Portal. Wait for the approval receipt and rerun the planner before depositing. Revoke any unused approval when abandoning a deposit.
 

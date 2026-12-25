@@ -14,7 +14,9 @@ import { roundMap } from "./round-map.mjs";
 
 const chainId = roundMap.chainId;
 const world = roundMap.world.toLowerCase();
-const gameName = `${chainId}-${world}`;
+const gameName = world.slice(2, 10);
+const legacyGameName = `${chainId}-${world}`;
+const walletName = (player) => player.slice(2, 10);
 const keyFile = "game-wallet.json";
 const castEnv = { ...process.env };
 for (const name of ["CAST_PASSWORD", "ETH_PASSWORD", "ETH_KEYSTORE_ACCOUNT"]) {
@@ -112,7 +114,7 @@ function create(root) {
     console.error("Re-enter the password to verify the new game wallet.");
     unlock(keyPath, player);
 
-    const folder = join(gameFolder, player);
+    const folder = join(gameFolder, walletName(player));
     if (stat(folder))
       throw new Error("The address already has a wallet folder.");
     const agent = { address: player, accountType: "game" };
@@ -126,12 +128,14 @@ function create(root) {
 }
 
 function inspect(folder) {
-  if (basename(dirname(folder)) !== gameName) {
+  const parent = basename(dirname(folder));
+  if (parent !== gameName && parent !== legacyGameName) {
     throw new Error("The wallet folder belongs to a different game.");
   }
   const agent = readJson(join(folder, "agent.json"));
   const player = address(agent.address);
-  if (basename(folder) !== player)
+  const folderName = basename(folder);
+  if (folderName !== walletName(player) && folderName !== player)
     throw new Error("The saved address does not match the wallet folder.");
   const legacy = !Object.hasOwn(agent, "accountType");
   const accountType = legacy ? "legacy" : agent.accountType;

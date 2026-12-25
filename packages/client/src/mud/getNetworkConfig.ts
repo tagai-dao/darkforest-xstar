@@ -5,12 +5,6 @@
  */
 
 /*
- * By default the template just creates a temporary wallet
- * (called a burner wallet).
- */
-// import { getBurnerPrivateKey } from "@latticexyz/common";
-
-/*
  * Import the addresses of the World, possibly on multiple chains,
  * from packages/contracts/worlds.json. When the contracts package
  * deploys a new `World`, it updates this file.
@@ -22,10 +16,9 @@
  * By default, there are only two chains here:
  */
 // import { Entity } from "@latticexyz/recs";
-// import { addAccount } from "@backend/Network/AccountManager";
 import worldsJson from "contracts/worlds.json";
-import { Wallet } from "ethers";
 
+import { resolveRound } from "./knownRounds";
 import { supportedChains } from "./supportedChains";
 
 export type NetworkConfig = Awaited<ReturnType<typeof getNetworkConfig>>;
@@ -47,33 +40,6 @@ export const getChain = (chainId: number) => {
   }
 
   return chain;
-};
-
-export const getBurnerWallet = () => {
-  const params = new URLSearchParams(window.location.search);
-
-  // const manualPrivateKey = params.get("privateKey");
-  // if (manualPrivateKey) {
-  //   return new Wallet(manualPrivateKey).privateKey;
-  // }
-
-  const useAnvilAdminKey = import.meta.env.DEV && params.has("asAdmin");
-  if (useAnvilAdminKey) {
-    // default anvil admin key
-    return "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80";
-  }
-
-  const storageKey = "mud:burnerWallet";
-
-  const privateKey = localStorage.getItem(storageKey);
-  if (privateKey) {
-    return privateKey;
-  }
-
-  const burnerWallet = Wallet.createRandom();
-  localStorage.setItem(storageKey, burnerWallet.privateKey);
-  // addAccount(burnerWallet.privateKey);
-  return burnerWallet.privateKey;
 };
 
 export function getNetworkConfig() {
@@ -107,15 +73,33 @@ export function getNetworkConfig() {
    * provide it as worldAddress in the query string.
    */
   const world = getWorldFromChainId(chain.id);
-  const worldAddress =
+  const liveAddress =
     import.meta.env.VITE_LOCAL_WORLD ||
     params.get("worldAddress") ||
     world?.address;
-  if (!worldAddress) {
+  if (!liveAddress) {
     throw new Error(
       `No world address found for chain ${chainId}. Did you run \`mud deploy\`?`,
     );
   }
+
+  /*
+   * 主页进入当前局。路径里如果是已知旧局，就按那一局的 World 和起始块同步，
+   * 方便取出 NFT、领奖等收尾操作。
+   */
+  const localInitialBlock = import.meta.env.VITE_LOCAL_WORLD
+    ? import.meta.env.VITE_LOCAL_INITIAL_BLOCK
+    : undefined;
+  const liveBlock =
+    localInitialBlock !== undefined
+      ? Number(localInitialBlock)
+      : world?.blockNumber;
+  const selected = resolveRound({
+    chainId: chain.id,
+    pathname: window.location.pathname,
+    live: { address: liveAddress, blockNumber: liveBlock },
+  });
+  const worldAddress = selected.address;
 
   /*
    * MUD clients use events to synchronize the database, meaning
@@ -124,21 +108,9 @@ export function getNetworkConfig() {
    * on the URL (as initialBlockNumber) or in the worlds.json
    * file. If neither has it, it starts at the first block, zero.
    */
-  const localInitialBlock = import.meta.env.VITE_LOCAL_WORLD
-    ? import.meta.env.VITE_LOCAL_INITIAL_BLOCK
-    : undefined;
   const initialBlockNumber = params.has("initialBlockNumber")
     ? Number(params.get("initialBlockNumber"))
-    : localInitialBlock !== undefined
-      ? Number(localInitialBlock)
-      : (world?.blockNumber ?? -1); // -1 will attempt to find the block number from RPC
-
-  const useBurner =
-    (import.meta.env.DEV && !params.has("useExternalWallet")) ||
-    params.has("useBurner");
-  const burnerWalletPrivateKey = params.has("anon")
-    ? Wallet.createRandom().privateKey
-    : getBurnerWallet();
+    : (selected.blockNumber ?? -1); // -1 will attempt to find the block number from RPC
 
   return {
     clock: {
@@ -157,8 +129,6 @@ export function getNetworkConfig() {
         chain.rpcUrls.default.http[0],
       wsRpcUrl: params.get("wsRpc") ?? chain.rpcUrls.default.webSocket?.[0],
     },
-    privateKey: burnerWalletPrivateKey,
-    useBurner,
     chainId,
     faucetServiceUrl: params.get("faucet") ?? chain.faucetUrl,
     worldAddress,

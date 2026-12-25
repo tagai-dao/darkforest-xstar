@@ -12,76 +12,55 @@ import {
   zeroAddress,
   formatEther,
 } from "viem";
-import { bsc } from "viem/chains";
-const world = "0xfad1cddad97113e4c0335ff5a815955c21b2ddca";
-const idFor = (name) =>
+import { loadRound } from "./round.mjs";
+
+const round = await loadRound();
+const world = round.world;
+const MULTICALL3 = "0xcA11bde05977b3631167028862bE2a173976CA11";
+const playerTable =
   "0x" +
-  stringToHex("tbworld", { size: 16 }).slice(2) +
-  stringToHex(name, { size: 16 }).slice(2);
-const controlId =
-  "0x" +
-  stringToHex("sydf", { size: 16 }).slice(2) +
-  stringToHex("BrowserSession", { size: 16 }).slice(2);
+  stringToHex("tbdf", { size: 16 }).slice(2) +
+  stringToHex("Player", { size: 16 }).slice(2);
 const [command, address, tx] = process.argv.slice(2);
 const player = getAddress(address).toLowerCase();
 const chain = createPublicClient({
-  chain: bsc,
-  transport: http("https://bsc.publicnode.com"),
+  chain: {
+    id: round.chainId,
+    name: "darkforest",
+    nativeCurrency: { name: "BNB", symbol: "BNB", decimals: 18 },
+    rpcUrls: { default: { http: [round.rpc] } },
+    contracts: { multicall3: { address: MULTICALL3 } },
+  },
+  transport: http(round.rpc),
 });
 const abi = parseAbi([
   "function getRecord(bytes32,bytes32[]) view returns(bytes,bytes32,bytes)",
-  "function registerDelegation(address,bytes32,bytes)",
-  "function unregisterDelegation(address)",
+  "function df__changeBurnerWallet(address)",
 ]);
-const sessionAbi = parseAbi([
-  "function authorize(address,uint64)",
-  "function grants(address) view returns(address,uint64)",
-  "function world() view returns(address)",
-]);
-if ((await chain.getChainId()) !== 56) throw Error("Wrong RPC chain");
+if ((await chain.getChainId()) !== round.chainId) throw Error("Wrong RPC chain");
 const { number: blockNumber, timestamp } = await chain.getBlock({
   blockTag: "latest",
 });
 const snapshot = {
   blockNumber,
   allowFailure: false,
-  multicallAddress: bsc.contracts.multicall3.address,
+  multicallAddress: MULTICALL3,
 };
-const record = (table, keys) => ({
-  address: world,
-  abi,
-  functionName: "getRecord",
-  args: [table, keys],
-});
-const [[system], [profile]] = await chain.multicall({
+const [[profile]] = await chain.multicall({
   ...snapshot,
   contracts: [
-    record(idFor("Systems"), [controlId]),
-    record(
-      "0x" +
-        stringToHex("tbdf", { size: 16 }).slice(2) +
-        stringToHex("Player", { size: 16 }).slice(2),
-      [padHex(player)],
-    ),
+    {
+      address: world,
+      abi,
+      functionName: "getRecord",
+      args: [playerTable, [padHex(player)]],
+    },
   ],
 });
-const controller = sliceHex(system, 0, 20);
-if (
-  controller === zeroAddress ||
-  profile.length < 50 ||
-  BigInt(sliceHex(profile, 20, 24)) === 0n
-)
-  throw Error("Controller not installed or player not registered");
-const [configuredWorld, [current, until]] = await chain.multicall({
-  ...snapshot,
-  contracts: ["world", "grants"].map((name) => ({
-    address: controller,
-    abi: sessionAbi,
-    functionName: name,
-    args: name === "world" ? [] : [player],
-  })),
-});
-if (configuredWorld.toLowerCase() !== world) throw Error("World mismatch");
+if (profile.length < 50 || BigInt(sliceHex(profile, 20, 24)) === 0n)
+  throw Error("Player not registered");
+// Player 静态字段前 20 字节是 burner。页面上的代理地址绑定后就是这个 burner。
+const current = getAddress(sliceHex(profile, 0, 20));
 const api = "https://df-api.tagai.fun/api/pairing/";
 async function request(path, body) {
   const create = path === "create";
@@ -105,7 +84,7 @@ async function request(path, body) {
 function prepare(functionName, args) {
   console.log(
     JSON.stringify({
-      chainId: 56,
+      chainId: round.chainId,
       from: player,
       to: world,
       value: "0",
@@ -113,13 +92,13 @@ function prepare(functionName, args) {
     }),
   );
 }
+function grantUntilValid(grantUntil) {
+  const until = Number(grantUntil);
+  return until === 0 || (until > timestamp && until <= timestamp + 604800);
+}
 if (command === "create") {
   const created = await request("create", { player });
-  if (
-    !created.link.startsWith(
-      "https://starlinkdf.tagai.fun/redpill/" + world + "#pair=",
-    )
-  )
+  if (!created.link.startsWith(round.gameUrl + "#pair="))
     throw Error("Unexpected domain");
   console.log(JSON.stringify(created));
 } else if (command === "status") {
@@ -137,6 +116,7 @@ if (command === "create") {
   const delegate = getAddress(pair.delegate);
   const message = [
     "DF Browser v1",
+    // 配对签名目前与页面、API 一样使用 56，避免本地链 ID 对不上。
     56,
     world,
     player,
@@ -151,40 +131,31 @@ if (command === "create") {
       message,
       signature: pair.signature,
     })) ||
-    delegate.toLowerCase() === sliceHex(profile, 0, 20) ||
     delegate.toLowerCase() === player ||
     delegate === zeroAddress ||
-    BigInt(pair.grantUntil) <= timestamp ||
-    BigInt(pair.grantUntil) > timestamp + 604800n ||
+    !grantUntilValid(pair.grantUntil) ||
     !/^\d{1,17}$/.test(pair.funding) ||
     BigInt(pair.funding) > 10000000000000000n
   )
     throw Error("Invalid browser request");
+  const authorized = current.toLowerCase() === delegate.toLowerCase();
   console.log({
     player,
     delegate,
     code: delegate.slice(-8).toUpperCase(),
-    expires: new Date(pair.grantUntil * 1000).toISOString(),
     requestedBNB: formatEther(BigInt(pair.funding)),
-    gameplayScope: "Includes clearing junk, abandoning owned planets carrying artifacts with fleets, charging, activating and shutting down artifacts, and pink bomb destruction.",
+    gameplayScope:
+      "Includes clearing junk, abandoning owned planets carrying artifacts with fleets, charging, activating and shutting down artifacts, and pink bomb destruction.",
     current,
+    authorized,
   });
-  prepare("registerDelegation", [
-    delegate,
-    controlId,
-    encodeFunctionData({
-      abi: sessionAbi,
-      functionName: "authorize",
-      args: [delegate, BigInt(pair.grantUntil)],
-    }),
-  ]);
+  if (!authorized) prepare("df__changeBurnerWallet", [delegate]);
 } else if (command === "complete") {
   const pair = await request("status");
   if (
     pair.player !== player ||
     pair.world !== world ||
-    current !== pair.delegate ||
-    until !== BigInt(pair.grantUntil)
+    current.toLowerCase() !== String(pair.delegate).toLowerCase()
   )
     throw Error("Grant not confirmed");
   const receipt = await chain.getTransactionReceipt({ hash: tx });
@@ -196,35 +167,16 @@ if (command === "create") {
     throw Error("Invalid receipt");
   await request("complete", { transaction: tx });
   console.log("Paired");
-} else if (
-  command === "inspect" ||
-  command === "revoke" ||
-  command === "renew"
-) {
-  if (current === zeroAddress) throw Error("No device");
-  const [[delegation]] = await chain.multicall({
-    ...snapshot,
-    contracts: [
-      record(idFor("UserDelegationCo"), [padHex(player), padHex(current)]),
-    ],
-  });
-  if (delegation !== controlId) throw Error("No registered browser delegation");
+} else if (command === "inspect" || command === "revoke" || command === "renew") {
+  if (current === zeroAddress || current.toLowerCase() === player)
+    throw Error("No browser proxy");
   console.log({
     player,
     current,
-    until: new Date(Number(until) * 1000).toISOString(),
-    active: until > timestamp,
+    authorized: true,
   });
-  if (command === "revoke") prepare("unregisterDelegation", [current]);
+  if (command === "revoke") prepare("df__changeBurnerWallet", [player]);
   if (command === "renew")
-    prepare("registerDelegation", [
-      current,
-      controlId,
-      encodeFunctionData({
-        abi: sessionAbi,
-        functionName: "authorize",
-        args: [current, timestamp + 604800n],
-      }),
-    ]);
+    console.log("Proxy binding does not expire. Renewal is unnecessary.");
 } else
   throw Error("Expected create, status, complete, inspect, renew or revoke");

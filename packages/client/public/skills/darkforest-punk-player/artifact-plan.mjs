@@ -4,9 +4,11 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   CHAIN_ID,
+  RPC,
   WORLD,
   address,
   aggregate,
+  bindRound,
   cast,
   createRpc,
   decode,
@@ -19,8 +21,8 @@ import {
   staticRecord,
   uint,
   verifiedSnapshot,
-  createLocalMarketRpc,
 } from "./check-buy-silver.mjs";
+import { loadRound } from "./round.mjs";
 
 const system = resourceId("sy", "df", "ArtifactPortalSystem");
 const view = (target, signature, ...args) => [
@@ -40,8 +42,8 @@ export async function planArtifact({
   artifactId,
   localWorld,
 }) {
-  const world = localWorld ? address(localWorld, "local World") : WORLD;
-  const chainId = localWorld ? 31337 : CHAIN_ID;
+  const world = localWorld ? address(localWorld, "World") : WORLD;
+  const chainId = CHAIN_ID;
   const record = (table, keys = []) => [world, recordCall(table, keys)[1]];
   const byName = (name, keys = []) =>
     record(resourceId("tb", "df", name), keys);
@@ -201,24 +203,17 @@ if (
   process.argv[1] &&
   resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
+  bindRound(await loadRound());
   const { positionals, values } = parseArgs({
     allowPositionals: true,
-    options: { "local-world": { type: "string" }, rpc: { type: "string" } },
+    options: { rpc: { type: "string" } },
   });
   requireValue(
     positionals.length === 4,
     "Expected action player planetHash artifactId",
   );
   const [action, player, planetHash, artifactId] = positionals;
-  const localWorld = values["local-world"];
-  if (localWorld !== undefined) address(localWorld, "local World");
-  const rpc = localWorld
-    ? createLocalMarketRpc(values.rpc)
-    : createRpc(
-        values.rpc ||
-          process.env.BSC_RPC_URL ||
-          "https://bsc-rpc.publicnode.com",
-      );
+  const rpc = createRpc(values.rpc || RPC);
   console.log(
     JSON.stringify(
       await planArtifact({
@@ -227,7 +222,6 @@ if (
         player,
         planetHash,
         artifactId,
-        localWorld,
       }),
       null,
       2,

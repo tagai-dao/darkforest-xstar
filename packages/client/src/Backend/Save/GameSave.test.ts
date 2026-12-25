@@ -5,6 +5,9 @@ import {
   decideGameStatus,
   endedGameNotice,
   gameFolderName,
+  isGameFolderName,
+  legacyGameFolderName,
+  legacyWalletFolderName,
   parseGameFile,
   parseGameFolderName,
   parseGameSave,
@@ -12,6 +15,7 @@ import {
   playedSaveBelongsToChain,
   serializeGameSave,
   walletFolderName,
+  worldPath,
 } from "./GameSave";
 
 describe("game folder names", () => {
@@ -20,10 +24,9 @@ describe("game folder names", () => {
     world: "0xbe09885633Df7DfEfB96517cd6547fd4516A2907",
   };
 
-  it("names a game folder from chain and world", () => {
-    expect(gameFolderName(game)).toBe(
-      "31337-0xbe09885633df7dfefb96517cd6547fd4516a2907",
-    );
+  it("names a game folder from the world prefix", () => {
+    expect(gameFolderName(game)).toBe("be098856");
+    expect(worldPath(game.world)).toBe("/be098856");
   });
 
   it("puts one wallet folder inside that game folder", () => {
@@ -32,9 +35,25 @@ describe("game folder names", () => {
         game,
         wallet: "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
       }),
+    ).toBe("be098856/f39fd6e5");
+  });
+
+  it("still recognizes the previous full-address folder names", () => {
+    expect(legacyGameFolderName(game)).toBe(
+      "31337-0xbe09885633df7dfefb96517cd6547fd4516a2907",
+    );
+    expect(
+      legacyWalletFolderName({
+        game,
+        wallet: "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+      }),
     ).toBe(
       "31337-0xbe09885633df7dfefb96517cd6547fd4516a2907/0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266",
     );
+    expect(isGameFolderName("be098856")).toBe(true);
+    expect(
+      isGameFolderName("31337-0xbe09885633df7dfefb96517cd6547fd4516a2907"),
+    ).toBe(true);
   });
 });
 

@@ -301,12 +301,11 @@ function nextUpgradeSilver(planet: LocatablePlanet): number {
 function UpgradeCopy({ planet }: { planet: LocatablePlanet }) {
   const pending = useBrowserPending();
   const uiManager = useUIManager();
-  const account = useAccount(uiManager);
-  const owned =
-    sameAddress(planet.owner, account) &&
-    sameAddress(planet.junkOwner, account);
+  const canOperate = uiManager.canLaunchFrom(planet);
+  const junkReady = sameAddress(planet.junkOwner, planet.owner);
   const canUpgrade =
-    owned &&
+    canOperate &&
+    junkReady &&
     planet.planetType === PlanetType.PLANET &&
     planet.planetLevel > 0 &&
     !planet.destroyed &&
@@ -533,15 +532,14 @@ function ArtifactCopy({ planet }: { planet: LocatablePlanet }) {
   const uiManager = useUIManager();
   const direct = useBrowserMode();
   const pending = useBrowserPending();
-  const account = useAccount(uiManager);
   const [blockNumber, setBlockNumber] = useState<number>();
   const blocks = uiManager.getEthConnection().blockNumber$;
   useEmitterSubscribe(blocks, setBlockNumber, [blocks]);
   if (planet.planetType !== PlanetType.RUINS) return null;
-  if (!sameAddress(planet.owner, account)) return null;
+  if (!uiManager.canLaunchFrom(planet)) return null;
   if (planet.destroyed || planet.frozen) return null;
 
-  const junkIsMine = sameAddress(planet.junkOwner, account);
+  const junkIsMine = sameAddress(planet.junkOwner, planet.owner);
   const phase = artifactPhase(planet, blockNumber);
   const copyArtifact = () => {
     if (!junkIsMine || phase === "found") return;

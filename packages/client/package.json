@@ -5,7 +5,7 @@
   "license": "GPL-3.0",
   "type": "module",
   "scripts": {
-    "sync:skill": "node ./scripts/sync-skill-public.mjs",
+    "sync:skill": "node ./scripts/sync-skill-public.mjs && node ./scripts/write-round-json.mjs",
     "build": "pnpm sync:skill && vite build",
     "dev": "pnpm sync:skill && wait-port localhost:8545 && vite",
     "format": "prettier --write .",

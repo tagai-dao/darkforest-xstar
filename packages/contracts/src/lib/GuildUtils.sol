@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
 pragma solidity >=0.8.24;
 
+import { Guild } from "codegen/tables/Guild.sol";
 import { GuildHistory } from "codegen/tables/GuildHistory.sol";
 import { GuildMember, GuildMemberData } from "codegen/tables/GuildMember.sol";
+import { GuildMemberScore } from "codegen/tables/GuildMemberScore.sol";
 import { GuildRole } from "codegen/common.sol";
 
 library GuildUtils {
@@ -62,6 +64,25 @@ library GuildUtils {
 
     // Extract guildId from memberId (top 8 bits)
     return uint8(uint256(curMemberId) >> 16);
+  }
+
+  /**
+   * 把本次提取得分记到玩家当前公会。
+   * 没有公会时只保留个人总分，由调用方自己写入 PlayerScore。
+   * 入会、退会都不改这里的累计值。
+   */
+  function addWithdrawScore(address player, uint256 score) internal {
+    if (score == 0) return;
+
+    uint8 guildId = getCurrentGuildId(player);
+    if (guildId == 0) return;
+
+    Guild.setSilver(guildId, Guild.getSilver(guildId) + score);
+    GuildMemberScore.set(
+      guildId,
+      player,
+      GuildMemberScore.get(guildId, player) + score
+    );
   }
 
   /**

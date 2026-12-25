@@ -8,7 +8,7 @@ Do this before [mining.md](mining.md). Do not mine from `0, 0`. The center of th
 
 ## Read the chain
 
-Use the world `0xfaD1cDDAD97113e4c0335FF5A815955c21b2ddca` and Multicall3 `0xcA11bde05977b3631167028862bE2a173976CA11` from `SKILL.md`. Read these four tables and the round status in one `aggregate3` at a fixed block. Verify the chain and the Multicall3 runtime hash first. Do not send a separate `eth_call` for each table. `allowFailure` is false. Do not send BNB to Multicall3.
+Use the World and RPC from `round.json`, and Multicall3 `0xcA11bde05977b3631167028862bE2a173976CA11` from `SKILL.md`. Read these four tables and the round status in one `aggregate3` at a fixed block. Verify the chain and the Multicall3 runtime hash first. Do not send a separate `eth_call` for each table. `allowFailure` is false. Do not send BNB to Multicall3.
 
 | Table       | Id                                                                   |
 | ----------- | -------------------------------------------------------------------- |
@@ -24,9 +24,9 @@ cast abi-encode "x(address)" <player>
 ```
 
 ```bash
-RPC=https://bsc.publicnode.com
+RPC="$RPC_FROM_ROUND"
 MULTI=0xcA11bde05977b3631167028862bE2a173976CA11
-WORLD=0xfaD1cDDAD97113e4c0335FF5A815955c21b2ddca
+WORLD="$WORLD_FROM_ROUND"
 BLOCK=$(cast block-number --rpc-url "$RPC")
 KEY=$(cast abi-encode "x(address)" "$PLAYER")
 TICKER=$(cast calldata "getRecord(bytes32,bytes32[])" 0x746264660000000000000000000000005469636b657200000000000000000000 "[]")
@@ -66,7 +66,7 @@ Do not send a loop of individual `eth_call`, a JSON-RPC batch, or `Promise.all` 
 
 ## Create the home, then ask about 探索
 
-Finding the coordinate does not spend tokens. Once one unowned legal coordinate is known, generate its proof and create the home. A wallet that already has a player record keeps that name. Do not register it again. The burner is the same wallet. Do not create or store a second key.
+Finding the coordinate does not spend tokens. Once one unowned legal coordinate is known, generate its proof and create the home. A wallet that already has a player record keeps that name. Do not register it again. Registration and spawn use the main wallet. After the home exists, later gameplay is signed by the browser proxy.
 
 For a new registration use the requested player name or default to pilot followed by the first eight hex digits of the player address. If already taken, ask for a different name.
 

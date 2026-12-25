@@ -4,13 +4,19 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-export const CHAIN_ID = 56;
-export const WORLD = "0xfad1cddad97113e4c0335ff5a815955c21b2ddca";
+export let CHAIN_ID = 56;
+export let WORLD = "0xfad1cddad97113e4c0335ff5a815955c21b2ddca";
+export let RPC = "https://bsc.publicnode.com";
 export const MULTICALL3 = "0xca11bde05977b3631167028862be2a173976ca11";
 export const MULTICALL3_CODE_HASH =
   "0xd5c15df687b16f2ff992fc8d767b4216323184a2bbc6ee2f9c398c318e770891";
 
-const DEFAULT_RPC = "https://bsc.publicnode.com";
+/** 用游戏站点 round.json 覆盖本局链、World 和 RPC。测试仍可沿用上面的默认值。 */
+export function bindRound(round) {
+  CHAIN_ID = Number(round.chainId);
+  WORLD = address(round.world, "World");
+  RPC = round.rpc;
+}
 const ZERO_WORD = "0x" + "0".repeat(64);
 const MAX_UINT = 2n ** 256n - 1n;
 const AIPRO_UNITS = 10n ** 18n;
@@ -127,7 +133,7 @@ function validateOrder(order) {
       order.call === "df__buySilver",
     "Invalid buy-silver order",
   );
-  requireValue(order.chainId === CHAIN_ID, "Order chain does not match BSC");
+  requireValue(order.chainId === CHAIN_ID, "Order chain does not match this game");
   requireValue(
     address(order.worldAddress, "order World") === WORLD,
     "Order World does not match the trusted World",
@@ -229,9 +235,7 @@ export async function worldSnapshot(rpc) {
 export async function verifiedSnapshot(rpc, chainId, world) {
   requireValue(
     (await rpc("eth_chainId", [])) === "0x" + chainId.toString(16),
-    chainId === CHAIN_ID
-      ? "RPC chain does not match BSC"
-      : "RPC chain does not match local fork",
+    "RPC chain does not match this game",
   );
 
   const block = await rpc("eth_getBlockByNumber", ["latest", false]);
@@ -251,7 +255,7 @@ export async function verifiedSnapshot(rpc, chainId, world) {
   );
   requireValue(
     cast("keccak", code) === MULTICALL3_CODE_HASH,
-    "Invalid Multicall3 runtime bytecode on BSC",
+    "Invalid Multicall3 runtime bytecode",
   );
   await requireContractCode(rpc, world, blockNumber, "World");
 
@@ -268,7 +272,7 @@ export async function verifyBuySilverOrder({
   const buyer = address(player, "active signer");
   requireValue(
     signerChainId === CHAIN_ID,
-    "Active signer chain does not match BSC",
+    "Active signer chain does not match this game",
   );
   const block = await worldSnapshot(rpc);
   const blockNumber = block.number;
@@ -438,7 +442,13 @@ export async function verifyBuySilverOrder({
 
 function createRpc(endpoint) {
   const url = new URL(endpoint);
-  requireValue(url.protocol === "https:", "Use a BSC HTTPS RPC endpoint");
+  const loopback =
+    url.protocol === "http:" &&
+    (url.hostname === "127.0.0.1" || url.hostname === "localhost");
+  requireValue(
+    url.protocol === "https:" || loopback,
+    "Use the RPC published in round.json",
+  );
   return rpcTransport(url);
 }
 
@@ -479,19 +489,21 @@ if (
   resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
   try {
+    const { loadRound } = await import("./round.mjs");
+    bindRound(await loadRound());
     const { values } = parseArgs({
       options: {
         player: { type: "string" },
         "signer-chain-id": { type: "string" },
         "order-file": { type: "string" },
-        rpc: { type: "string", default: DEFAULT_RPC },
+        rpc: { type: "string" },
       },
     });
     requireValue(
       values["order-file"] &&
         values.player &&
         values["signer-chain-id"] === CHAIN_ID.toString(),
-      "Pass --player, --signer-chain-id 56 and --order-file",
+      "Pass --player, --signer-chain-id from round.json and --order-file",
     );
     const text = readFileSync(values["order-file"], "utf8").trim();
     const order = JSON.parse(text.replace(/^DARKFOREST_BUY_SILVER\r?\n/, ""));
@@ -499,7 +511,7 @@ if (
       order,
       player: values.player,
       signerChainId: Number(values["signer-chain-id"]),
-      rpc: createRpc(values.rpc),
+      rpc: createRpc(values.rpc || RPC),
     });
     console.log(JSON.stringify(result));
   } catch (error) {

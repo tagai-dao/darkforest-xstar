@@ -40,6 +40,35 @@ export class LeaderboardServer {
       response.json({ ok: true });
     });
 
+    this.app.get("/api/rounds/:chainId", async (request, response, next) => {
+      const chainId = Number(request.params.chainId);
+      if (
+        !/^\d+$/.test(request.params.chainId) ||
+        !Number.isSafeInteger(chainId) ||
+        chainId <= 0
+      ) {
+        response.status(400).json({ error: "Invalid chainId" });
+        return;
+      }
+      try {
+        const rounds = await this.db.rounds.list(chainId);
+        const currentRound = rounds[0]?.round ?? null;
+        response.json({
+          chainId,
+          currentRound,
+          rounds: rounds.map((round) => ({
+            round: round.round,
+            world: round.world,
+            initialBlock: round.initialBlock,
+            gamePath: "/" + round.world.slice(2, 10),
+            current: round.round === currentRound,
+          })),
+        });
+      } catch (error) {
+        next(error);
+      }
+    });
+
     const leaderboardHandler = async (
       request: express.Request,
       response: express.Response,

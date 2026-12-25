@@ -33,7 +33,7 @@ When the owner changes strategy, write their text to a new file under `strategie
 
 Make one prediction after every file in [What this round reads](#what-this-round-reads) has been read. Do not start it from a stale read, and do not start it from a single planet. The same rule applies to a custom strategy file: predict once, then execute zero or more calls. The strategy file states the goal and the method. The calls, their order, and how many of them, including none, come from that and from [actions.md](actions.md). Order the calls so each one is useful because of the receipt before it.
 
-Send the first call. Wait for a successful transaction receipt. Only then append that action's line, using the receipt's block timestamp in UTC under the exact key `time`; do not use local wall-clock time or the key `at`. Store the receipt transaction hash in `tx`. If a transaction reverts, remains pending, or has no receipt, append no executed-action record and stop the sequence. Then send the next call. Wait for the transaction receipt, not for a fleet to arrive and not for the ticker to advance. Do not rebuild the planet lists between calls in the same sequence.
+Send the first gameplay call to the paired browser, as [browser-wallet.md](browser-wallet.md#game-connection-credential) describes. Do not prove or sign that call with the Agent wallet. Wait for a successful transaction receipt. Only then append that action's line, using the receipt's block timestamp in UTC under the exact key `time`; do not use local wall-clock time or the key `at`. Store the receipt transaction hash in `tx`. If a transaction reverts, remains pending, or has no receipt, append no executed-action record and stop the sequence. Then send the next call. Wait for the transaction receipt, not for a fleet to arrive and not for the ticker to advance. Do not rebuild the planet lists between calls in the same sequence. Silver purchases, junk-limit purchases and reward claims stay on the main wallet.
 
 Stop the remaining calls when a receipt reverts, when the AIPRO cap or the owner's answer blocks a spend, or when the next call needed a receipt that failed. Tell the owner which call stopped the sequence. Leave the later calls unsent.
 
@@ -57,7 +57,7 @@ Also append one line to `snapshots.ndjson` with `tick`, `tickRate`, `timestamp`,
 
 Write the stored `tickNumber` into the snapshot field `tick`. Keep `tickRate`, `timestamp`, and `paused` from the same fixed-block read. When `paused` is false, compute `tickNumber + (block.timestamp - timestamp) * tickRate` off chain, with that round's `tickRate`. That sum is the tick a player call would settle to. When `tickRate` is above 0, a future tick is `(targetTick - that sum) / tickRate` seconds away. Apply due fleets and growth at the settle tick before choosing the call, using the combat and growth rules in [rules.md](rules.md). Leave the sum out of `tick`, and leave `planets/*.json` as the last written rows.
 
-A stored `owner` of the zero address means the capture has not been written yet. When the off-chain settlement says this wallet will own the planet, send `df__addJunk` from this wallet. The call writes the elapsed ticks, which are the elapsed seconds times this round's `tickRate`, then settles the fleet, checks ownership, and registers the junk in that one transaction. Do the same for a move, an upgrade, or a withdraw: send it when the settled planet passes that call's check. The proof still has to match the coordinates and the biomebase. Do not wait for a later table read to show the new owner, and do not ask another wallet to tick first. A lone `df__tick` does not write the planet, so the next table read would still show the old owner. Use `df__tick` only as [actions.md](actions.md) says.
+A stored `owner` of the zero address means the capture has not been written yet. When the off-chain settlement says this wallet will own the planet, send `df__addJunk` to the paired browser. The call writes the elapsed ticks, which are the elapsed seconds times this round's `tickRate`, then settles the fleet, checks ownership, and registers the junk in that one transaction. Do the same for a move, an upgrade, or a withdraw: send it to the paired browser when the settled planet passes that call's check. The proof still has to match the coordinates and the biomebase. Do not wait for a later table read to show the new owner, and do not ask another wallet to tick first. A lone `df__tick` does not write the planet, so the next table read would still show the old owner. Use `df__tick` only as [actions.md](actions.md) says.
 
 Planet state (owner, energy, silver, constants) is read for every hash in `discovered.json`. Fleet records are not. `PendingMove` is keyed by the destination hash, so a round reads it only for this set:
 
@@ -137,8 +137,10 @@ import path from "node:path";
 
 const PHASE = process.argv[2]; // reveal | voyages
 const WALLET = "<wallet folder>";
-const RPC = "https://bsc.publicnode.com";
-const WORLD = "0xfaD1cDDAD97113e4c0335FF5A815955c21b2ddca";
+const origin = process.env.DF_GAME_ORIGIN || "https://starlinkdf.tagai.fun";
+const ROUND = await fetch(new URL("/round.json", origin)).then((r) => r.json());
+const RPC = ROUND.rpc;
+const WORLD = ROUND.world;
 const MULTI = "0xcA11bde05977b3631167028862bE2a173976CA11";
 const SET_RECORD =
   "0x8dbb3a9672eebfd3773e72dd9c102393436816d832c7ba9e1e1ac8fcadcac7a9";

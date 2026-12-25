@@ -37,7 +37,7 @@ export function artifactOrder(
       "本局已结束。请按 claim 模式复核 df__finalArtifactOwner 是我的钱包，确认尚未领取后取回神器。",
     deposit:
       "请按 deposit 模式预览存入神器，仅向本局锁定的 Portal 授权这个编号，确认授权生效后再存入。",
-    withdraw: `请用主钱包预览从时空裂隙取回神器，禁止使用浏览器代理。\nnode artifact-plan.mjs withdraw ${wallet} ${planetHash} ${artifactId}${chainId === 31337 ? ' --local-world "$LOCAL_WORLD" --rpc "$LOCAL_LOOPBACK_RPC"' : ""}\n`,
+    withdraw: `请用主钱包预览从时空裂隙取回神器，禁止使用浏览器代理。\nnode artifact-plan.mjs withdraw ${wallet} ${planetHash} ${artifactId}\n`,
   }[action];
   return (
     context +

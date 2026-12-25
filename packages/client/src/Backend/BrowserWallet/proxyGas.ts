@@ -8,6 +8,7 @@ import {
   localAccount,
   matches,
   session,
+  unlockByAddress,
   wallet,
 } from "./session";
 import { identity, localGame, roundWorld } from "./tagai";
@@ -75,6 +76,47 @@ export async function withdrawProxyGas(
     });
     const receipt = await waitForAction(
       scope,
+      browserAction("withdraw-gas", hash, undefined, "browser"),
+    ).catch(() => {
+      throw Error(t("已提交提现，尚未确认。请先查看动作记录 · {0}", hash));
+    });
+    if (receipt.status !== "success") throw Error(t("Gas 提现未成功"));
+  } finally {
+    release();
+  }
+}
+
+/**
+ * 把旧代理的余额全部转回主钱包。由旧代理自己签名，只能转给它所属的玩家。
+ */
+export async function drainProxyGas(
+  player: Address,
+  delegate: Address,
+  password: string,
+) {
+  const release = beginAction("withdraw-gas");
+  if (!release) throw Error(t("上一笔操作确认后请重试"));
+  try {
+    if ((await chain.getChainId()) !== chain.chain.id)
+      throw Error(t("本地测试链不匹配"));
+    const account = await unlockByAddress(player, delegate, password);
+    const [balance, gasPrice, gas] = await Promise.all([
+      chain.getBalance({ address: account.address, blockTag: "pending" }),
+      chain.getGasPrice(),
+      chain.estimateGas({ account: account.address, to: player, value: 1n }),
+    ]);
+    const value = balance - gas * gasPrice;
+    if (value <= 0n) throw Error(t("余额不足以支付转账手续费"));
+    const hash = await wallet.sendTransaction({
+      account,
+      to: player,
+      value,
+      gas,
+      gasPrice,
+      type: "legacy",
+    });
+    const receipt = await waitForAction(
+      { player, world: roundWorld },
       browserAction("withdraw-gas", hash, undefined, "browser"),
     ).catch(() => {
       throw Error(t("已提交提现，尚未确认。请先查看动作记录 · {0}", hash));

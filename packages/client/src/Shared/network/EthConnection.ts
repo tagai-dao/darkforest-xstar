@@ -171,16 +171,6 @@ export class EthConnection {
     this.provider = newProvider;
   }
 
-  /**
-   * Changes the ethereum account on behalf of which this {@link EthConnection} sends transactions. Reloads
-   * the contracts.
-   */
-  public async setAccount(skey: string): Promise<void> {
-    this.signer = new Wallet(skey, this.provider);
-    this.balance = await this.loadBalance(address(this.signer.address));
-    await this.reloadContracts();
-  }
-
   private async refreshBalance() {
     if (this.signer) {
       const balance = await this.loadBalance(address(this.signer.address));
@@ -339,17 +329,6 @@ export class EthConnection {
     }
 
     return address(this.signer.address);
-  }
-
-  /**
-   * Returns the private key of the signer, if one was set.
-   */
-  public getPrivateKey(): string | undefined {
-    if (!this.signer) {
-      return undefined;
-    }
-
-    return this.signer.privateKey;
   }
 
   /**

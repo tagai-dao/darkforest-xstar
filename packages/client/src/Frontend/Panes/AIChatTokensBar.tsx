@@ -21,7 +21,6 @@ const CurrencyViewContainer = styled(Sub)`
 
 export function CurrencyView() {
   const {
-    network: { playerEntity },
     components: components, //{ SyncProgress },
   } = useMUD();
 
@@ -34,10 +33,9 @@ export function CurrencyView() {
   }
 
   const currentGptCredits =
-    Number(getComponentValue(GPTTokens, playerEntity)?.amount || 0) +
-      Number(
-        getComponentValue(GPTTokens, addressToEntity(mainAccount))?.amount || 0,
-      ) || 0;
+    Number(
+      getComponentValue(GPTTokens, addressToEntity(mainAccount))?.amount || 0,
+    ) || 0;
 
   const currentCreditPrice = 0.00001;
 

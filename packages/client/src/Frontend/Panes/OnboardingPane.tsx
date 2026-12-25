@@ -6,7 +6,6 @@ import styled from "styled-components";
 import { Btn } from "../Components/Btn";
 import { Icon, IconType } from "../Components/Icons";
 import { Green, Red, White } from "../Components/Text";
-import { TextPreview } from "../Components/TextPreview";
 import dfstyles from "../Styles/dfstyles";
 import { useAccount, useUIManager } from "../Utils/AppHooks";
 import { ModalPane } from "../Views/ModalPane";
@@ -62,17 +61,9 @@ function OnboardMoney({ advance }: { advance: () => void }) {
         Welcome to <Green>{WORLD_NAME}</Green>!
       </p>
       <p>
-        <Red>There is real money being transacted in-game!</Red> Game client
-        have initialized a{" "}
-        <a
-          onClick={() =>
-            window.open("https://github.com/austintgriffith/burner-wallet")
-          }
-        >
-          burner wallet
-        </a>{" "}
-        for you.
-        {/* and dripped 15c to it, courtesy of ${HOST_TEAM_NAME} Team, and ${BLOCKCHAIN_NAME}. */}
+        <Red>There is real money being transacted in-game!</Red> On the next
+        page, you will be able to view your home coordinates.{" "}
+        <White>When you are ready to back them up, please proceed.</White>
       </p>
       <p className="indent">
         Your main wallet address is: <br />
@@ -122,23 +113,20 @@ function OnboardStorage({ advance }: { advance: () => void }) {
     <StyledOnboardingContent>
       <p>
         The game stores important information like your{" "}
-        <White>private key</White>, <White>home coordinates</White>, and{" "}
+        <White>home coordinates</White> and{" "}
         <White>map data</White> in your browser&apos;s local storage / cache.{" "}
         <Red>If you clear your browser history, you risk losing your data!</Red>
       </p>
       <p>
-        Your <White>private key and home coordinates</White> act as your
-        password. You can use them to access your {WORLD_NAME} account on other
-        browsers, or to continue playing if you accidentally clear local
-        storage. But this also means{" "}
+        Your <White>home coordinates</White> let you continue playing if you
+        accidentally clear local storage. But this also means{" "}
         <Red>they should never be viewed by anyone else!</Red>
       </p>
       <p>
         <White>Make sure you back them up</White> and keep them somewhere safe.
       </p>
       <p>
-        On the next page, you will be able to view and copy your private key and
-        home coordinates.{" "}
+        On the next page, you will be able to view your home coordinates.{" "}
         <White>When you are ready to back them up, please proceed.</White>
       </p>
       <div>
@@ -152,12 +140,10 @@ function OnboardStorage({ advance }: { advance: () => void }) {
 }
 function OnboardKeys({ advance }: { advance: () => void }) {
   const uiManager = useUIManager();
-  const [sKey, setSKey] = useState<string | undefined>(undefined);
   useEffect(() => {
     if (!uiManager) {
       return;
     }
-    setSKey(uiManager.getPrivateKey());
   }, [uiManager]);
 
   const [home, setHome] = useState<string | undefined>(undefined);
@@ -172,23 +158,11 @@ function OnboardKeys({ advance }: { advance: () => void }) {
   return (
     <StyledOnboardingContent>
       <p>
-        Your private key is: <br />
-        <TextPreview
-          text={sKey}
-          focusedWidth={"150px"}
-          unFocusedWidth={"150px"}
-        />
-        <span style={{ color: "pink" }}>
-          {" "}
-          {" <= click here to copy the private key"}
-        </span>
-      </p>
-      <p>
         Your home coordinates are: <br />
         <White>{home}</White>
       </p>
 
-      <p>When you have backed up your key and coordinates, please proceed.</p>
+      <p>When you have backed up your coordinates, please proceed.</p>
 
       <div>
         <span></span>

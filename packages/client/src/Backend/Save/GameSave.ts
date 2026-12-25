@@ -43,12 +43,38 @@ function address(value: string): string {
   return value.toLowerCase();
 }
 
+/** 地址去掉 0x 后的前 8 位，给目录名和 URL 用。完整地址仍写在 json 里。 */
+export function addressSlug(value: string): string {
+  return address(value).slice(2, 10);
+}
+
+export function worldPath(world: string): string {
+  return "/" + addressSlug(world);
+}
+
 export function gameFolderName(game: GameId): string {
-  return `${game.chainId}-${address(game.world)}`;
+  return addressSlug(game.world);
+}
+
+export function walletFolderSlug(wallet: string): string {
+  return addressSlug(wallet);
 }
 
 export function walletFolderName(ref: WalletSaveRef): string {
-  return `${gameFolderName(ref.game)}/${address(ref.wallet)}`;
+  return `${gameFolderName(ref.game)}/${walletFolderSlug(ref.wallet)}`;
+}
+
+/** 旧局目录：31337-0x完整World / 0x完整地址。新局不再创建这种名字。 */
+export function legacyGameFolderName(game: GameId): string {
+  return `${game.chainId}-${address(game.world)}`;
+}
+
+export function legacyWalletFolderName(ref: WalletSaveRef): string {
+  return `${legacyGameFolderName(ref.game)}/${address(ref.wallet)}`;
+}
+
+export function isShortGameFolderName(name: string): boolean {
+  return /^[0-9a-f]{8}$/i.test(name);
 }
 
 export function parseGameFolderName(name: string): GameId | undefined {
@@ -60,6 +86,10 @@ export function parseGameFolderName(name: string): GameId | undefined {
     chainId: Number(match[1]),
     world: address(match[2]),
   };
+}
+
+export function isGameFolderName(name: string): boolean {
+  return Boolean(parseGameFolderName(name)) || isShortGameFolderName(name);
 }
 
 export function parseGameFile(text: string): GameId {

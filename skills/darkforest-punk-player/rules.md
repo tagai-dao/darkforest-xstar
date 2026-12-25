@@ -43,7 +43,7 @@ At a permanent end, the last settled tick becomes the cutoff. Apply arrivals at 
 
 The inner circle starts at radius 75000. While the ticker advances, the radius falls by 0.087 each tick. At 0 it stops. The center can be entered again. Score stays, and nobody is paid because the radius reached 0. The snapshot field `innerRadius` is the wall for this round.
 
-Any BSC wallet can play. Each player can stake one NFT. Without a staked NFT, withdrawals only increase PlayerScore. Staking immediately deposits the beneficiary’s current score. Subsequent conversions add the difference. Withdrawal at any time clears shares and preserves points and pending rewards. Restaking earns only from reentry.
+Any wallet on this game's chain can play. Each player can stake one NFT. Without a staked NFT, withdrawals only increase PlayerScore. Staking immediately deposits the beneficiary’s current score. Subsequent conversions add the difference. Withdrawal at any time clears shares and preserves points and pending rewards. Restaking earns only from reentry.
 
 ## 3. Map
 

@@ -23,7 +23,7 @@ describe("ensureWalletFolder", () => {
     expect(written.size).toBe(2);
     expect(
       written.get(
-        "31337-0xbe09885633df7dfefb96517cd6547fd4516a2907/0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266/game.json",
+        "be098856/f39fd6e5/game.json",
       ),
     ).toContain('"chainId":31337');
   });

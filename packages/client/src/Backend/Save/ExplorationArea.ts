@@ -1,5 +1,9 @@
 import type { Rectangle } from "@df/types";
-import { walletFolderName, type GameId } from "./GameSave";
+import {
+  legacyWalletFolderName,
+  walletFolderName,
+  type GameId,
+} from "./GameSave";
 import type { MapBounds } from "./SharedMap";
 
 export const areaExploration = "指定区域探索";
@@ -15,7 +19,11 @@ export function readExplorationArea(
 ): MapBounds | undefined {
   try {
     const area = JSON.parse(
-      localStorage.getItem(explorationAreaKey(game, wallet)) || "null",
+      localStorage.getItem(explorationAreaKey(game, wallet)) ||
+        localStorage.getItem(
+          "df.exploration.area:" + legacyWalletFolderName({ game, wallet }),
+        ) ||
+        "null",
     ) as MapBounds | null;
     if (!area) return;
     const { left, bottom, right, top } = area;

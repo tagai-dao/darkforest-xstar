@@ -24,7 +24,13 @@ import {
 } from "../Miner/MiningPatterns";
 import { toPersistedChunk } from "../Miner/ChunkUtils";
 import { openDB } from "idb";
-import { gameFolderName, walletFolderName } from "./GameSave";
+import {
+  gameFolderName,
+  legacyGameFolderName,
+  legacyWalletFolderName,
+  walletFolderName,
+  walletFolderSlug,
+} from "./GameSave";
 import {
   areaExploration,
   explorationChunkSize,
@@ -156,7 +162,32 @@ function roundDirectories() {
 
 function saveLocation(player: Address) {
   const game = { chainId: 31337, world: roundWorld.toLowerCase() };
-  return { game, key: walletFolderName({ game, wallet: player }) };
+  return {
+    game,
+    key: walletFolderName({ game, wallet: player }),
+    legacyKey: legacyWalletFolderName({ game, wallet: player }),
+  };
+}
+
+async function openSavedWalletDirectory(
+  root: FileSystemDirectoryHandle,
+  game: { chainId: number; world: string },
+  player: Address,
+) {
+  const attempts = [
+    [gameFolderName(game), walletFolderSlug(player)],
+    [legacyGameFolderName(game), player.toLowerCase()],
+  ] as const;
+  for (const [worldName, walletName] of attempts) {
+    try {
+      const world = await root.getDirectoryHandle(worldName);
+      return (await world.getDirectoryHandle(walletName)) as WritableDirectory;
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === "NotFoundError"))
+        throw error;
+    }
+  }
+  return undefined;
 }
 
 async function readBinding(dir: FileSystemDirectoryHandle, player: Address) {
@@ -175,10 +206,11 @@ async function readBinding(dir: FileSystemDirectoryHandle, player: Address) {
 export async function savedRoundDirectory(
   player: Address,
 ): Promise<RoundDirectory> {
-  const { game, key } = saveLocation(player);
+  const { game, key, legacyKey } = saveLocation(player);
   const db = await roundDirectories();
   try {
-    const saved: WritableDirectory | undefined = await db.get("parents", key);
+    const saved: WritableDirectory | undefined =
+      (await db.get("parents", key)) ?? (await db.get("parents", legacyKey));
     if (saved) {
       if ((await saved.queryPermission(permission)) !== "granted")
         return { directory: saved };
@@ -194,21 +226,17 @@ export async function savedRoundDirectory(
       previousRoot &&
       (await previousRoot.queryPermission(permission)) === "granted"
     ) {
-      try {
-        const world = await previousRoot.getDirectoryHandle(
-          gameFolderName(game),
-        );
-        const directory = (await world.getDirectoryHandle(
-          player.toLowerCase(),
-        )) as WritableDirectory;
+      const directory = await openSavedWalletDirectory(
+        previousRoot,
+        game,
+        player,
+      );
+      if (directory) {
         const binding = await readBinding(directory, player);
         if (binding.game && binding.agent) {
           await db.put("parents", directory, key);
           return { directory };
         }
-      } catch (error) {
-        if (!(error instanceof DOMException && error.name === "NotFoundError"))
-          throw error;
       }
     }
     return { previousRoot };
@@ -242,12 +270,18 @@ export async function folder(player: Address, saved: RoundDirectory) {
       dir = chosen;
     } else {
       root = chosen;
-      const base = await root.getDirectoryHandle(gameFolderName(game), {
-        create: true,
-      });
-      dir = await base.getDirectoryHandle(player.toLowerCase(), {
-        create: true,
-      });
+      const existingRound = await openSavedWalletDirectory(root, game, player);
+      if (existingRound) {
+        dir = existingRound;
+      } else {
+        // 新局单独建 World 目录，地图文件不会写进上一局。
+        const base = await root.getDirectoryHandle(gameFolderName(game), {
+          create: true,
+        });
+        dir = await base.getDirectoryHandle(walletFolderSlug(player), {
+          create: true,
+        });
+      }
     }
   }
 
@@ -289,6 +323,7 @@ export async function spawnAt(
   home: WorldLocation,
   status: (message: string) => void,
   sign: SpawnSigner,
+  burner: Address = player,
 ) {
   const name = playerName.trim();
   if (!name) throw Error("缺少玩家名字");
@@ -307,7 +342,7 @@ export async function spawnAt(
       encodeFunctionData({
         abi,
         functionName: "df__registerPlayer",
-        args: [name, player],
+        args: [name, burner],
       }),
     );
   }

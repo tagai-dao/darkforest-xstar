@@ -52,7 +52,6 @@ export async function context(world, pinned) {
     [pass],
     [burnerSystem],
     [test],
-    [browser],
     [temp],
     [snark],
     [entryFee],
@@ -70,7 +69,6 @@ export async function context(world, pinned) {
     record(world, "GamePassNFT"),
     system(world, "BuySilverSystem"),
     system(world, "TestOnlySystem"),
-    system(world, "BrowserSession"),
     record(world, "TempConfigSet"),
     record(world, "SnarkConfig"),
     record(world, "EntryFee"),
@@ -88,7 +86,6 @@ export async function context(world, pinned) {
     spender = addressOf(burnerSystem);
   assert.notEqual(owner, zeroAddress);
   assert.equal(addressOf(test), zeroAddress);
-  assert.notEqual(addressOf(browser), zeroAddress);
   assert.equal(temp.slice(2, 12), "00ffffffff");
   assert.equal(field, bscField);
   assert.equal(asset, token);
@@ -149,7 +146,6 @@ export async function context(world, pinned) {
     settingsFee,
     keys,
     fee: BigInt(entryFee),
-    browser: addressOf(browser),
     bound: addressOf(config),
   };
 }

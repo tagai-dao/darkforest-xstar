@@ -2044,13 +2044,6 @@ export class GameManager extends EventEmitter {
   }
 
   /**
-   * Gets the private key of the burner wallet used by this account.
-   */
-  getPrivateKey(): string | undefined {
-    return this.ethConnection.getPrivateKey();
-  }
-
-  /**
    * Gets the balance of the account measured in Eth (i.e. in full units of the chain).
    */
   getMyBalanceEth(): number {
@@ -3670,15 +3663,14 @@ export class GameManager extends EventEmitter {
       // await this.getSpaceships();
       await this.hardRefreshPlanet(planet.locationId);
 
-      alert("download coords & game account private key");
+      alert("download home planet coords");
 
-      // Auto download private key and home planet coordinates
+      // Auto download home planet coordinates
       const gameAccount = this.ethConnection.getAddress();
 
-      const privateKey = this.ethConnection.getPrivateKey();
       const homePlanetCoords = this.homeLocation?.coords;
 
-      const txtContent = `Game Address:${gameAccount}\nPrivate Key: ${privateKey}\nHome Planet Coordinates: (${homePlanetCoords.x}, ${homePlanetCoords.y})`;
+      const txtContent = `Game Address:${gameAccount}\nHome Planet Coordinates: (${homePlanetCoords.x}, ${homePlanetCoords.y})`;
       const element = document.createElement("a");
       element.setAttribute(
         "href",
@@ -3686,7 +3678,7 @@ export class GameManager extends EventEmitter {
       );
       element.setAttribute(
         "download",
-        this.getMainAccount() + "privateKeyAndHomePlanetCoords.txt",
+        this.getMainAccount() + "HomePlanetCoords.txt",
       );
       element.style.display = "none";
       document.body.appendChild(element);

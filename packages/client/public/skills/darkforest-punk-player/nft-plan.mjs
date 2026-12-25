@@ -2,10 +2,12 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
+  bindRound,
   MULTICALL3,
   MULTICALL3_CODE_HASH,
   WORLD,
 } from "./check-buy-silver.mjs";
+import { loadRound } from "./round.mjs";
 
 const [directory, wallet, from, action = "buy", tokenId, recipient] =
   process.argv.slice(2);
@@ -24,11 +26,11 @@ const { Snapshot, call } = await import(new URL("./lib/snapshot.mjs", base));
 const { prepareBrokerNft } = await import(
   new URL("./lib/broker-nft.mjs", base)
 );
-const provider = new ethers.JsonRpcProvider(
-  process.env.BSC_RPC_URL || "https://bsc-rpc.publicnode.com",
-  undefined,
-  { batchMaxCount: 1 },
-);
+const round = await loadRound();
+bindRound(round);
+const provider = new ethers.JsonRpcProvider(round.rpc, undefined, {
+  batchMaxCount: 1,
+});
 const player = ethers.getAddress(from);
 const same = (a, b) => ethers.getAddress(a) === ethers.getAddress(b);
 const lockerAbi = [

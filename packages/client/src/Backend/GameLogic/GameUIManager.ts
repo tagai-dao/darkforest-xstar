@@ -508,10 +508,6 @@ export class GameUIManager extends EventEmitter {
     return this.plugins;
   }
 
-  public getPrivateKey(): string | undefined {
-    return this.gameManager.getPrivateKey();
-  }
-
   public getMyBalance(): number {
     return this.gameManager.getMyBalanceEth();
   }

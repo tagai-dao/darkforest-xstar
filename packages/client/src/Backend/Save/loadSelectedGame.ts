@@ -8,8 +8,8 @@ import {
   endedGameNotice,
   type GameId,
   type GameSaveFiles,
+  isGameFolderName,
   parseGameFile,
-  parseGameFolderName,
   parseGameSave,
   playedSaveBelongsToChain,
 } from "./GameSave";
@@ -165,11 +165,20 @@ export async function loadSelectedGame(
   onProgress: (progress: LoadProgress) => void,
 ): Promise<LoadedGame | RejectedGame> {
   onProgress({ done: 0, total: 0, label: t("正在查看目录") });
-  const folderGame = parseGameFolderName(root.name);
+  // 新目录名只有 World 前 8 位，完整 World 要从 game.json 读。
+  // 钱包目录也是 8 位，里面有 agent.json 时按钱包目录处理。
+  let walletHasAgent = false;
+  try {
+    await root.getFileHandle("agent.json");
+    walletHasAgent = true;
+  } catch {
+    walletHasAgent = false;
+  }
+  const gameFolder = isGameFolderName(root.name) && !walletHasAgent;
   let wallet = root;
-  let game = folderGame;
+  let game: GameId | undefined;
 
-  if (folderGame) {
+  if (gameFolder) {
     const wallets = await walletDirectories(root);
     if (wallets.length === 0) {
       return {

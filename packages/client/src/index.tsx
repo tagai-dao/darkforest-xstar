@@ -1,10 +1,10 @@
 import { MoveOrderNotice } from "@frontend/Panes/MoveOrderNotice";
 import { language } from "@frontend/i18n/locale";
 import { Providers } from "@wallet/Providers";
-import mudConfig from "contracts/mud.config";
 import ReactDOM from "react-dom/client";
 
 import { App } from "./App";
+import { clearLegacyWallets } from "./mud/clearLegacyWallets";
 import { MUDProvider } from "./mud/MUDContext";
 import { setup } from "./mud/setup";
 
@@ -15,8 +15,10 @@ if (!rootElement) {
 document.documentElement.lang = language;
 const root = ReactDOM.createRoot(rootElement);
 
+clearLegacyWallets();
+
 // TODO: figure out if we actually want this to be async or if we should render something else in the meantime
-setup().then(async (result) => {
+setup().then((result) => {
   root.render(
     <MUDProvider value={result}>
       <MoveOrderNotice />
@@ -25,20 +27,4 @@ setup().then(async (result) => {
       </Providers>
     </MUDProvider>,
   );
-
-  // https://vitejs.dev/guide/env-and-mode.html
-  if (import.meta.env.DEV) {
-    const { mount: mountDevTools } = await import("@latticexyz/dev-tools");
-    mountDevTools({
-      config: mudConfig,
-      publicClient: result.network.publicClient,
-      walletClient: result.network.walletClient,
-      latestBlock$: result.network.latestBlock$,
-      storedBlockLogs$: result.network.storedBlockLogs$,
-      worldAddress: result.network.worldContract.address,
-      worldAbi: result.network.worldContract.abi,
-      write$: result.network.write$,
-      recsWorld: result.network.world,
-    });
-  }
 });

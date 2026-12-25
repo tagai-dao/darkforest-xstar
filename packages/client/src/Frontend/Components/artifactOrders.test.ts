@@ -34,13 +34,13 @@ describe("artifact requests", () => {
       "Portal",
     );
   });
-  it("copies the selected NFT and rip for the main signer and separates fork orders", () => {
+  it("copies the selected NFT and rip for the main signer", () => {
     const cmd = "node artifact-plan.mjs withdraw " + account + " 123 33554433";
     const main = artifactOrder("withdraw", 56, world, account, row);
     expect(main).toContain(cmd + "\n");
     expect(main).not.toContain("--local-world");
     expect(artifactOrder("withdraw", 31337, world, account, row)).toContain(
-      cmd + ' --local-world "$LOCAL_WORLD" --rpc "$LOCAL_LOOPBACK_RPC"',
+      cmd + "\n",
     );
   });
   it("omits claimed and foreign artifacts and keeps items held outside the World", () => {

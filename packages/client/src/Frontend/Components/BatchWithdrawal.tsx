@@ -16,7 +16,10 @@ import { PlanetPanel } from "../Styles/mapPanel";
 import { formatUnits } from "viem";
 import { ScoreStakeNotice } from "./ScoreStakeNotice";
 import { useUIManager } from "../Utils/AppHooks";
-import { copyText } from "@backend/GameLogic/moveOrder";
+import {
+  copyText,
+  formatWithdrawSilverOrder,
+} from "@backend/GameLogic/moveOrder";
 import UIEmitter, { UIEmitterEvent } from "../Utils/UIEmitter";
 import { materialNames } from "../Utils/materialColor";
 import { useBrowserMode, useBrowserPending } from "../Utils/useBrowserMode";
@@ -134,6 +137,7 @@ export function BatchWithdrawal({ planet }: { planet: Planet }) {
     pending = useBrowserPending();
   const [values, set] = useState<Record<number, string>>({});
   const account = ui.getAccount();
+  const own = !!account && planet.owner.toLowerCase() === account.toLowerCase();
   useEffect(() => {
     const sub = confirmedExchange.subscribe((event) => {
       if (
@@ -147,15 +151,16 @@ export function BatchWithdrawal({ planet }: { planet: Planet }) {
   }, [planet.locationId, account, ui]);
   if (
     !account ||
-    planet.owner.toLowerCase() !== account.toLowerCase() ||
-    planet.junkOwner?.toLowerCase() !== account.toLowerCase() ||
+    !ui.canLaunchFrom(planet) ||
+    planet.junkOwner?.toLowerCase() !== planet.owner.toLowerCase() ||
     planet.destroyed ||
     planet.frozen
   )
     return null;
   const options = [
     { id: 0, available: raw(planet.silver), cap: raw(planet.silverCap) },
-    ...(planet.materials ?? [])
+    // 公会代管只能提取银，材料提取仍只允许星球主人。
+    ...(own ? (planet.materials ?? []) : [])
       .filter(
         (m) =>
           m &&
@@ -181,13 +186,24 @@ export function BatchWithdrawal({ planet }: { planet: Planet }) {
       invalid.add(r.id);
     else selected.push({ ...r, amount });
   }
+  const fee = ui.getGameManager().getTransactionFee();
+  const silver = selected.find((item) => item.id === 0);
   const order =
     selected.length && !invalid.size
-      ? batchOrder(
-          planet.locationId,
-          selected,
-          ui.getGameManager().getTransactionFee(),
-        )
+      ? own
+        ? batchOrder(planet.locationId, selected, fee)
+        : silver
+          ? {
+              score: silver.amount,
+              text: formatWithdrawSilverOrder({
+                planetId: planet.locationId,
+                displayAmount: Number(
+                  silver.amount / BigInt(CONTRACT_PRECISION),
+                ),
+                entryFeeWei: fee,
+              }),
+            }
+          : undefined
       : undefined;
   const action = "batch:" + planet.locationId;
   const submit = () => {

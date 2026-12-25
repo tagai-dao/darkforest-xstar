@@ -7,12 +7,14 @@ import {
   zeroAddress,
 } from "viem";
 import { foundry } from "viem/chains";
+import { getNetworkConfig } from "@mud/getNetworkConfig";
 import { chain } from "./session";
 
 export const localGame =
   import.meta.env.VITE_TAGAI_LOCAL === "true" &&
   location.hostname === "127.0.0.1";
-export const roundWorld = import.meta.env.VITE_LOCAL_WORLD as Address;
+// 跟当前页面选中的局走，旧局收尾时签名和存档也用那一局的 World。
+export const roundWorld = getNetworkConfig().worldAddress as Address;
 export function runLocalGameClock() {
   const rpc = import.meta.env.VITE_DEFAULT_RPC;
   if (!localGame || !/^http:\/\/127\.0\.0\.1:\d+$/.test(rpc)) return;
@@ -66,10 +68,16 @@ export function identity() {
     return saved as {
       name: string;
       playerName?: string;
+      avatar?: string;
       address: Address;
       expiresAt: number;
       walletType?: "privy" | "injected";
     };
+}
+export function logout() {
+  sessionStorage.removeItem("df.tagai");
+  sessionStorage.removeItem("df.lobby");
+  location.reload();
 }
 export async function refreshTagAIProfile(address: Address) {
   const saved = sessionStorage.getItem("df.tagai");
@@ -80,7 +88,7 @@ export async function refreshTagAIProfile(address: Address) {
     body: new URLSearchParams({ address }),
   });
   if (!response.ok) throw Error(t("暂时无法读取 TagAI 钱包类型"));
-  const { walletType, playerName } = await response.json();
+  const { walletType, playerName, avatar } = await response.json();
   if (
     !["privy", "injected"].includes(walletType) ||
     typeof playerName !== "string" ||
@@ -88,10 +96,11 @@ export async function refreshTagAIProfile(address: Address) {
     sessionStorage.getItem("df.tagai") !== saved
   )
     throw Error(t("TagAI 钱包信息已变化"));
-  sessionStorage.setItem(
-    "df.tagai",
-    JSON.stringify({ ...JSON.parse(saved), walletType, playerName }),
-  );
+  const next = { ...JSON.parse(saved), walletType, playerName };
+  // 旧登录会话可能还没有头像，刷新资料时一并补上。
+  if (typeof avatar === "string" && avatar.startsWith("https://"))
+    next.avatar = avatar;
+  sessionStorage.setItem("df.tagai", JSON.stringify(next));
 }
 
 export async function login() {

@@ -1,11 +1,20 @@
+import {
+  identity,
+  localGame,
+  login,
+  logout,
+  refreshTagAIProfile,
+} from "@backend/BrowserWallet/tagai";
 import { LanguageSelect } from "@frontend/i18n/LanguageSelect";
 import { t } from "@frontend/i18n/locale";
-import { type ReactNode, useRef, useState } from "react";
+import { copyWithNotice } from "@frontend/Utils/copyNotice";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { DFPMark } from "../Components/DFPMark";
 import styles from "./LobbyScene.module.css";
 import { LobbyStarMap } from "./LobbyStarMap";
+import { RoundMenu } from "./RoundMenu";
 
 function Brand() {
   return (
@@ -111,6 +120,124 @@ function SoundControl() {
   );
 }
 
+function GuestAvatar() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="8" r="3.2" />
+      <path d="M5.5 19c1.2-3.2 3.5-4.8 6.5-4.8s5.3 1.6 6.5 4.8" />
+    </svg>
+  );
+}
+
+function AccountMenu() {
+  const [user, setUser] = useState(() => (localGame ? identity() : undefined));
+  const box = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const [portrait, setPortrait] = useState(true);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!user?.address) return;
+    let live = true;
+    // 已登录会话补一次资料，这样不用重新登录也能显示头像。
+    void refreshTagAIProfile(user.address)
+      .then(() => {
+        if (live) setUser(identity());
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [user?.address]);
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: MouseEvent) => {
+      if (!box.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("mousedown", close);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("mousedown", close);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+  if (!localGame) return null;
+  // 未登录时右上角只留默认头像，点击直接走 TagAI 登录。
+  if (!user)
+    return (
+      <div className={styles.account}>
+        <button
+          type="button"
+          aria-label={t("登录")}
+          onClick={() => void login().catch(() => {})}
+        >
+          <span aria-hidden="true">
+            <GuestAvatar />
+          </span>
+        </button>
+      </div>
+    );
+  const username = user.playerName || user.name;
+  return (
+    <div className={styles.account} ref={box}>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-haspopup="menu"
+        aria-label={username}
+        onClick={() => {
+          setOpen((value) => !value);
+          setCopied(false);
+        }}
+      >
+        {user.avatar && portrait ? (
+          <img src={user.avatar} alt="" onError={() => setPortrait(false)} />
+        ) : (
+          <span aria-hidden="true">{username.slice(0, 1).toUpperCase()}</span>
+        )}
+        <b>{username}</b>
+      </button>
+      {open && (
+        <div className={styles.accountMenu} role="menu">
+          <div className={styles.accountAddress}>
+            {/* 菜单里只显示缩写，完整地址交给复制按钮。 */}
+            <code title={user.address}>
+              {user.address.slice(0, 6)}…{user.address.slice(-4)}
+            </code>
+            <button
+              type="button"
+              aria-label={t("点击复制地址")}
+              onClick={() => {
+                void copyWithNotice(user.address, t("地址已复制")).then(() =>
+                  setCopied(true),
+                );
+              }}
+            >
+              {copied ? (
+                t("已复制")
+              ) : (
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="8" y="8" width="11" height="11" rx="2" />
+                  <path d="M6 16H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                </svg>
+              )}
+            </button>
+          </div>
+          <Link to="/docs/overview" role="menuitem">
+            {t("游戏文档")}
+          </Link>
+          <LanguageSelect compact />
+          <button type="button" role="menuitem" onClick={logout}>
+            {t("退出登录")}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function LobbyScene({ children }: { children: ReactNode }) {
   return (
     <section
@@ -122,17 +249,11 @@ export function LobbyScene({ children }: { children: ReactNode }) {
       <header className={styles.bar}>
         <Brand />
         <div className={styles.actions}>
-          <a href="#game-data">{t("游戏数据")}</a>
+          <RoundMenu />
           <Link to="/market" className={styles.market}>
             {t("神器市场")}
           </Link>
-          <Link to="/docs/overview">
-            {t("游戏文档")}
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M5 19 19 5M6 5H19V18" />
-            </svg>
-          </Link>
-          <LanguageSelect compact abbreviated />
+          <AccountMenu />
         </div>
       </header>
 

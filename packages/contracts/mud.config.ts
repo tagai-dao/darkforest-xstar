@@ -506,9 +506,18 @@ export default defineWorld({
         number: "uint8",
         registry: "uint16",
         owner: "uint24", // memberId
-        silver: "uint256",
+        silver: "uint256", // 公会累计得分，字段名沿用 silver
       },
       key: ["id"],
+    },
+    // 玩家在某个公会里累计挣到的分。退会后保留，再入会继续累加。
+    GuildMemberScore: {
+      schema: {
+        guildId: "uint8",
+        player: "address",
+        score: "uint256",
+      },
+      key: ["guildId", "player"],
     },
     GuildName: {
       schema: {

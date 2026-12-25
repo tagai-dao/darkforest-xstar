@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import mysql, { type Pool, type PoolConnection } from "mysql2/promise";
 
 import { RewardIndexDb } from "./rewardIndexDb";
+import { RoundIndexDb } from "./roundIndexDb";
 import type {
   LeaderboardMode,
   LeaderboardRow,
@@ -54,14 +55,18 @@ async function syncTable<Value>(
 export class LeaderboardDb {
   private readonly pool: Pool;
   readonly rewards: RewardIndexDb;
+  readonly rounds: RoundIndexDb;
 
   public constructor(databaseUrl: string) {
     this.pool = mysql.createPool(databaseUrl);
     this.rewards = new RewardIndexDb(this.pool);
+    this.rounds = new RoundIndexDb(this.pool);
   }
 
   public async init() {
     await this.rewards.init();
+    await this.rounds.init();
+    await this.rounds.seedFromCatalog();
     await this.pool.query(`
       CREATE TABLE IF NOT EXISTS df_indexer_state (
         id BIGINT PRIMARY KEY AUTO_INCREMENT,

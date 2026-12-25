@@ -31,7 +31,7 @@ test("pairing validates key ownership and isolates browser and Agent capabilitie
     });
   assert.equal((await status("invalid")).status, 403);
   const { world } = await (await status(browser)).json();
-  const grantUntil = Math.floor(Date.now() / 1000) + 3600;
+  const grantUntil = 0;
   const delegate = account.address;
   const funding = "1000000000000000";
   const message = [

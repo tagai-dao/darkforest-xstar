@@ -2,6 +2,7 @@ import { t } from "@frontend/i18n/locale";
 import { beginAction, pendingAction } from "@backend/BrowserWallet/pending";
 import { usePendingOrder } from "../Utils/useBrowserMode";
 import { OrderButton } from "../Components/OrderSpinner";
+import { RetiredProxies } from "../Components/RetiredProxies";
 import {
   gasTransferValue,
   withdrawProxyGas,
@@ -12,18 +13,12 @@ import {
 } from "@backend/BrowserWallet/spawnSigner";
 import { useState, useEffect, useRef, useSyncExternalStore } from "react";
 import styled from "styled-components";
-import {
-  encodeFunctionData,
-  formatEther,
-  parseAbi,
-  parseEther,
-  type Address,
-} from "viem";
+import { formatEther, type Address } from "viem";
 import { identity, roundWorld } from "@backend/BrowserWallet/tagai";
 import { agentOrder } from "@backend/BrowserWallet/orders";
 import {
+  bindProxyBurner,
   chain,
-  controlId,
   forgetAgentPair,
   forgetBrowser,
   grantState,
@@ -34,6 +29,8 @@ import {
   matches,
   rememberAgentPair,
   rememberBrowser,
+  replaceProxyBurner,
+  revokeProxyBurner,
   session,
   setProxyPaused,
   subscribe,
@@ -150,6 +147,8 @@ export function RoundControls({ visible }: { visible: boolean }) {
   const [message, notify] = useState("");
   const [busy, setBusy] = useState(false);
   const [password, setPassword] = useState("");
+  // 有值表示正在填写更换代理的新密码。
+  const [newPassword, setNewPassword] = useState<string>();
   const [proxyStatus, setProxyStatus] = useState<ProxyStatus>();
   const [balanceFailed, setBalanceFailed] = useState(false);
   const [gasTransfer, setGasTransfer] = useState<{
@@ -351,6 +350,7 @@ export function RoundControls({ visible }: { visible: boolean }) {
   }, [visible, player, active, balanceRevision]);
   useEffect(() => {
     setGasTransfer(undefined);
+    setNewPassword(undefined);
   }, [visible, delegate, player]);
   async function run(action: () => Promise<void>) {
     setBusy(true);
@@ -384,27 +384,29 @@ export function RoundControls({ visible }: { visible: boolean }) {
     const scope = { player, world: roundWorld };
     const account = await localAccount(scope, password, true);
     setPassword("");
-    const now = (await chain.getBlock()).timestamp;
-    const init = encodeFunctionData({
-      abi: parseAbi(["function authorize(address,uint64)"]),
-      functionName: "authorize",
-      args: [account.address, now + 604800n],
-    });
-    await signer.send(
-      roundWorld,
-      encodeFunctionData({
-        abi: parseAbi(["function registerDelegation(address,bytes32,bytes)"]),
-        functionName: "registerDelegation",
-        args: [account.address, controlId, init],
-      }),
-    );
-    const state = await grantState(scope, account.address);
-    if (!state.authorized) throw Error(t("链上授权未生效"));
-    if (state.balance < parseEther("0.001"))
-      await signer.send(account.address, "0x", parseEther("0.005"));
+    // 代理先同意，主钱包再把 burner 改成代理。之后游戏操作都由这个 burner 签名。
+    const state = await bindProxyBurner(scope, account, signer);
     const current = { ...scope, account, expires: state.expires };
     await rememberBrowser(current);
     switchSession(current);
+  }
+  /** 换成新的代理地址。锁定状态也能用，因为只需要主钱包签名。 */
+  async function replaceProxy(signer: GameSigner) {
+    if (!player || !newPassword) throw Error(t("请设置本地密码"));
+    const scope = { player, world: roundWorld };
+    const account = await replaceProxyBurner(scope, newPassword, signer);
+    setNewPassword(undefined);
+    // 旧代理的 Agent 凭证一并作废，新代理需要重新授权。
+    const oldPair = await loadAgentPair(scope).catch(() => undefined);
+    if (oldPair) {
+      revokedToken.current = oldPair.token;
+      await relay(oldPair, "close").catch(() => {});
+      await forgetAgentPair(scope, oldPair.token).catch(() => {});
+    }
+    const { expires } = await grantState(scope, account.address);
+    const next = { ...scope, account, expires };
+    await rememberBrowser(next);
+    switchSession(next);
   }
   async function unlock() {
     if (!player || !password) throw Error(t("请输入本地密码"));
@@ -427,14 +429,7 @@ export function RoundControls({ visible }: { visible: boolean }) {
   }
   async function revoke(signer: GameSigner) {
     if (!active) return;
-    await signer.send(
-      roundWorld,
-      encodeFunctionData({
-        abi: parseAbi(["function unregisterDelegation(address)"]),
-        functionName: "unregisterDelegation",
-        args: [active.account.address],
-      }),
-    );
+    await revokeProxyBurner(active, signer);
     switchSession();
     await forgetBrowser(active);
     if (pair) await revokeAgentPair(active, pair).catch(() => {});
@@ -458,11 +453,13 @@ export function RoundControls({ visible }: { visible: boolean }) {
     if (!active || !pairLoaded) return;
     const grant = await grantState(active, active.account.address);
     const { timestamp } = await chain.getBlock();
-    const remainingMs = (grant.expires - Number(timestamp)) * 1000;
+    const remainingMs = grant.expires
+      ? (grant.expires - Number(timestamp)) * 1000
+      : 7 * 24 * 3600 * 1000;
     if (
       !grant.authorized ||
       active !== session() ||
-      grant.expires !== active.expires ||
+      (grant.expires !== 0 && grant.expires !== active.expires) ||
       remainingMs <= 0
     )
       throw Error(t("代理授权已失效"));
@@ -624,7 +621,9 @@ export function RoundControls({ visible }: { visible: boolean }) {
             </button>
             {paused && (
               <small role="status">
-                {t("此页面已切换为主钱包。链上授权保留，重新打开游戏会恢复使用代理。")}
+                {t(
+                  "此页面已切换为主钱包。链上授权保留，重新打开游戏会恢复使用代理。",
+                )}
               </small>
             )}
             <OrderButton
@@ -659,11 +658,59 @@ export function RoundControls({ visible }: { visible: boolean }) {
             >
               {canUnlock
                 ? t("解锁代理钱包")
-                : t("授权 7 天并补充 0.005 测试币")}
+                : t("绑定代理钱包并补充 0.005 测试币")}
             </OrderButton>
           </>
         )}
+        {delegate &&
+          (newPassword === undefined ? (
+            <button
+              type="button"
+              disabled={busy || !!pending}
+              onClick={() => setNewPassword("")}
+            >
+              {t("更换代理钱包")}
+            </button>
+          ) : (
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (newPassword && !busy)
+                  void run(() => withSigner("replace-proxy", replaceProxy));
+              }}
+            >
+              <small>
+                {t(
+                  "生成新的代理地址，由主钱包确认并补充 Gas，不需要旧密码。更换只影响本局和之后的新局。之前未结束的局仍使用旧地址，怀疑泄露时请分别进入更换。",
+                )}
+              </small>
+              <input
+                type="password"
+                autoComplete="off"
+                aria-label={t("新代理的本地密码")}
+                placeholder={t("新代理的本地密码")}
+                value={newPassword}
+                disabled={busy}
+                onChange={(event) => setNewPassword(event.target.value)}
+              />
+              <OrderButton
+                action="replace-proxy"
+                type="submit"
+                disabled={busy || !newPassword}
+              >
+                {t("确认更换")}
+              </OrderButton>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setNewPassword(undefined)}
+              >
+                {t("取消")}
+              </button>
+            </form>
+          ))}
       </section>
+      {player && <RetiredProxies player={player} current={delegate} />}
       {active && !paused && (
         <section aria-label={t("Agent 操作")}>
           <strong>{t("Agent 操作")}</strong>
@@ -703,7 +750,7 @@ export function RoundControls({ visible }: { visible: boolean }) {
               </button>
               <PairExpiryNotice>
                 {t(
-                  "重新打开同一局游戏后，Agent 可继续使用此凭证。授权到期或撤销后需重新配对。",
+                  "重新打开同一局游戏后，Agent 可继续使用此凭证。配对过期或撤销后需重新配对。",
                 )}
               </PairExpiryNotice>
               <button

@@ -11,26 +11,18 @@ import { explore, type GameFolder } from "@backend/Save/BrowserRound";
 import { PairBrowser } from "../Components/BrowserWallet";
 import {
   BLOCK_EXPLORER_URL,
-  BLOCKCHAIN_BRIDGE,
-  BLOCKCHAIN_NAME,
   HOW_TO_ENABLE_POPUPS,
-  HOW_TO_TRANSFER_ETH_FROM_L2_TO_REDSTONE,
   PLAYER_GUIDE,
-  TOKEN_NAME,
   VERSION,
 } from "@df/constants";
 import { WORLD_NAME } from "@df/constants";
 import type { EthConnection } from "@df/network";
-import { neverResolves, weiToEth } from "@df/network";
+import { neverResolves } from "@df/network";
 import { address } from "@df/serde";
 import { addressToHex } from "@df/serde";
 import type { EthAddress, UnconfirmedUseKey } from "@df/types";
-import { reversed } from "@df/utils/list";
 import { bigIntFromKey } from "@df/whitelist";
-import { RegisterPlayerComponent } from "@frontend/Components/RegisterPlayerComponent";
-import { WalletModal } from "@frontend/Components/WalletModal";
 import { shouldResumeGame, t } from "@frontend/i18n/locale";
-import { useBurnerBalance, useMainWalletBalance } from "@hooks/useBalance";
 import { useStore as useStoreHook } from "@hooks/useStore";
 import { useComponentValue } from "@latticexyz/react";
 import { getComponentValue } from "@latticexyz/recs";
@@ -41,9 +33,6 @@ import {
 } from "@latticexyz/store-sync/recs";
 import { getNetworkConfig } from "@mud/getNetworkConfig";
 import { useMUD } from "@mud/MUDContext";
-import { RedPillRegisterPlayer } from "@redpill/RedPillRegisterPlayer";
-import { LOW_BALANCE_THRESHOLD, RECOMMENDED_BALANCE } from "@wallet/utils";
-import { utils, Wallet } from "ethers";
 import React, {
   useCallback,
   useEffect,
@@ -51,7 +40,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import styled from "styled-components";
 import { zeroAddress } from "viem";
 
@@ -64,7 +53,6 @@ import TutorialManager, {
   TutorialState,
 } from "../../Backend/GameLogic/TutorialManager";
 import { toExploredChunk } from "../../Backend/Miner/ChunkUtils";
-import { addAccount, getAccounts } from "../../Backend/Network/AccountManager";
 import {
   getEthConnection,
   loadDiamondContract,
@@ -73,7 +61,6 @@ import type { RegisterConfirmationResponse } from "../../Backend/Network/Utility
 import {
   callRegisterAndWaitForConfirmation,
   EmailResponse,
-  requestDevFaucet,
   submitInterestedEmail,
   submitPlayerEmail,
 } from "../../Backend/Network/UtilityServerAPI";
@@ -105,7 +92,6 @@ import {
 import { MythicLabelText } from "../Components/Labels/MythicLabel";
 import type { MiniMapHandle } from "../Components/MiniMap";
 import { MiniMap } from "../Components/MiniMap";
-import { TextMask } from "../Components/TextMask";
 import Viewport from "../Game/Viewport";
 import { mapPanel } from "../Styles/mapPanel";
 import { TopLevelDivProvider, UIManagerProvider } from "../Utils/AppHooks";
@@ -121,10 +107,6 @@ import { useHomeAssets } from "./useHomeAssets";
 const enum TerminalPromptStep {
   NONE,
   COMPATIBILITY_CHECKS_PASSED,
-  DISPLAY_ACCOUNTS,
-  GENERATE_ACCOUNT,
-  IMPORT_ACCOUNT,
-  ACCOUNT_SET,
   ASKING_HAS_WHITELIST_KEY,
   ASKING_WAITLIST_EMAIL,
   ASKING_WHITELIST_KEY,
@@ -207,7 +189,6 @@ const Spinner = styled.div`
 
 export function RedPillLandingPage() {
   const navigate = useNavigate();
-  const { contract } = useParams();
   const location = useLocation();
   const params = new URLSearchParams(location.search);
   const queryParam = params.toString();
@@ -290,7 +271,8 @@ export function RedPillLandingPage() {
   const useZkWhitelist = true;
   // const useZkWhitelist = params.has('zkWhitelist');
   const selectedAddress = params.get("account");
-  const contractAddress = contract ? address(contract) : address(zeroAddress);
+  // URL 只放 World 前 8 位，进游戏仍用配置里的完整地址。
+  const contractAddress = address(getNetworkConfig().worldAddress);
   const isLobby = false; // NOTE: contractAddress !== address(CONTRACT_ADDRESS);
 
   const syncSign = useMemo(() => {
@@ -329,417 +311,6 @@ export function RedPillLandingPage() {
       setStep(TerminalPromptStep.SPECTATING);
     },
     [],
-  );
-
-  const advanceStateFromDisplayAccounts = useCallback(
-    async (
-      terminal: React.MutableRefObject<TerminalHandle | undefined>,
-      { showHelp }: TerminalStateOptions = {
-        showHelp: true,
-      },
-    ) => {
-      const accounts = getAccounts();
-      const totalAccounts = accounts.length;
-      if (showHelp) {
-        terminal.current?.println(
-          "Login with existing account.",
-          TerminalTextStyle.Green,
-        );
-        terminal.current?.println("select account.", TerminalTextStyle.Sub);
-        terminal.current?.println("");
-
-        for (let i = 0; i < accounts.length; i += 1) {
-          const rawResult = await ethConnection?.loadBalance(
-            accounts[i].address,
-          );
-          const balance = rawResult ? weiToEth(rawResult) : 0;
-
-          terminal.current?.print(
-            `(${i + 1}): ${accounts[i].address}  `,
-            TerminalTextStyle.Sub,
-          );
-          if (balance < 0.00001) {
-            terminal.current?.print(
-              balance.toFixed(9) + " " + TOKEN_NAME,
-              TerminalTextStyle.Red,
-            );
-            terminal.current?.println(
-              " => select this account to know how to get enough BNB",
-            );
-          } else {
-            terminal.current?.println(
-              balance.toFixed(9) + " " + TOKEN_NAME,
-              TerminalTextStyle.Green,
-            );
-          }
-        }
-        terminal.current?.println("");
-
-        let accountsMessage = "Select account option [1], then press [enter].";
-        if (totalAccounts > 1) {
-          const args = [...Array(totalAccounts - 1)].map(
-            (_, i) => `[${i + 1}]`,
-          );
-          accountsMessage = `Select one of the account options ${args.join(
-            ", ",
-          )} or [${totalAccounts}], then press [enter].`;
-        }
-
-        terminal.current?.println(accountsMessage, TerminalTextStyle.Sub);
-      }
-
-      const userInput = (await terminal.current?.getInput())?.trim() ?? "";
-      const selection = userInput !== "" ? Number(userInput) : NaN;
-
-      // stop option, go to next step
-      if (
-        Number.isInteger(selection) &&
-        accounts[selection - 1] !== undefined
-      ) {
-        const account = accounts[selection - 1];
-        try {
-          await ethConnection?.setAccount(account.privateKey);
-          setStep(TerminalPromptStep.ACCOUNT_SET);
-        } catch (e) {
-          terminal.current?.println(
-            "An unknown error occurred. please refresh the client.",
-            TerminalTextStyle.Red,
-          );
-          advanceStateFromDisplayAccounts(terminal, {
-            showHelp: false,
-          });
-        }
-        return;
-      }
-
-      // continue waiting for user input
-      switch (true) {
-        case userInput === "clear": {
-          terminal.current?.clear();
-          showHelp = false;
-          break;
-        }
-        case userInput === "h" || userInput === "help": {
-          showHelp = true;
-          break;
-        }
-        default: {
-          terminal.current?.println(
-            "Invalid option, please try press [help].",
-            TerminalTextStyle.Pink,
-          );
-          showHelp = false;
-        }
-      }
-
-      advanceStateFromDisplayAccounts(terminal, { showHelp });
-    },
-    [ethConnection],
-  );
-
-  const advanceStateFromGenerateAccount = useCallback(
-    async (terminal: React.MutableRefObject<TerminalHandle | undefined>) => {
-      const newWallet = Wallet.createRandom();
-      const newSKey = newWallet.privateKey;
-      const newAddr = address(newWallet.address);
-
-      try {
-        addAccount(newSKey);
-        ethConnection?.setAccount(newSKey);
-
-        terminal.current?.println(``);
-        terminal.current?.print(`Created new burner wallet account `);
-        terminal.current?.print(newAddr, TerminalTextStyle.Pink);
-
-        terminal.current?.println(``);
-        terminal.current?.println("");
-        terminal.current?.println(
-          "NOTE: Burner wallets are stored in local storage.",
-          TerminalTextStyle.Pink,
-        );
-        terminal.current?.println(
-          "They are relatively insecure and you should avoid ",
-        );
-        terminal.current?.println("storing substantial funds in them.");
-        terminal.current?.println("");
-        terminal.current?.println(
-          "Also, clearing browser local storage/cache will render your",
-        );
-        terminal.current?.println(
-          "burner wallets inaccessible, unless you export your private keys.",
-        );
-        terminal.current?.println("");
-        terminal.current?.println("Press [enter] to continue.");
-
-        await terminal.current?.getInput();
-        setStep(TerminalPromptStep.ACCOUNT_SET);
-      } catch (e) {
-        // unwanted state, user will need to reload browser here
-        terminal.current?.println(
-          "An unknown error occurred. please refresh the client.",
-          TerminalTextStyle.Red,
-        );
-      }
-    },
-    [ethConnection],
-  );
-
-  const advanceStateFromImportAccount = useCallback(
-    async (
-      terminal: React.MutableRefObject<TerminalHandle | undefined>,
-      { showHelp }: TerminalStateOptions = {
-        showHelp: true,
-      },
-    ) => {
-      if (showHelp) {
-        terminal.current?.println(
-          "Import private key.",
-          TerminalTextStyle.Green,
-        );
-        terminal.current?.println(
-          "Enter the 0x-prefixed private key of the account you wish to import",
-          TerminalTextStyle.Text,
-        );
-        terminal.current?.println(
-          "NOTE: THIS WILL STORE THE PRIVATE KEY IN YOUR BROWSER'S LOCAL STORAGE",
-          TerminalTextStyle.Text,
-        );
-        terminal.current?.println(
-          "Local storage is relatively insecure. We recommend only importing accounts with zero-to-no funds.",
-        );
-      }
-
-      const userInput = (await terminal.current?.getInput())?.trim() ?? "";
-      const validSkeyPattern = /^0x[0-9a-fA-F]{64}$/;
-      if (validSkeyPattern.test(userInput)) {
-        try {
-          const newSKey = userInput;
-          const newAddr = address(utils.computeAddress(newSKey));
-
-          addAccount(newSKey);
-
-          ethConnection?.setAccount(newSKey);
-          terminal.current?.println(
-            `Imported account with address ${newAddr}.`,
-          );
-          setStep(TerminalPromptStep.ACCOUNT_SET);
-          return;
-        } catch (e) {
-          terminal.current?.println(
-            "An unknown error occurred. please refresh the page.",
-            TerminalTextStyle.Red,
-          );
-          advanceStateFromImportAccount(terminal, { showHelp: false });
-          return;
-        }
-      }
-
-      // continue waiting for user input
-      switch (true) {
-        case userInput === "clear": {
-          terminal.current?.clear();
-          showHelp = false;
-          break;
-        }
-        case userInput === "h" || userInput === "help": {
-          showHelp = true;
-          break;
-        }
-        default: {
-          terminal.current?.println(
-            "Invalid option, please try again.",
-            TerminalTextStyle.Red,
-          );
-          showHelp = false;
-        }
-      }
-
-      advanceStateFromImportAccount(terminal, { showHelp });
-    },
-    [ethConnection],
-  );
-
-  const advanceStateFromAccountSet = useCallback(
-    async (terminal: React.MutableRefObject<TerminalHandle | undefined>) => {
-      try {
-        const playerAddress = ethConnection?.getAddress();
-        if (!playerAddress || !ethConnection) {
-          throw new Error("not logged in");
-        }
-
-        terminal.current?.println("Checking account balance... ");
-
-        const balance = weiToEth(
-          await ethConnection.loadBalance(playerAddress),
-        );
-
-        if (balance < 0.00001) {
-          terminal.current?.print(`   Your account: `);
-          terminal.current?.println(
-            `${playerAddress}`,
-            TerminalTextStyle.Green,
-          );
-
-          terminal.current?.print("    Private Key: ");
-          terminal.current?.printElement(
-            <TextMask
-              maskText="Click here to get private key"
-              text={ethConnection.getPrivateKey()}
-              noticeText="<= click here to copy private key"
-              unFocusedWidth={"150px"}
-              focusedWidth={"150px"}
-              style={{ color: "#00DC82" }}
-            />,
-          );
-
-          terminal.current?.println("");
-
-          terminal.current?.print(`   Your balance: `);
-          terminal.current?.print(
-            `${balance.toFixed(9)} ${TOKEN_NAME}`,
-            TerminalTextStyle.Red,
-          );
-
-          terminal.current?.println(" <= recommend depositing 0.001 BNB");
-
-          terminal.current?.print(`           NOTE: `, TerminalTextStyle.Pink);
-
-          terminal.current?.println(
-            "You can use bridge to transfer BNB to " +
-              BLOCKCHAIN_NAME +
-              " Mainnet",
-            TerminalTextStyle.Pink,
-          );
-
-          terminal.current?.print("   L2-L2 bridge: ");
-
-          terminal.current?.printLink(
-            BLOCKCHAIN_BRIDGE,
-            () => {
-              window.open(BLOCKCHAIN_BRIDGE);
-            },
-            TerminalTextStyle.Green,
-          );
-
-          terminal.current?.println(
-            " <= transfer BNB from L2 (e.g. optimism) to " +
-              BLOCKCHAIN_NAME +
-              " Mainnet",
-          );
-
-          terminal.current?.print("   Player guide: ");
-
-          terminal.current?.printLink(
-            "How to get BNB on the " +
-              BLOCKCHAIN_NAME +
-              " mainnet for your account",
-            () => {
-              window.open(HOW_TO_TRANSFER_ETH_FROM_L2_TO_REDSTONE);
-            },
-            TerminalTextStyle.Green,
-          );
-          terminal.current?.println(
-            " <= New player please check this guide !!!",
-            TerminalTextStyle.Pink,
-          );
-
-          terminal.current?.println("");
-
-          terminal.current?.println(
-            "After your account get BNB on " +
-              BLOCKCHAIN_NAME +
-              " Mainnet, press [enter] to continue.",
-            TerminalTextStyle.Pink,
-          );
-          const userInput = (await terminal.current?.getInput())?.trim() ?? "";
-          let showHelp = true;
-
-          // continue waiting for user input
-          switch (true) {
-            case userInput === "": {
-              advanceStateFromAccountSet(terminal);
-              return;
-            }
-            case userInput === "clear": {
-              terminal.current?.clear();
-              showHelp = false;
-              advanceStateFromCompatibilityPassed(terminal, {
-                showHelp,
-              });
-              break;
-            }
-            case userInput === "h" || userInput === "help": {
-              showHelp = true;
-              advanceStateFromCompatibilityPassed(terminal, {
-                showHelp,
-              });
-              break;
-            }
-            default: {
-              terminal.current?.println(
-                "Invalid option, please try press [help].",
-                TerminalTextStyle.Pink,
-              );
-              showHelp = false;
-              advanceStateFromCompatibilityPassed(terminal, {
-                showHelp,
-              });
-            }
-          }
-          return;
-        }
-
-        // const whitelist = await ethConnection.loadContract(
-        //   contractAddress,
-        //   loadDiamondContract,
-        // );
-        // const isWhitelisted = await whitelist.isWhitelisted(playerAddress);
-        // // TODO(#2329): isWhitelisted should just check the contractOwner
-        // const adminAddress = address(await whitelist.adminAddress());
-
-        // if (isWhitelisted === false && playerAddress !== adminAddress) {
-        //   terminal.current?.println("");
-        //   terminal.current?.println(
-        //     "Registered players can enter in advance. The Game will be open to everyone soon.",
-        //     TerminalTextStyle.Pink,
-        //   );
-        // }
-        terminal.current?.println("");
-
-        terminal.current?.print("Checking if whitelisted... ");
-
-        const isWhitelisted = true;
-        // TODO(#2329): isWhitelisted should just check the contractOwner
-        // if (isWhitelisted || playerAddress === adminAddress) {
-        if (isWhitelisted) {
-          terminal.current?.println("Player whitelisted.");
-          terminal.current?.println("");
-          terminal.current?.println(`Welcome, player ${playerAddress}.`);
-
-          // TODO: Provide own env variable for this feature
-          if (!isProd) {
-            // in development, automatically get some ether from faucet
-            const balance = weiToEth(
-              await ethConnection?.loadBalance(playerAddress),
-            );
-            if (balance === 0) {
-              await requestDevFaucet(playerAddress);
-            }
-          }
-          setStep(TerminalPromptStep.FETCHING_ETH_DATA);
-        } else {
-          setStep(TerminalPromptStep.ASKING_HAS_WHITELIST_KEY);
-        }
-      } catch (e) {
-        console.error(`error connecting to whitelist: ${e}`);
-        terminal.current?.println(
-          "ERROR: Could not connect to whitelist contract. Please refresh and try again in a few minutes.",
-          TerminalTextStyle.Red,
-        );
-        setStep(TerminalPromptStep.TERMINATED);
-      }
-    },
-    [ethConnection, isProd, contractAddress],
   );
 
   const advanceStateFromAskHasWhitelistKey = useCallback(
@@ -1201,13 +772,6 @@ export function RedPillLandingPage() {
       terminal.current?.newline();
       terminal.current?.println("Welcome to " + WORLD_NAME + ".");
       terminal.current?.newline();
-
-      // 观战不注册玩家，也不弹出操作面板。
-      if (!spectate) {
-        terminal.current?.printElement(
-          <RedPillRegisterPlayer ethConnection={ethConnection} />,
-        );
-      }
 
       //NOTE: round 3 don't collect those information
       // terminal.current?.println('We collect a minimal set of statistics such as SNARK proving');
@@ -1770,18 +1334,6 @@ export function RedPillLandingPage() {
         case step === TerminalPromptStep.COMPATIBILITY_CHECKS_PASSED:
           advanceStateFromCompatibilityPassed(terminal);
           return;
-        case step === TerminalPromptStep.DISPLAY_ACCOUNTS:
-          advanceStateFromDisplayAccounts(terminal);
-          return;
-        case step === TerminalPromptStep.GENERATE_ACCOUNT:
-          advanceStateFromGenerateAccount(terminal);
-          return;
-        case step === TerminalPromptStep.IMPORT_ACCOUNT:
-          advanceStateFromImportAccount(terminal);
-          return;
-        case step === TerminalPromptStep.ACCOUNT_SET:
-          advanceStateFromAccountSet(terminal);
-          return;
         case step === TerminalPromptStep.ASKING_HAS_WHITELIST_KEY:
           advanceStateFromAskHasWhitelistKey(terminal);
           return;
@@ -1822,7 +1374,6 @@ export function RedPillLandingPage() {
     },
     [
       step,
-      advanceStateFromAccountSet,
       advanceStateFromAddAccount,
       advanceStateFromAllChecksPass,
       advanceStateFromAskAddAccount,
@@ -1832,11 +1383,8 @@ export function RedPillLandingPage() {
       advanceStateFromAskWhitelistKey,
       advanceStateFromCompatibilityPassed,
       advanceStateFromComplete,
-      advanceStateFromDisplayAccounts,
       advanceStateFromError,
       advanceStateFromFetchingEthData,
-      advanceStateFromGenerateAccount,
-      advanceStateFromImportAccount,
       advanceStateFromNoHomePlanet,
       advanceStateFromSpectating,
       ethConnection,

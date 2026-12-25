@@ -1,4 +1,19 @@
-import { parseAbi } from "viem";
+import { resourceToHex } from "@latticexyz/common";
+import {
+  concatHex,
+  encodeAbiParameters,
+  encodeFunctionData,
+  formatEther,
+  getAddress,
+  padHex,
+  parseAbi,
+  parseAbiParameters,
+  sliceHex,
+  toHex,
+  zeroAddress,
+  type Address,
+  type Hex,
+} from "viem";
 
 import {
   browserOrderFailure,
@@ -26,15 +41,6 @@ import {
 } from "@df/snarks";
 import type { MaterialType } from "@df/types";
 import { t } from "@frontend/i18n/locale";
-import {
-  concatHex,
-  encodeAbiParameters,
-  encodeFunctionData,
-  formatEther,
-  type Hex,
-  parseAbiParameters,
-  toHex,
-} from "viem";
 
 import {
   encodeBlsProof,
@@ -266,6 +272,64 @@ function abortIfInvalid(valid: () => boolean, source: ActionSource) {
   throw Error(source === "agent" ? t("授权已失效") : t("操作已取消"));
 }
 
+const storeAbi = parseAbi([
+  "function getRecord(bytes32,bytes32[]) view returns(bytes,bytes32,bytes)",
+]);
+const planetOwnerTable = resourceToHex({
+  type: "table",
+  namespace: "df",
+  name: "PlanetOwner",
+});
+
+function orderPlanetHash(order: Order, ui?: GameUIManager) {
+  if (order.fromHash || order.planetHash) return order.fromHash || order.planetHash;
+  // 取消出航的单子只有 moveId，要从舰队出发星球找回主人。
+  if (
+    (order.call === "df__revertMove" || order.call === "revertMove") &&
+    ui &&
+    typeof ui.getAllVoyages === "function"
+  ) {
+    const voyage = ui
+      .getAllVoyages()
+      .find((item) => String(item.eventId) === order.moveId);
+    if (voyage) return voyage.fromPlanet;
+  }
+  return "";
+}
+
+/** 代管公会星球时，World.callFrom 必须写成星球主人，DfDelegationCtrl 才能按公会授权放行。 */
+async function resolveDelegator(
+  s: Session,
+  order: Order,
+  ui?: GameUIManager,
+): Promise<Address> {
+  const hash = orderPlanetHash(order, ui);
+  if (!hash) return s.player;
+  try {
+    if (ui && typeof ui.getPlanetWithId === "function") {
+      const planet = ui.getPlanetWithId(locationIdFromDecStr(hash));
+      if (planet?.owner) return getAddress(planet.owner);
+    }
+  } catch {
+    // 本地缓存没有这颗星球时，再读链上主人。
+  }
+  try {
+    const [data] = await chain.readContract({
+      address: s.world,
+      abi: storeAbi,
+      functionName: "getRecord",
+      args: [planetOwnerTable, [padHex(toHex(BigInt(hash)), { size: 32 })]],
+    });
+    if (data.length >= 42) {
+      const owner = getAddress(sliceHex(data, 0, 20));
+      if (owner !== zeroAddress) return owner;
+    }
+  } catch {
+    // 测试或读链失败时，仍按当前玩家提交，避免把自己的操作卡死。
+  }
+  return s.player;
+}
+
 const preparedImpacts = new WeakMap<Session, Map<string, unknown[]>>();
 
 function impactProofKey(order: Order) {
@@ -286,6 +350,7 @@ async function send(
   signer?: GameSigner,
   source: ActionSource = "browser",
   preparedArgs?: unknown[],
+  ui?: GameUIManager,
 ) {
   announce(t("正在准备交易…"));
   abortIfInvalid(valid, source);
@@ -340,11 +405,12 @@ async function send(
       );
   };
   if (floor !== undefined) checkLocalGas(floor);
+  const delegator = await resolveDelegator(s, o, ui);
   const call = {
     address: s.world,
     abi: worldAbi,
     functionName: "callFrom",
-    args: [s.player, target, data],
+    args: [delegator, target, data],
     account: s.account,
     value,
   } as const;
@@ -523,8 +589,17 @@ export function submitBrowserOrder(
     const signer = localGame && !s ? openGameSigner(main?.address) : undefined;
     try {
       if (o.phase === "prospect-then-find")
-        await send(s, o, "prospectPlanet", undefined, signer);
-      await send(s, o, impact ? o.call : o.call.slice(4), undefined, signer);
+        await send(s, o, "prospectPlanet", undefined, signer, "browser", undefined, ui);
+      await send(
+        s,
+        o,
+        impact ? o.call : o.call.slice(4),
+        undefined,
+        signer,
+        "browser",
+        undefined,
+        ui,
+      );
     } finally {
       signer?.close();
     }
@@ -623,7 +698,7 @@ export async function executeQueuedGameOrder(item: {
     const valid = () => !item.cancelled;
     const impact = order.call === "destroyBls" || order.call === "destroy";
     if (order.phase === "prospect-then-find")
-      await send(s, order, "prospectPlanet", valid, signer);
+      await send(s, order, "prospectPlanet", valid, signer, "browser", undefined, item.ui);
     if (item.cancelled) throw Error(t("操作已取消"));
     await send(
       s,
@@ -631,6 +706,9 @@ export async function executeQueuedGameOrder(item: {
       impact ? order.call : order.call.slice(4),
       valid,
       signer,
+      "browser",
+      undefined,
+      item.ui,
     );
   } finally {
     signer?.close();

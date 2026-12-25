@@ -5,39 +5,28 @@ import "./Frontend/Styles/preflight.css";
 import "./Frontend/Styles/Press_Start_2P/stylesheet.css";
 import "./Frontend/Styles/style.css";
 
-// import { GameLandingPage_v1 } from "@frontend/Pages/GameLandingPage_v1";
 import {
   BrowserRouter as Router,
   Navigate,
   Route,
   Routes,
+  useLocation,
   useParams,
 } from "react-router-dom";
 import { createGlobalStyle } from "styled-components";
 
 import { Theme } from "./Frontend/Components/Theme";
-// import { GameLandingPage } from "./Frontend/Pages/GameLandingPage";
-// import { GamePage } from "./Frontend/Pages/GamePage";
-// import { HelloPage } from "./Frontend/Pages/HelloPage";
-// import { ClassicLandingPage } from "./Frontend/Pages/LandingPage";
 import { NotFoundPage } from "./Frontend/Pages/NotFoundPage";
 import { ArtifactMarketPage } from "./Frontend/Pages/ArtifactMarketPage";
 import { DocsPage } from "./Frontend/Pages/docs/DocsPage";
 import { RedPillLandingPage } from "./Frontend/Pages/RedPillLandingPage";
-// import { SandboxPage } from "./Frontend/Pages/SandboxPage";
 import { TxConfirmPopup } from "./Frontend/Pages/TxConfirmPopup";
-// import { WelcomePage } from "./Frontend/Pages/WelcomePage";
 import dfstyles from "./Frontend/Styles/dfstyles";
-import { getNetworkConfig } from "./mud/getNetworkConfig";
+import { addressSlug, worldPath } from "./Backend/Save/GameSave";
+import { getNetworkConfig, getWorldFromChainId } from "./mud/getNetworkConfig";
+import { listRounds, matchRound } from "./mud/knownRounds";
 import { PlanetTestPage } from "./PlanetTest/PlanetTestPage";
 
-// 启动页不再提供 Red / Blue 选择。所有入口都进入 Red Pill 终端登录。
-function RedirectToRedPill() {
-  const { contract } = useParams();
-  const worldAddress = contract || getNetworkConfig().worldAddress;
-
-  return <Navigate to={`/redpill/${worldAddress}`} replace />;
-}
 const GlobalStyle = createGlobalStyle`
 body {
   width: 100vw;
@@ -46,51 +35,116 @@ body {
 }
 `;
 
-export const App = () => {
-  const networkConfig = getNetworkConfig();
-  const defaultAddress = networkConfig.worldAddress;
+function liveWorldAddress() {
+  const network = getNetworkConfig();
+  return (
+    import.meta.env.VITE_LOCAL_WORLD ||
+    getWorldFromChainId(network.chainId)?.address ||
+    network.worldAddress
+  );
+}
 
+function liveWorldPath() {
+  return worldPath(liveWorldAddress());
+}
+
+function knownRoundPath(slug: string | undefined) {
+  if (!slug) return;
+  const network = getNetworkConfig();
+  const live = {
+    address: liveWorldAddress(),
+    blockNumber: network.initialBlockNumber,
+  };
+  const round = matchRound(slug, listRounds(network.chainId, live));
+  if (round) return worldPath(round.address);
+}
+
+function withLocation(path: string, search: string, hash: string) {
+  return path + search + hash;
+}
+
+function worldSlugMatches(slug: string, world: string) {
+  const value = slug.toLowerCase().replace(/^0x/, "");
+  const full = world.toLowerCase();
+  return value === addressSlug(world) || value === full.slice(2) || slug.toLowerCase() === full;
+}
+
+// 旧的 /redpill 和完整地址都转到对应局的 /world前8位。
+function RedirectToWorld() {
+  const { contract } = useParams();
+  const location = useLocation();
+  const known = knownRoundPath(contract);
+  const next = withLocation(
+    known || liveWorldPath(),
+    location.search,
+    location.hash,
+  );
+  if (!contract) return <Navigate to={next} replace />;
+  if (known) return <Navigate to={next} replace />;
+  return <NotFoundPage />;
+}
+
+function WorldGamePage() {
+  const { world } = useParams();
+  const location = useLocation();
+  const selected = getNetworkConfig().worldAddress;
+  const known = knownRoundPath(world);
+  const next = withLocation(
+    known || liveWorldPath(),
+    location.search,
+    location.hash,
+  );
+  if (!world) return <Navigate to={next} replace />;
+  if (world.toLowerCase() === addressSlug(selected))
+    return <RedPillLandingPage />;
+  // 完整地址或带 0x 的旧链接，转到该局的短路径。
+  if (known && worldSlugMatches(world, selected))
+    return (
+      <Navigate
+        to={withLocation(worldPath(selected), location.search, location.hash)}
+        replace
+      />
+    );
+  if (known) return <Navigate to={next} replace />;
+  return <NotFoundPage />;
+}
+
+function HomeRedirect() {
+  const location = useLocation();
+  return (
+    <Navigate
+      to={withLocation(liveWorldPath(), location.search, location.hash)}
+      replace
+    />
+  );
+}
+
+export const App = () => {
   return (
     <>
       <GlobalStyle />
       <Theme color="dark" scale="medium">
         <Router>
           <Routes>
-            {/* <Route
-              path="/play_v1/"
-              element={
-                <Navigate to={`/play/${defaultAddress}`} replace={true} />
-              }
-            />
-            <Route path="/play_v1/:contract" element={<GameLandingPage_v1 />} /> */}
-            <Route path="/" element={<RedirectToRedPill />} />
-            <Route path="/play" element={<RedirectToRedPill />} />
-            <Route path="/play/:contract" element={<RedirectToRedPill />} />
-            <Route path="/bluepill" element={<RedirectToRedPill />} />
-            <Route path="/bluepill/:contract" element={<RedirectToRedPill />} />
-
-            <Route
-              path="/redpill"
-              element={
-                <Navigate to={`/redpill/${defaultAddress}`} replace={true} />
-              }
-            />
-            <Route path="/redpill/:contract" element={<RedPillLandingPage />} />
+            <Route path="/" element={<HomeRedirect />} />
+            <Route path="/play" element={<HomeRedirect />} />
+            <Route path="/play/:contract" element={<RedirectToWorld />} />
+            <Route path="/bluepill" element={<HomeRedirect />} />
+            <Route path="/bluepill/:contract" element={<RedirectToWorld />} />
+            <Route path="/redpill" element={<HomeRedirect />} />
+            <Route path="/redpill/:contract" element={<RedirectToWorld />} />
             <Route path="/market" element={<ArtifactMarketPage />} />
             <Route path="/market/sell" element={<ArtifactMarketPage />} />
             <Route path="/market/gallery" element={<ArtifactMarketPage />} />
             <Route path="/docs" element={<DocsPage />} />
             <Route path="/docs/:section" element={<DocsPage />} />
-            {/* <Route path="/sandbox" element={<SandboxPage />} /> */}
-            {/* <Route path="/welcome" element={<WelcomePage />} /> */}
-            {/* <Route path="/game" element={<GamePage />} /> */}
             <Route path="/test" element={<PlanetTestPage />} />
-            {/* <Route path="/hello" element={<HelloPage />} /> */}
-            <Route path="*" element={<NotFoundPage />} />
             <Route
               path="/wallet/:contract/:addr/:actionId/:balance/:method"
               element={<TxConfirmPopup />}
             />
+            <Route path="/:world" element={<WorldGamePage />} />
+            <Route path="*" element={<NotFoundPage />} />
           </Routes>
         </Router>
       </Theme>

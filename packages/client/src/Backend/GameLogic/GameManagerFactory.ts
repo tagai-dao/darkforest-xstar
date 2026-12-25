@@ -92,7 +92,11 @@ import NotificationManager from "../../Frontend/Game/NotificationManager";
 import { pollSetting } from "../../Frontend/Utils/SettingsHooks";
 import type { TerminalHandle } from "../../Frontend/Views/Terminal";
 import { memoryChunkStoreFromSave } from "../Save/FileChunkSource";
-import { type GameSaveFiles, walletFolderName } from "../Save/GameSave";
+import {
+  type GameSaveFiles,
+  legacyWalletFolderName,
+  walletFolderName,
+} from "../Save/GameSave";
 import { missingSharedChunks } from "../Save/SharedMap";
 import { loadSharedMapChunks } from "../Save/SharedMapCache";
 import PersistentChunkStore from "../Storage/PersistentChunkStore";
@@ -180,6 +184,17 @@ export class GameManagerFactory {
         watchedSharedMap.chunks = await loadSharedMapChunks(
           watchedSharedMap.scope,
         );
+        if (fileSave && watchedSharedMap.chunks.length === 0) {
+          watchedSharedMap.chunks = await loadSharedMapChunks(
+            legacyWalletFolderName({
+              game: {
+                chainId: getNetworkConfig().chainId,
+                world: contractAddress,
+              },
+              wallet: fileSave.agent.address,
+            }),
+          );
+        }
         for (const chunk of missingSharedChunks(
           persistentChunkStore.allChunks(),
           watchedSharedMap.chunks,

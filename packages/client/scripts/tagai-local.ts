@@ -1,10 +1,42 @@
 import { orderRelay } from "./local-orders";
 import { tagaiPlayerName } from "../src/Backend/BrowserWallet/tagaiPlayerName";
 import type { Plugin } from "vite";
-import { createReadStream } from "node:fs";
-import { join } from "node:path";
+import { createReadStream, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { homedir } from "node:os";
 import { randomBytes, createHash } from "node:crypto";
+
+const roundsCatalog = JSON.parse(
+  readFileSync(
+    join(
+      dirname(fileURLToPath(import.meta.url)),
+      "../../contracts/rounds.json",
+    ),
+    "utf8",
+  ),
+) as Record<string, { address: string }[]>;
+
+function roundSlug(value: string) {
+  return value.toLowerCase().replace(/^0x/, "").slice(0, 8);
+}
+
+function knownLocalSlugs(liveWorld?: string) {
+  const slugs = new Set<string>();
+  if (liveWorld) slugs.add(roundSlug(liveWorld));
+  for (const round of roundsCatalog[process.env.VITE_CHAIN_ID || "31337"] ?? [])
+    slugs.add(roundSlug(round.address));
+  return slugs;
+}
+
+function requestedRoundSlug(path: string) {
+  const redpill = path.match(
+    /^\/redpill\/((?:0x)?[0-9a-f]{8}|(?:0x)?[0-9a-f]{40})\/?$/i,
+  );
+  const direct = path.match(/^\/((?:0x)?[0-9a-f]{8}|(?:0x)?[0-9a-f]{40})\/?$/i);
+  const raw = redpill?.[1] || direct?.[1];
+  return raw ? roundSlug(raw) : undefined;
+}
 
 const tagaiApi = "https://bsc-api.tagai.fun";
 const walletPattern = /^0x[0-9a-f]{40}$/i;
@@ -39,6 +71,13 @@ async function tagaiProfileForAddress(address: string, accountId?: string) {
     !["0", "1"].includes(String(user.walletType))
   )
     throw Error();
+  // TagAI 资料里头像字段是 profile，通常是 Twitter 头像地址。
+  const picture = [
+    user.profile,
+    user.avatar,
+    user.twitterAvatar,
+    user.profileImage,
+  ].find((value) => typeof value === "string" && value.startsWith("https://"));
   return {
     walletType: String(user.walletType) === "1" ? "privy" : "injected",
     playerName: tagaiPlayerName(
@@ -46,6 +85,7 @@ async function tagaiProfileForAddress(address: string, accountId?: string) {
       user.twitterUsername,
       user.twitterName,
     ),
+    ...(picture ? { avatar: picture } : {}),
   };
 }
 
@@ -67,16 +107,24 @@ export function localTagAI(): Plugin {
       server.middlewares.use(async (req, res, next) => {
         const path = req.url?.split("?")[0] || "";
         const world = process.env.VITE_LOCAL_WORLD;
-        if (
-          world &&
-          /^\/redpill\/0x[0-9a-f]{40}\/?$/i.test(path) &&
-          path.split("/")[2].toLowerCase() !== world.toLowerCase()
-        ) {
-          res.writeHead(302, {
-            Location: "/redpill/" + world,
-            "Cache-Control": "no-store",
-          });
-          return res.end();
+        const slug = world?.toLowerCase().replace(/^0x/, "").slice(0, 8);
+        const known = knownLocalSlugs(world);
+        const requested = requestedRoundSlug(path);
+        const localGamePath =
+          !!slug &&
+          (/^\/redpill(\/.*)?$/i.test(path) ||
+            /^\/(?:0x)?[0-9a-f]{8}\/?$/i.test(path) ||
+            /^\/(?:0x)?[0-9a-f]{40}\/?$/i.test(path));
+        // 已知旧局留在自己的短路径；无法识别的游戏链接仍回到当前局。
+        if (world && slug && localGamePath) {
+          const target = requested && known.has(requested) ? requested : slug;
+          if (path.replace(/\/$/, "").toLowerCase() !== "/" + target) {
+            res.writeHead(302, {
+              Location: "/" + target,
+              "Cache-Control": "no-store",
+            });
+            return res.end();
+          }
         }
         if (path.startsWith("/zk/bls12-381/") && process.env.DF_BLS_ASSETS) {
           const name = path.slice(path.lastIndexOf("/") + 1);

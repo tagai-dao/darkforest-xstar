@@ -9,7 +9,6 @@ import { PlayerScore } from "codegen/tables/PlayerScore.sol";
 import { RipWithdrawal } from "libraries/RipWithdrawal.sol";
 import { DFUtils } from "libraries/DFUtils.sol";
 import { GuildUtils } from "libraries/GuildUtils.sol";
-import { Guild } from "codegen/tables/Guild.sol";
 import { GlobalStats } from "codegen/tables/GlobalStats.sol";
 import { PlayerStats } from "codegen/tables/PlayerStats.sol";
 import { DFXStarStakingLib } from "libraries/DFXStarStakingLib.sol";
@@ -44,10 +43,7 @@ contract PlanetWithdrawSilverSystem is BaseSystem {
     PlayerScore.set(executor, playerScore + silverToWithdraw);
     DFXStarStakingLib.stakeScoreDelta(executor, silverToWithdraw);
 
-    uint8 guildId = GuildUtils.getCurrentGuildId(executor);
-    if (guildId != 0) {
-      Guild.setSilver(guildId, Guild.getSilver(guildId) + silverToWithdraw);
-    }
+    GuildUtils.addWithdrawScore(executor, silverToWithdraw);
 
     planet.writeToStore();
     PlayerWithdrawSilver.set(executor, playerWithdrawSilverAmount);

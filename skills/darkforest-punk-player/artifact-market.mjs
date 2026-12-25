@@ -5,9 +5,11 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   CHAIN_ID,
+  RPC,
   WORLD,
   address,
   aggregate,
+  bindRound,
   cast,
   createRpc,
   decode,
@@ -19,8 +21,8 @@ import {
   staticRecord,
   uint,
   verifiedSnapshot,
-  createLocalMarketRpc,
 } from "./check-buy-silver.mjs";
+import { loadRound } from "./round.mjs";
 const token = "0xfa81c13f979f0dff4a40b68c4aba147fa0723333";
 const view = (target, sig, ...args) => [target, cast("calldata", sig, ...args)];
 function addr(data) {
@@ -89,8 +91,8 @@ export async function planCopiedMarket({
   signerChainId,
   localWorld,
 }) {
-  const chainId = localWorld ? 31337 : CHAIN_ID,
-    world = localWorld ? address(localWorld, "local World") : WORLD;
+  const chainId = CHAIN_ID,
+    world = localWorld ? address(localWorld, "World") : WORLD;
   requireValue(chainId === signerChainId, "Wrong signer chain");
   const order = parseMarketOrder(text, player, chainId, world);
   return planMarket({
@@ -273,27 +275,20 @@ if (
   resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
   if (process.argv[2]?.startsWith("--")) {
+    bindRound(await loadRound());
     const { values } = parseArgs({
       options: {
         "order-file": { type: "string" },
         player: { type: "string" },
         "signer-chain-id": { type: "string" },
-        "local-world": { type: "string" },
         rpc: { type: "string" },
       },
     });
-    const localWorld = values["local-world"];
     requireValue(
       values["order-file"] && values.player && values["signer-chain-id"],
       "Expected --order-file, --player and --signer-chain-id",
     );
-    const rpc = localWorld
-      ? createLocalMarketRpc(values.rpc)
-      : createRpc(
-          values.rpc ||
-            process.env.BSC_RPC_URL ||
-            "https://bsc-rpc.publicnode.com",
-        );
+    const rpc = createRpc(values.rpc || RPC);
     console.log(
       JSON.stringify(
         await planCopiedMarket({
@@ -301,17 +296,15 @@ if (
           player: values.player,
           text: readFileSync(values["order-file"], "utf8"),
           signerChainId: Number(values["signer-chain-id"]),
-          localWorld,
         }),
         null,
         2,
       ),
     );
   } else {
+    bindRound(await loadRound());
     const [action, player, artifactId, amount, serial] = process.argv.slice(2);
-    const rpc = createRpc(
-      process.env.BSC_RPC_URL || "https://bsc-rpc.publicnode.com",
-    );
+    const rpc = createRpc(RPC);
     console.log(
       JSON.stringify(
         await planMarket({

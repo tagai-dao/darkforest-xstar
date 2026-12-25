@@ -237,20 +237,19 @@ function CarryToggle({
   artifact: Artifact;
 }) {
   const uiManager = useUIManager();
-  const account = useAccount(uiManager);
   // 事件只用来触发重绘；是否勾选一律直接读 uiManager 里存的值。
   // 之前用“最后一次事件”判断：别的星球发一次事件就会把这里冲成未勾选，
   // 重新挂载时（还没收到事件）也会显示成未勾选，而实际上神器还记着。
   useEmitterValue(uiManager.artifactSending$, undefined);
   const sendingHere = uiManager.getArtifactSending(planet.locationId);
   const armed = sendingHere?.id === artifact.id;
-  if (!sameAddress(planet.owner, account)) return null;
+  if (!uiManager.canLaunchFrom(planet)) return null;
   // 已损坏的神器不再显示“出发时携带”
   if (artifact.status === 5) return null;
 
   // 不能携带的两种情况：复选框置灰，悬浮时说明原因
   let blockedReason: string | undefined;
-  if (!sameAddress(planet.junkOwner, account)) {
+  if (!sameAddress(planet.junkOwner, planet.owner)) {
     // 垃圾配额没登记
     blockedReason = t("先登记垃圾配额，才能把神器拖走");
   } else if (artifact.status !== undefined && artifact.status >= 2) {
@@ -300,7 +299,6 @@ export function ArtifactUseActions({
   const uiManager = useUIManager();
   const direct = useBrowserMode();
   const pending = useBrowserPending();
-  const account = useAccount(uiManager);
   const [clock, setClock] = useState(() => readClock(uiManager));
   // 充能和飞行按墙上的秒往前走，每秒读一次当前 tick。
   useEffect(() => {
@@ -331,7 +329,7 @@ export function ArtifactUseActions({
     (choice) => choice.dataKind === "wormhole",
   );
   const targets = needsTarget
-    ? targetPlanets(uiManager, account, planet, isBomb)
+    ? targetPlanets(uiManager, planet, isBomb)
     : [];
   const [targetId, setTargetId] = useState<string | undefined>();
   const [pickingOnMap, setPickingOnMap] = useState(false);
@@ -339,11 +337,11 @@ export function ArtifactUseActions({
     targets.find((item) => item.locationId === targetId) ??
     (needsWormholeTarget && targetId ? undefined : targets[0]);
 
-  const junkOk = sameAddress(planet.junkOwner, account);
+  const junkOk = sameAddress(planet.junkOwner, planet.owner);
   const levelOk = artifactLevelFits(artifact, planet.planetLevel);
   const canPickOnMap =
     needsWormholeTarget &&
-    sameAddress(planet.owner, account) &&
+    uiManager.canLaunchFrom(planet) &&
     junkOk &&
     levelOk &&
     targets.length > 0;
@@ -397,7 +395,7 @@ export function ArtifactUseActions({
   const progressLabel =
     isBomb && progress?.label === "激活" ? t("飞行") : undefined;
 
-  if (!sameAddress(planet.owner, account)) return null;
+  if (!uiManager.canLaunchFrom(planet)) return null;
   if (choices.length === 0) {
     return (
       <Row>
@@ -466,7 +464,7 @@ export function ArtifactUseActions({
           )}
           {targets.map((item) => (
             <option key={item.locationId} value={item.locationId}>
-              {sameAddress(item.owner, account) ? t("自己的 ") : ""}
+              {sameAddress(item.owner, planet.owner) ? t("自己的 ") : ""}
               {formatCoord(item.location.coords.x)},{" "}
               {formatCoord(item.location.coords.y)} {getPlanetName(item)}
             </option>
@@ -652,7 +650,7 @@ function WithdrawArtifact({
 export function PlanetArtifactUse({ planet }: { planet: LocatablePlanet }) {
   const uiManager = useUIManager();
   const account = useAccount(uiManager);
-  if (!sameAddress(planet.owner, account)) return null;
+  if (!uiManager.canLaunchFrom(planet)) return null;
   if (planet.destroyed || planet.frozen) return null;
   const held = (planet.heldArtifactIds ?? [])
     .map((id) => uiManager.getArtifactWithId(id))
@@ -681,6 +679,7 @@ export function PlanetArtifactUse({ planet }: { planet: LocatablePlanet }) {
           )}
           {planet.planetType === PlanetType.TRADING_POST &&
             account &&
+            sameAddress(planet.owner, account) &&
             held.includes(artifact) && (
               <WithdrawArtifact
                 planet={planet}
@@ -706,13 +705,12 @@ function BombArtifactUse({
   artifact: Artifact;
 }) {
   const uiManager = useUIManager();
-  const account = useAccount(uiManager);
   return (
     <BombUseActions
       planet={planet}
       artifact={artifact}
-      junkOk={sameAddress(planet.junkOwner, account)}
-      targets={targetPlanets(uiManager, account, planet, true)}
+      junkOk={sameAddress(planet.junkOwner, planet.owner)}
+      targets={targetPlanets(uiManager, planet, true)}
       carry={<CarryToggle planet={planet} artifact={artifact} />}
     />
   );
@@ -721,18 +719,16 @@ function BombArtifactUse({
 // 虫洞只能连自己的星球。粉红炸弹再带上最近的 40 颗已知星球，方便选落点。
 function targetPlanets(
   uiManager: ReturnType<typeof useUIManager>,
-  account: string | undefined,
   source: LocatablePlanet,
   includeOthers: boolean,
 ): LocatablePlanet[] {
-  const owned = uiManager
-    .getAllOwnedPlanets()
-    .filter(
-      (item): item is LocatablePlanet =>
-        isLocatable(item) &&
-        sameAddress(item.owner, account) &&
-        item.locationId !== source.locationId,
-    );
+  // 虫洞目标是这颗星球主人名下的其他星球，公会代管时不能只看当前玩家自己的星球。
+  const owned = Array.from(uiManager.getGameManager().getAllPlanets()).filter(
+    (item): item is LocatablePlanet =>
+      isLocatable(item) &&
+      sameAddress(item.owner, source.owner) &&
+      item.locationId !== source.locationId,
+  );
   if (!includeOthers) {
     return owned.sort(
       ({ location: a }, { location: b }) =>

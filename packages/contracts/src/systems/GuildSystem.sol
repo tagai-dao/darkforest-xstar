@@ -16,7 +16,6 @@ import { IBaseWorld } from "@latticexyz/world/src/codegen/interfaces/IBaseWorld.
 import { AccessControl } from "@latticexyz/world/src/AccessControl.sol";
 import { SystemRegistry } from "@latticexyz/world/src/codegen/tables/SystemRegistry.sol";
 import { Balances } from "@latticexyz/world/src/codegen/tables/Balances.sol";
-import { PlayerWithdrawSilver } from "codegen/tables/PlayerWithdrawSilver.sol";
 import { GlobalStats } from "codegen/tables/GlobalStats.sol";
 
 contract GuildSystem is BaseSystem {
@@ -110,15 +109,14 @@ contract GuildSystem is BaseSystem {
   function _createGuild(uint256 guildId, address owner) internal returns (uint256 memberId) {
     memberId = (guildId << 16) | 1;
 
-    uint256 playerSilver = PlayerWithdrawSilver.get(owner);
-
+    // 创建时不带入会长已有分数，公会从 0 开始累计。
     GuildData memory guild = GuildData({
       status: GuildStatus.ACTIVE,
       rank: 1,
       number: 1,
       registry: 1,
       owner: uint24(memberId),
-      silver: playerSilver
+      silver: 0
     });
     Guild.set(uint8(guildId), guild);
 
@@ -152,10 +150,7 @@ contract GuildSystem is BaseSystem {
       revert GuildMemberLimitReached();
     }
 
-    uint256 playerSilver = PlayerWithdrawSilver.get(player);
-    uint256 guildSilver = guild.silver + playerSilver;
-    guild.silver = guildSilver;
-
+    // 入会不带入个人已有分数，之后只累计在会期间的新得分。
     memberId = (guildId << 16) | ++guild.registry;
     ++guild.number;
     Guild.set(uint8(guildId), guild);
@@ -179,10 +174,7 @@ contract GuildSystem is BaseSystem {
   }
 
   function _leaveGuild(uint256 guildId, uint256 memberId, address player) internal {
-    uint256 guildSilver = Guild.getSilver(uint8(guildId));
-    uint256 playerSilver = PlayerWithdrawSilver.get(player);
-    Guild.setSilver(uint8(guildId), guildSilver - playerSilver);
-
+    // 退会保留公会已累计的分数，也保留该玩家在本公会的累计贡献。
     Guild.setNumber(uint8(guildId), Guild.getNumber(uint8(guildId)) - 1);
     GuildMember.setLeftAt(uint24(memberId), uint64(DFUtils.getCurrentTick()));
     GuildHistory.setCurMemberId(player, 0);

@@ -1,0 +1,13 @@
+{
+  "origin": "https://starlinkdf.tagai.fun",
+  "chainId": 56,
+  "rpc": "https://bsc.publicnode.com",
+  "world": "0xfad1cddad97113e4c0335ff5a815955c21b2ddca",
+  "initialBlock": 135405573,
+  "gamePath": "/fad1cdda",
+  "gameUrl": "https://starlinkdf.tagai.fun/fad1cdda",
+  "docsUrl": "https://starlinkdf.tagai.fun/docs/overview",
+  "skillUrl": "https://starlinkdf.tagai.fun/skills/darkforest-punk-player/SKILL.md",
+  "roundUrl": "https://starlinkdf.tagai.fun/round.json",
+  "previousRounds": []
+}

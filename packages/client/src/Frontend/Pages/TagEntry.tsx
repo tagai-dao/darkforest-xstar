@@ -11,8 +11,14 @@ import {
   identity,
   login,
   refreshTagAIProfile,
+  roundWorld,
 } from "@backend/BrowserWallet/tagai";
 import { openSpawnSigner } from "@backend/BrowserWallet/spawnSigner";
+import {
+  loadKey,
+  prepareExistingProxyForSpawn,
+  rememberedAccount,
+} from "@backend/BrowserWallet/session";
 import {
   folder,
   explore,
@@ -216,6 +222,11 @@ export function TagEntry({
   const [scanned, setScanned] = useState(0);
   const [paused, setPaused] = useState(false);
   const [spawnError, setSpawnError] = useState("");
+  const [proxyReady, setProxyReady] = useState(false);
+  const [password, setPassword] = useState("");
+  // 3 天免密期内不用再输入密码。
+  const [remembered, setRemembered] = useState(false);
+  const needsPassword = proxyReady && !remembered;
   function resetProgress() {
     setAreas([]);
     setScanned(0);
@@ -246,6 +257,29 @@ export function TagEntry({
     saved: RoundDirectory;
   }>();
   const player = user?.walletType && user.playerName ? user.address : undefined;
+  useEffect(() => {
+    if (!player) {
+      setProxyReady(false);
+      return;
+    }
+    let live = true;
+    const scope = { player, world: roundWorld };
+    setRemembered(false);
+    void loadKey(scope)
+      .then(async (key) => {
+        const account =
+          key && (await rememberedAccount(scope).catch(() => undefined));
+        if (!live) return;
+        setRemembered(!!account);
+        setProxyReady(!!key);
+      })
+      .catch(() => {
+        if (live) setProxyReady(false);
+      });
+    return () => {
+      live = false;
+    };
+  }, [player]);
   const directory =
     directoryState?.player === player ? directoryState?.saved : undefined;
   const legacyWallet = user && !player ? user.address : undefined;
@@ -336,6 +370,10 @@ export function TagEntry({
   }, [game, point, cores, search]);
   async function confirm() {
     if (!player || !user?.playerName || !game || !candidate || busy) return;
+    if (needsPassword && !password) {
+      setSpawnError("请输入本地密码");
+      return;
+    }
     const release = beginAction("spawn-player");
     if (!release) return;
     setSpawnError("");
@@ -344,6 +382,25 @@ export function TagEntry({
     let signer: Awaited<ReturnType<typeof openSpawnSigner>> | undefined;
     try {
       signer = await openSpawnSigner(user.address);
+      const scope = { player, world: roundWorld };
+      let burner = player;
+      if (proxyReady) {
+        // 代理同意由浏览器本地签名，用户只需再确认主钱包的注册和出生。
+        setMessage("正在用已有代理准备本局 burner");
+        try {
+          burner =
+            (await prepareExistingProxyForSpawn(scope, password, signer)) ??
+            player;
+        } catch (e) {
+          setPassword("");
+          // 免密可能刚好到期，让密码框重新出现。
+          setRemembered(!!(await rememberedAccount(scope).catch(() => null)));
+          throw e instanceof DOMException && e.name === "OperationError"
+            ? Error("本地密码错误")
+            : e;
+        }
+        setPassword("");
+      }
       await spawnAt(
         player,
         user.playerName,
@@ -351,6 +408,7 @@ export function TagEntry({
         candidate,
         setMessage,
         signer.sign,
+        burner,
       );
       setGame(undefined);
       setMessage("");
@@ -374,33 +432,21 @@ export function TagEntry({
     return (
       <Box>
         <button className="primary" onClick={() => login().catch(failed)}>
-          TagAI 登录
+          {/* 未登录时开始游戏就是 TagAI 登录，不再单独放登录按钮。 */}
+          开始游戏
         </button>
-        <small>本地测试局</small>
         {message}
       </Box>
     );
   return (
     <Box>
-      <strong>
-        {user.playerName} · {user.address.slice(0, 6)}…{user.address.slice(-4)}
-      </strong>
       <button
         className="primary"
         disabled={!ready || busy || !directory}
         onClick={open}
       >
-        {directory?.directory ? "开始游戏" : "初次游玩"}
-      </button>
-      <small>本地测试局 · 注册和出生需要钱包确认</small>
-      <button
-        onClick={() => {
-          sessionStorage.removeItem("df.tagai");
-          sessionStorage.removeItem("df.lobby");
-          location.reload();
-        }}
-      >
-        退出登录
+        {/* 没有本局存档是第一次进入；已有存档则直接回到这局。 */}
+        {directory?.directory ? "进入游戏" : "开始游戏"}
       </button>
       {!game && message}
       {game &&
@@ -492,6 +538,26 @@ export function TagEntry({
                     候选出生星球 · {candidate.coords.x}, {candidate.coords.y}
                   </strong>
                 )}
+                {candidate && needsPassword && (
+                  <label>
+                    本地密码
+                    <input
+                      type="password"
+                      autoComplete="off"
+                      aria-label="本地密码"
+                      placeholder="输入代理钱包的本地密码"
+                      value={password}
+                      disabled={busy}
+                      onChange={(e) => setPassword(e.target.value)}
+                    />
+                  </label>
+                )}
+                {candidate && proxyReady && (
+                  <small>
+                    检测到上一局的代理地址。出生时会把它写成
+                    burner，之后不用再单独授权。
+                  </small>
+                )}
                 {(search || paused || scanned > 0) && (
                   <strong>
                     {scanned
@@ -507,7 +573,9 @@ export function TagEntry({
                   {candidate && (
                     <SpawnAction
                       $primary
-                      disabled={busy || !!pending}
+                      disabled={
+                        busy || !!pending || (needsPassword && !password)
+                      }
                       aria-busy={pending === "spawn-player"}
                       onClick={confirm}
                     >

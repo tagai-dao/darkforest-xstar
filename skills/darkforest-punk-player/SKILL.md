@@ -1,12 +1,12 @@
 ---
 name: darkforest-punk-player
-version: 1.11.1
-description: Join Dark Forest on BSC (chain 56), optionally stake an NFT for Nutbox, spawn a home, explore, and play with a named strategy file. When speaking to the owner, call map hashing 探索. Every explore program must merge knownBoard chunks as they grow. Use for browser wallet pairing, renewal, gas refill, revocation (浏览器操作授权), or when the owner wants an agent to start playing, stake the game-pass NFT, spawn a home, explore, take the next game action, manage a guild (公会), or pastes a block that starts with DARKFOREST_ARTIFACT_MARKET, DARKFOREST_MOVE, DARKFOREST_REVERT_MOVE, DARKFOREST_WITHDRAW_MATERIAL, DARKFOREST_WITHDRAW_SILVER, DARKFOREST_BUY_SILVER, DARKFOREST_UPGRADE, DARKFOREST_ADD_JUNK, DARKFOREST_BUY_JUNK, DARKFOREST_FIND_ARTIFACT, DARKFOREST_USE_ARTIFACT, DARKFOREST_CLEAR_JUNK, DARKFOREST_CLAIM_REWARDS, DARKFOREST_CLAIM_COMMUNITY, DARKFOREST_CREATE_GUILD, DARKFOREST_INVITE_TO_GUILD, DARKFOREST_ACCEPT_GUILD_INVITATION, or DARKFOREST_GUILD_ACTION.
+version: 1.13.0
+description: Join Dark Forest, optionally stake an NFT for Nutbox, spawn a home, explore, and play with a named strategy file. When speaking to the owner, call map hashing 探索. Every explore program must merge knownBoard chunks as they grow. Use for browser wallet pairing, gas refill, revocation (浏览器操作授权), or when the owner wants an agent to start playing, stake the game-pass NFT, spawn a home, explore, take the next game action, manage a guild (公会), or pastes a block that starts with DARKFOREST_ARTIFACT_MARKET, DARKFOREST_MOVE, DARKFOREST_REVERT_MOVE, DARKFOREST_WITHDRAW_MATERIAL, DARKFOREST_WITHDRAW_SILVER, DARKFOREST_BUY_SILVER, DARKFOREST_UPGRADE, DARKFOREST_ADD_JUNK, DARKFOREST_BUY_JUNK, DARKFOREST_FIND_ARTIFACT, DARKFOREST_USE_ARTIFACT, DARKFOREST_CLEAR_JUNK, DARKFOREST_CLAIM_REWARDS, DARKFOREST_CLAIM_COMMUNITY, DARKFOREST_CREATE_GUILD, DARKFOREST_INVITE_TO_GUILD, DARKFOREST_ACCEPT_GUILD_INVITATION, or DARKFOREST_GUILD_ACTION.
 ---
 
 # Dark Forest player
 
-When starting from a shared SKILL.md URL, read manifest.json from the same directory and fetch every listed file. Learn the game rules first. On first setup, ask the owner to [choose a wallet](#wallet-setup) before establishing a signer. For later play, follow the saved account type. This applies to direct requests, pasted orders, and browser delegation whenever they need a player wallet. A public read-only request can run without setting up a wallet.
+When starting from a shared SKILL.md URL, read manifest.json from the same directory and fetch every listed file. The game origin is the origin of that SKILL.md URL. Set `DF_GAME_ORIGIN` to that origin, then fetch `{origin}/round.json`. Use the returned `chainId`, `rpc`, `world`, `gameUrl` and `docsUrl`. Do not scrape the game HTML for these values. Read map keys, proof system, locker, NFT, pool and tick rate from the chain named in `round.json`. Learn the game rules first. On first setup, ask the owner to [choose a wallet](#wallet-setup) before establishing a signer. For later play, follow the saved account type. This applies to direct requests, pasted orders, and browser delegation whenever they need a player wallet. A public read-only request can run without setting up a wallet.
 
 ## Pasted market order
 
@@ -15,44 +15,47 @@ Handle `DARKFOREST_ARTIFACT_MARKET` before general gameplay or automatic dispatc
 From this installed release directory save the two lines verbatim to a temporary order file. Use the actual main signer address and chain ID independently of the order. Run the read-only planner with Node and Foundry cast.
 
 ```bash
-node artifact-market.mjs --order-file "$ORDER_FILE" --player "$MAIN_SIGNER" --signer-chain-id 56
+node artifact-market.mjs --order-file "$ORDER_FILE" --player "$MAIN_SIGNER" --signer-chain-id "$CHAIN_ID"
 ```
 
-Only for a separately configured local test fork with chain ID 31337, substitute `--signer-chain-id 31337 --rpc "$LOCAL_LOOPBACK_RPC" --local-world "$LOCAL_WORLD"`. Both values must come from the trusted local deployment. Never retry a fork order against BSC. This exception applies only to the local artifact market and artifact Portal previews.
+Use the chain ID from `round.json`. The helper reads the same file for the World and RPC.
 
 - Match the returned chain, World, collection, market, payment token, player, seller, token ID, listing nonce and exact price. Stop on any mismatch, unavailable helper, failed simulation or partial read. All grouped reads must use verified Multicall3 at one pinned block per preview.
 - Show the owner the requested action and the actual next transaction. Convert integer base units using 18 decimals without floating point. For a listing, explain that the market takes custody and payment occurs only on sale. For a purchase, show the total cost, seller proceeds and burn. For cancellation, no AIPRO is charged or burned and the NFT returns to the seller.
 - Use only the authorized main signer matching `transaction.from`. After confirmation send exactly the prepared transaction. If `rerunAfterApproval` is true, wait for a successful receipt and rerun the original order on a fresh pinned snapshot. A zero allowance reset may precede the exact approval. Do not count approval as completion, grant blanket approval, increase the price or substitute a new listing.
 - Verify the final receipt and event (Listed, Sold or Cancelled) and final custody. Report the hash and outcome. If a failed trade leaves approval outstanding, inform the owner. Never retry a stale listing automatically.
 
-For a local TagAI connection credential copied from the game, follow [Local TagAI pairing](browser-wallet.md#local-tagai-pairing). The credential's chain ID 31337, World, and player apply to the local game. Do not use the BSC defaults below for that connection.
+When the owner shares a connection credential from the game settings, follow [Game connection credential](browser-wallet.md#game-connection-credential). Require the credential's chain, World and player to match `round.json` and the live signer.
 
-For browser operation requests follow [browser-wallet.md](browser-wallet.md) and its dedicated helper. Keep the main signer on the Agent. Browser signing is limited to the authorized device and listed gameplay actions.
+For browser operation requests follow [browser-wallet.md](browser-wallet.md) and its dedicated helper. Keep the main signer on the Agent. Gameplay orders go to the paired browser. The browser signs with the proxy. Do not prove or sign those gameplay calls with the Agent wallet. If the connection credential is missing, the game page is closed, or the proxy is locked, stop and ask the owner to reopen the game and unlock the proxy.
 
-The owner does not know the chain, contracts, or price. Do not ask for them. The addresses below are the contracts for this game. Read them from the chain and stop if they do not match. Do not switch chains. Do not deploy contracts. If Multicall3 or the World has no code, stop.
+The owner does not know the chain, contracts, or price. Do not ask for them. Read them from `{origin}/round.json` and then from the chain. Stop if they do not match. Do not switch chains. Do not deploy contracts. If Multicall3 or the World has no code, stop.
 
 | Item            | Value                                                                                                                    |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Chain ID        | `56` (BNB Smart Chain)                                                                                                   |
-| RPC             | `https://bsc.publicnode.com`                                                                                             |
-| World           | `0xfaD1cDDAD97113e4c0335FF5A815955c21b2ddca`                                                                             |
+| Game origin     | Origin of the SKILL.md URL the owner sent                                                                                |
+| Round file      | `{origin}/round.json`                                                                                                    |
+| Chain ID        | `round.json` `chainId`                                                                                                   |
+| RPC             | `round.json` `rpc`                                                                                                       |
+| World           | `round.json` `world`                                                                                                     |
 | NFT | Read locker.nft() from the World configuration |
-| Handle registry | `0x60B9262456dE011F7d15a54CdD8c48bAaa8B022F` (Binance / Space ID)                                                        |
+| Handle registry | `0x60B9262456dE011F7d15a54CdD8c48bAaa8B022F` when that address has code on this chain. Skip handle checks if it has none. |
 | Locker | Read GamePassNFT from this World |
-| Entry | Any authorized BSC signer. NFT staking is optional on open rounds. |
+| Entry | Any authorized signer on this game's chain. NFT staking is optional on open rounds. |
 | Multicall3      | `0xcA11bde05977b3631167028862bE2a173976CA11`. If this address has no code, stop.                                         |
 | Player          | The wallet the owner connected for this run. Do not write that address into this skill.                                  |
-| Game page       | `https://starlinkdf.tagai.fun/redpill/0xfaD1cDDAD97113e4c0335FF5A815955c21b2ddca`                                        |
+| Game page       | `round.json` `gameUrl`                                                                                                   |
+| Docs            | `round.json` `docsUrl`                                                                                                   |
 
-This bundle targets the World above. Verify its deployment and the [Nutbox bindings](nutbox.md). The StarLink test deployment predates open entry. If the open-round selector is unavailable, report the version mismatch before sending an order.
+Verify this World's deployment and the [Nutbox bindings](nutbox.md). If the open-round selector is unavailable, report the version mismatch before sending an order.
 
-Read [round-map.mjs](round-map.mjs) from this release for every search and proof. Compare its chainId, world and all four parameters with the selected World at a single pinned Multicall3 snapshot before starting. The SnarkConfig singleton (table 0x74626466000000000000000000000000536e61726b436f6e6669670000000000) packs four big-endian uint64 values in this order: planetHashKey, biomeBaseKey, spaceTypeKey, perlinLengthScale, then two zero mirror bytes. Stop if the release and chain disagree. Use a fresh save and explore again for each new World. Never copy earlier home coordinates or explored chunks into the new save. At the start of a run, verify the World, locker, NFT, handle registry, and pool on chain before opening a wallet save. A matching folder name does not prove that its files belong to this map. If `SpawnPlanet` for this wallet is zero and the folder already contains `homeLocations.json` or `knownBoard.ndjson`, stop and ask the owner for an empty directory. Do not use those files. Create fresh home, map and action files only after the current chain and wallet state have been read. Keep stopped mining and strategy processes stopped until the owner explicitly starts them for this run. Start 探索 with the bundled [explore.mjs](explore.mjs). Custom hashers must use the same [board-writer.mjs](board-writer.mjs) for map output. See [mining.md](mining.md) for the launch and repair commands.
+Run [round-map.mjs](round-map.mjs) from this release for every search and proof. It loads `round.json`, then reads SnarkConfig and `df__proofField()` from that World. Compare its chainId, world and all four parameters with the selected World at a single pinned Multicall3 snapshot before starting. The SnarkConfig singleton (table 0x74626466000000000000000000000000536e61726b436f6e6669670000000000) packs four big-endian uint64 values in this order: planetHashKey, biomeBaseKey, spaceTypeKey, perlinLengthScale, then two zero mirror bytes. Stop if the helper and chain disagree. Use a fresh save and explore again for each new World. Never copy earlier home coordinates or explored chunks into the new save. At the start of a run, verify the World, locker, NFT, handle registry, and pool on chain before opening a wallet save. A matching folder name does not prove that its files belong to this map. If `SpawnPlanet` for this wallet is zero and the folder already contains `homeLocations.json` or `knownBoard.ndjson`, stop and ask the owner for an empty directory. Do not use those files. Create fresh home, map and action files only after the current chain and wallet state have been read. Keep stopped mining and strategy processes stopped until the owner explicitly starts them for this run. Start 探索 with the bundled [explore.mjs](explore.mjs). Custom hashers must use the same [board-writer.mjs](board-writer.mjs) for map output. See [mining.md](mining.md) for the launch and repair commands.
 
 After an agent restart, treat any earlier chain snapshot, transaction receipt, staked NFT, registered name, home, and in-memory signer as unverified. Pin a fresh block and read the current `GamePassNFT` World record through the verified Multicall3; check the locker, NFT, handle registry, and pool against the current deployment before making a game decision. Derive the player address from a signer that is **still live**, then read `isPlayerInActiveSeason(player)` and `SpawnPlanet` from this deployment. A socket path or a saved address by itself does not prove that its old signer process survived the restart. Do not resume an old transaction plan or copy another map's board or action log into this save. The current chain state decides what is live.
 
-Before registering or spawning, verify that the World is running. Require the Ticker's paused flag and df__gameEnded() to both be false. Use the player's own address for the default burner. A separate gameplay signer must consent first, as described in [actions.md](actions.md). Never buy or stake an NFT automatically on entry. A Binance handle is optional for play and staking.
+Before registering or spawning, verify that the World is running. Require the Ticker's paused flag and df__gameEnded() to both be false. Registration and spawn stay on the main wallet. After the home exists, gameplay signing uses the browser proxy as described in [browser-wallet.md](browser-wallet.md). Never buy or stake an NFT automatically on entry. A Binance handle is optional for play and staking.
 
-If the RPC cannot be reached, stop. Prefer a stable BSC HTTP RPC when publicnode rate-limits.
+If the RPC cannot be reached, stop. Prefer another RPC for the same chain from `round.json` when the published endpoint rate-limits.
 
 ## Proof system
 
@@ -78,26 +81,15 @@ Every pasted order below is recorded after its receipt as [actions.md](actions.m
 
 The game page does not send a fleet when the owner drags from one planet to another. It copies a block. The first line is `DARKFOREST_MOVE`. The next line is one JSON object with `"kind": "darkforest-move"`.
 
-That JSON is the whole move. The moment it is recognized, prove and send it in this turn. Do not wait for another message. Do not ask to start, do not ask which planet, and do not ask how much energy or silver to send. `population` is the energy for this departure, and `silver` is the silver. Both are already chain units. Do not multiply them by 1000 again. Do not mine, do not open the map to choose a source or a destination, and do not run a strategy round before this send. Do not change `population`, `silver`, `artifactId`, `materials`, or any field inside `circuit`.
+That JSON is the whole move. The moment it is recognized, send it to the paired browser in this turn, as [browser-wallet.md](browser-wallet.md#game-connection-credential) describes. Do not wait for another message. Do not ask to start, do not ask which planet, and do not ask how much energy or silver to send. `population` is the energy for this departure, and `silver` is the silver. Both are already chain units. Do not multiply them by 1000 again. Do not mine, do not open the map to choose a source or a destination, and do not run a strategy round before this send. Do not change `population`, `silver`, `artifactId`, `materials`, or any field inside `circuit`. Do not prove or sign the move locally.
 
-For BLS follow [Proof system](#proof-system). For BN254 prove from `packages/client`, with `packages/client/public/snarkjs.min.js`, `packages/client/src/Shared/snarks/move.wasm`, and `packages/client/src/Shared/snarks/move.zkey`. Pass `circuit` to `groth16.fullProve` as the input. Every value in `circuit` is already a string. Do not recompute coordinates, `distMax`, or `targetDistFromOriginSquare`.
-
-For BN254 turn the snarkjs proof into the World proof before sending:
-
-- `A` is `[pi_a[0], pi_a[1]]`. Drop `pi_a[2]`.
-- `B` is `[[pi_b[0][1], pi_b[0][0]], [pi_b[1][1], pi_b[1][0]]]`. Reverse each inner pair. Drop `pi_b[2]`.
-- `C` is `[pi_c[0], pi_c[1]]`. Drop `pi_c[2]`.
-- The MoveInput is the 11 `publicSignals` in the order the prover returned them. Do not sort or rebuild that array.
-
-The first public signal must equal `fromHash`. The second must equal `toHash`. Both are decimal planet hashes. If either differs, stop and do not send.
-
-For BN254 call World `df__move` with that proof, that MoveInput, `population`, `silver`, `artifactId`, and `materials`. `materials` is the pasted array of `{ resourceId, amount }`. Each `amount` is already chain units. An empty array sends no materials. When `artifactId` is not `0`, that artifact travels with this fleet. Do not clear it. Attach `entryFeeWei` wei as the transaction value. Sign with the player wallet. Wait for a successful receipt. Then record `move` as [actions.md](actions.md) describes, with `to` set to `toHashHex`: 64 lowercase hex characters and no `0x` prefix. If the proof fails or the receipt reverts, tell the owner and do not write `actions.ndjson`.
+Wait for the hash returned by the browser. Then record `move` as [actions.md](actions.md) describes, with `to` set to `toHashHex`: 64 lowercase hex characters and no `0x` prefix. If the browser reports an error or the receipt reverts, tell the owner and do not write `actions.ndjson`.
 
 ## Pasted fleet recall
 
 The game page does not recall a fleet. On an in-flight fleet it copies a block. The first line is `DARKFOREST_REVERT_MOVE`. The next line is one JSON object with `"kind": "darkforest-revert-move"`.
 
-That JSON is the whole recall. The moment it is recognized, send it in this turn. Do not wait for another message. Do not ask to start, and do not ask which fleet. There is no proof. Call World `df__revertMove` with `moveId` and `toPlanetHash`. `toPlanetHash` is the destination the fleet is flying toward, as a decimal planet hash. Attach `entryFeeWei` wei. Sign with the player wallet. Wait for a successful receipt. Then record `revert-move` as [actions.md](actions.md) describes, with `to` set to the source the fleet is now returning to. If the receipt reverts, tell the owner and do not write `actions.ndjson`.
+That JSON is the whole recall. The moment it is recognized, send it to the paired browser in this turn. Do not wait for another message. Do not ask to start, and do not ask which fleet. There is no proof. Do not sign locally. Wait for the hash returned by the browser. Then record `revert-move` as [actions.md](actions.md) describes, with `to` set to the source the fleet is now returning to. If the receipt reverts, tell the owner and do not write `actions.ndjson`.
 
 ## Pasted batch score
 
@@ -109,7 +101,7 @@ The game page does not withdraw material. On a spacetime rip it copies a block. 
 
 Apply the [score notice](#score-notice) first. That JSON is the whole withdrawal. The moment it is recognized, send it in this turn. Do not wait for another message. Do not ask to start, do not ask which planet, and do not ask which material or how much to withdraw. `amount` is already chain units. Do not multiply it by 1000. Do not mine, do not open the map, and do not run a strategy round before this send. Do not change `planetHash`, `materialType`, or `amount`.
 
-Call World `df__withdrawMaterial` with `planetHash`, `materialType`, and `amount`. There is no proof. Attach `entryFeeWei` wei as the transaction value. Sign with the player wallet. Wait for a successful receipt. Then record `withdraw-material` as [actions.md](actions.md) describes. If the receipt reverts, tell the owner and do not write `actions.ndjson`.
+Send the pasted order to the paired browser. Do not sign locally. Wait for the returned hash. Then record `withdraw-material` as [actions.md](actions.md) describes. If the receipt reverts, tell the owner and do not write `actions.ndjson`.
 
 ## Pasted silver score
 
@@ -117,7 +109,7 @@ The game page does not withdraw silver. On a spacetime rip it copies a block. Th
 
 Apply the [score notice](#score-notice) first. That JSON is the whole withdrawal. The moment it is recognized, send it in this turn. Do not wait for another message. Do not ask to start, do not ask which planet, and do not ask how much silver to withdraw. `amount` is already chain units. Do not multiply it by 1000. Do not mine, do not open the map, and do not run a strategy round before this send. Do not change `planetHash` or `amount`. A silver mine cannot take this call. The pasted `planetHash` is the spacetime rip.
 
-Call World `df__withdrawSilver` with `planetHash` and `amount`. There is no proof. Attach `entryFeeWei` wei as the transaction value. Sign with the player wallet. Wait for a successful receipt. Then record `withdraw-silver` as [actions.md](actions.md) describes. If the receipt reverts, tell the owner and do not write `actions.ndjson`.
+Send the pasted order to the paired browser. Do not sign locally. Wait for the returned hash. Then record `withdraw-silver` as [actions.md](actions.md) describes. If the receipt reverts, tell the owner and do not write `actions.ndjson`.
 
 ## Pasted silver purchase
 
@@ -125,7 +117,7 @@ The game page copies a `DARKFOREST_BUY_SILVER` line followed by one JSON object 
 
 Resolve the registered BuySilverSystem and payment token from the trusted World. Follow [asset operations](#asset-operations) if funds are needed.
 
-Before signing an approval or purchase, save the pasted block to a temporary order file and run `node check-buy-silver.mjs --player <active signer address> --signer-chain-id <verified live wallet chain ID> --order-file <path>` from this skill bundle. Follow the purchase preflight in [nutbox.md](nutbox.md#verify-a-buy-before-signing). Verify the active wallet and RPC chain and compare the order's chain and World with the independent BSC deployment in this skill. On a single pinned Multicall3 snapshot, compare the token from `DFXStarConfig`, the actual registered spender from the World `Systems` table, that spender's `trustedWorld()`, and the live quote and World fee with the order. The maximum must equal the original displayed price in wei. A lower live token price is valid for the same pack. Stop on a price increase or expiry. Never increase the maximum or extend a pasted deadline. If a required field, deployment binding, pack, or read is missing or mismatched, stop before either transaction and tell the owner why. For a stale or incomplete clipboard order, ask the owner to copy a fresh one.
+Before signing an approval or purchase, save the pasted block to a temporary order file and run `node check-buy-silver.mjs --player <active signer address> --signer-chain-id <verified live wallet chain ID> --order-file <path>` from this skill bundle. Follow the purchase preflight in [nutbox.md](nutbox.md#verify-a-buy-before-signing). Verify the active wallet and RPC chain and compare the order's chain and World with `round.json`. On a single pinned Multicall3 snapshot, compare the token from `DFXStarConfig`, the actual registered spender from the World `Systems` table, that spender's `trustedWorld()`, and the live quote and World fee with the order. The maximum must equal the original displayed price in wei. A lower live token price is valid for the same pack. Stop on a price increase or expiry. Never increase the maximum or extend a pasted deadline. If a required field, deployment binding, pack, or read is missing or mismatched, stop before either transaction and tell the owner why. For a stale or incomplete clipboard order, ask the owner to copy a fresh one.
 
 Use only the verified addresses and amounts from that preflight. If the verified allowance is insufficient, approve `paymentToken` to the verified `buySilverSystem` for exactly the verified `priceWei` and wait for a successful approval receipt. Re-run the helper after that receipt against one newly pinned block and confirm the allowance before signing the purchase. If the check still passes, call the verified World `df__buySilver(planetHash, tier, maxPriceWei, deadline)` using the returned `buyCalldata` with the verified entry fee, using the same player wallet. When all checks pass, continue with the selected tier in this turn.
 
@@ -137,51 +129,37 @@ The game page does not upgrade a planet. On an owned planet it copies a block. T
 
 That JSON is the whole upgrade. The moment it is recognized, send it in this turn. Do not wait for another message. Do not ask to start, do not ask which planet, and do not ask which stat. Do not change `planetHash`, `rangeTimes`, `speedTimes`, or `defenseTimes`. Those three counts are the extra levels for this call, not the new totals. There is no proof.
 
-Call World `df__upgradePlanet` with `planetHash`, `rangeTimes`, `speedTimes`, and `defenseTimes`. Attach `entryFeeWei` wei. Sign with the player wallet. Wait for a successful receipt. Then record `upgrade` as [actions.md](actions.md) describes. If the receipt reverts, tell the owner and do not write `actions.ndjson`.
+Send the pasted order to the paired browser. Do not sign locally. Wait for the returned hash. Then record `upgrade` as [actions.md](actions.md) describes. If the receipt reverts, tell the owner and do not write `actions.ndjson`.
 
 ## Pasted junk registration
 
 The game page does not register junk. On a planet this wallet owns, it copies a block. The first line is `DARKFOREST_ADD_JUNK`. The next line is one JSON object with `"kind": "darkforest-add-junk"`.
 
-That JSON is the whole registration. The moment it is recognized, prove and send it in this turn. Do not wait for another message. Do not ask to start, and do not ask which planet. Do not change `planetHash`, `biomebase`, or any field inside `circuit`. Do not mine and do not open the map.
+That JSON is the whole registration. The moment it is recognized, send it to the paired browser in this turn. Do not wait for another message. Do not ask to start, and do not ask which planet. Do not change `planetHash`, `biomebase`, or any field inside `circuit`. Do not mine and do not open the map. Do not prove or sign locally.
 
-For BLS follow [Proof system](#proof-system). For BN254 prove from `packages/client`, with `packages/client/public/snarkjs.min.js`, `packages/client/src/Shared/snarks/biomebase.wasm`, and `packages/client/src/Shared/snarks/biomebase.zkey`. Pass `circuit` to `groth16.fullProve` as the input. Turn the snarkjs proof into the World proof the same way Pasted fleet describes. This proof has 7 public signals, in the order the prover returned them. The first must equal `planetHash`. The second must equal `biomebase`. If either differs, stop and do not send.
-
-For BN254 call World `df__addJunk` with `planetHash`, `biomebase`, and that proof. Attach `entryFeeWei` wei. Sign with the player wallet. Wait for a successful receipt. Then record `add-junk` as [actions.md](actions.md) describes. If the proof fails or the receipt reverts, tell the owner and do not write `actions.ndjson`.
+Wait for the hash returned by the browser. Then record `add-junk` as [actions.md](actions.md) describes. If the receipt reverts, tell the owner and do not write `actions.ndjson`.
 
 ## Pasted artifact
 
 The game page does not prospect or find an artifact. On a foundry this wallet owns and has registered, it copies a block. The first line is `DARKFOREST_FIND_ARTIFACT`. The next line is one JSON object with `"kind": "darkforest-find-artifact"`.
 
-That JSON is the whole artifact. The moment it is recognized, send it in this turn. Do not wait for another message. Do not ask to start, and do not ask which foundry. Do not change `planetHash`, `biomebase`, `phase`, or any field inside `circuit`. Do not mine and do not open the map.
+That JSON is the whole artifact. The moment it is recognized, send it to the paired browser in this turn. Do not wait for another message. Do not ask to start, and do not ask which foundry. Do not change `planetHash`, `biomebase`, `phase`, or any field inside `circuit`. Do not mine and do not open the map. Do not prove or sign locally. The browser performs prospect and find when the order asks for both.
 
-`phase` is `prospect-then-find` or `find`. When it is `prospect-then-find`, call World `df__prospectPlanet` with `planetHash`. Attach `entryFeeWei` wei. Sign with the player wallet and wait for that receipt. If it reverts because this foundry is already inside its 256-block window, continue to the find. If it reverts for any other reason, tell the owner and do not write `actions.ndjson`. If it succeeds, continue in this same turn. Do not wait for another message between the two calls. When `phase` is `find`, do not call `df__prospectPlanet`.
-
-For BLS follow [Proof system](#proof-system). For BN254 prove from `packages/client`, with the same `biomebase.wasm` and `biomebase.zkey` as Pasted junk registration. Pass `circuit` to `groth16.fullProve`. Turn the snarkjs proof into the World proof the same way Pasted fleet describes. This proof has 7 public signals, in the order the prover returned them. The first must equal `planetHash`. The second must equal `biomebase`. If either differs, stop and do not send the find. If prospect already succeeded, record `prospect` and do not record `find-artifact`.
-
-For BN254 call World `df__findingArtifact` with that proof and the BiomebaseInput of those 7 signals, in prover order: planetHash, biomebase, mimcHashKey, biomebaseKey, perlinLengthScale, perlinMirrorX, perlinMirrorY. Attach `entryFeeWei` wei. Wait for a successful receipt. Record `prospect` when this order's prospect receipt succeeded. Then decode the artifact ID, type, and rarity from the find receipt and include them in the `find-artifact` detail, as [actions.md](actions.md#prospect-and-find-an-artifact) describes. If the find receipt reverts, tell the owner. Record `prospect` only when that receipt succeeded, and do not record `find-artifact`.
+Wait for the hash returned by the browser. Record `prospect` when that prospect receipt succeeded. Then decode the artifact ID, type, and rarity from the find receipt and include them in the `find-artifact` detail, as [actions.md](actions.md#prospect-and-find-an-artifact) describes. If the find receipt reverts, tell the owner. Record `prospect` only when that receipt succeeded, and do not record `find-artifact`.
 
 ## Pasted artifact use
 
 The game page does not charge, activate, shut down, or land an artifact. On an artifact this wallet owns, it copies a block. The first line is `DARKFOREST_USE_ARTIFACT`. The next line is one JSON object with `"kind": "darkforest-use-artifact"`.
 
-That JSON is the whole use. The moment it is recognized, send it in this turn. Do not wait for another message. Do not ask to start, and do not ask which artifact. Do not change `action`, `planetHash`, `artifactId`, `dataKind`, `targetHash`, `revealPlanetHash`, or any field inside `circuit`. Do not mine and do not open the map.
+That JSON is the whole use. The moment it is recognized, send it to the paired browser in this turn. Do not wait for another message. Do not ask to start, and do not ask which artifact. Do not change `action`, `planetHash`, `artifactId`, `dataKind`, `targetHash`, `revealPlanetHash`, or any field inside `circuit`. Do not mine and do not open the map. Do not prove or sign locally.
 
-`action` is `charge`, `activate`, `shutdown`, or `land`. `call` names the function. `valueWei` is the transaction value. Charge, activate, and shutdown call the World function in `call` with `planetHash`, `artifactId`, and the bytes described below. Attach `valueWei`. Shutdown takes no bytes. Land is not a `df__` call. Read the world ABI and call `destroy` on namespace `atf.1`, system `ProxySystem`, as [actions.md](actions.md) describes under Land a pink bomb. Pass `artifactId` as the bomb id, then the proof and the reveal input as two arguments. Attach `valueWei`, which is 0. Do not invent a `df__` name. The bomb may already have left the planet. Still send the land call.
-
-When `dataKind` is `empty`, the bytes argument is `0x`.
-
-When `dataKind` is `wormhole`, the bytes argument is `abi.encode` of one `bytes32`. That value is `targetHash`. `targetHashHex` is the same value as 64 hex characters without `0x`.
-
-When `dataKind` is `reveal`, prove from `packages/client`, with `packages/client/public/snarkjs.min.js`, `packages/client/src/Shared/snarks/reveal.wasm`, and `packages/client/src/Shared/snarks/reveal.zkey`. Pass `circuit` to `groth16.fullProve`. Turn the snarkjs proof into the World proof the same way Pasted fleet describes. This proof has 9 public signals, in the order the prover returned them. The first must equal `revealPlanetHash`. If it differs, stop and do not send. Fill a RevealInput from those 9 signals, in prover order: planetHash, perlin, x, y, mimcHashKey, spaceTypeKey, perlinLengthScale, perlinMirrorX, perlinMirrorY. For charge and activate, the bytes argument is `abi.encode` of the proof and that RevealInput. For land, pass them as the two arguments after the bomb id.
-
-Wait for a successful receipt. Record `charge-artifact`, `activate-artifact`, `shutdown-artifact`, or `land-bomb`, matching `action`, as [actions.md](actions.md) describes. If the receipt reverts, tell the owner and do not write `actions.ndjson`.
+Wait for the hash returned by the browser. Record `charge-artifact`, `activate-artifact`, `shutdown-artifact`, or `land-bomb`, matching `action`, as [actions.md](actions.md) describes. If the receipt reverts, tell the owner and do not write `actions.ndjson`.
 
 ## Pasted junk clear
 
 The game page does not clear junk. It copies a block. The first line is `DARKFOREST_CLEAR_JUNK`. The next line is one JSON object with `"kind": "darkforest-clear-junk"`.
 
-That JSON is the whole clear. The moment it is recognized, send it in this turn. Do not wait for another message. Do not ask to start, and do not ask which planet. Do not change `planetHash`. There is no proof. Call World `df__clearJunk` with `planetHash`. Attach `entryFeeWei` wei. Sign with the player wallet. Wait for a successful receipt. Then record `clear-junk` as [actions.md](actions.md) describes. When `ownsPlanet` is true, the planet was abandoned. If the receipt reverts, tell the owner and do not write `actions.ndjson`.
+That JSON is the whole clear. The moment it is recognized, send it to the paired browser in this turn. Do not wait for another message. Do not ask to start, and do not ask which planet. Do not change `planetHash`. There is no proof. Do not sign locally. Wait for the hash returned by the browser. Then record `clear-junk` as [actions.md](actions.md) describes. When `ownsPlanet` is true, the planet was abandoned. If the receipt reverts, tell the owner and do not write `actions.ndjson`.
 
 A message can contain more than one of these blocks. Send every fleet first, then every fleet recall, then every junk purchase, then every junk registration, then every artifact find, then every artifact use, then every silver withdrawal, then every material withdrawal, then every silver purchase, then every upgrade, then every junk clear, then every game-reward claim, then every community-reward claim, all in this turn. Every silver purchase in the message needs its own verification before approval.
 
@@ -238,9 +216,9 @@ For a new Agent game setup without an existing wallet save, ask the owner and wa
 
 > 游戏推荐使用 Binance Agent Wallet。你想使用 Binance Agent Wallet，还是创建一个由密码保护的临时游戏钱包？
 
-If the owner wants to play and has not chosen an Agent root folder, ask for it once and reuse it. Use an existing directory the owner controls. Keep saves inside this root, outside the repository, Desktop, Documents, iCloud, and `~/Library`. Each World has a separate `<chainId>-<world>` folder. If the owner already has a save for this World, select that wallet folder and inspect it before offering to create a new wallet. Ask the owner which folder to use if several match. Create another wallet only on an explicit request.
+If the owner wants to play and has not chosen an Agent root folder, ask for it once and reuse it. Use an existing directory the owner controls. Keep saves inside this root, outside the repository, Desktop, Documents, iCloud, and `~/Library`. Each World has a separate folder named with the first 8 hex characters of the World address, without `0x`. If the owner already has a save for this World, select that wallet folder and inspect it before offering to create a new wallet. Ask the owner which folder to use if several match. Create another wallet only on an explicit request.
 
-- **Binance Agent Wallet.** Use the existing Binance connection, signing and confirmation flow. Verify the live wallet is on BSC and use its exact address. Save it with `accountType: "binance"`. Keep Binance keys in Binance.
+- **Binance Agent Wallet.** Use the existing Binance connection, signing and confirmation flow. Verify the live wallet is on the chain from `round.json` and use its exact address. Save it with `accountType: "binance"`. Keep Binance keys in Binance.
 - **Temporary game wallet.** Ask the owner to choose a non-empty password and enter it twice into the hidden prompts in their local terminal. Run the command below in a terminal the owner controls, or give the owner the command if the Agent has no shared interactive terminal. Keep the password out of chat, command arguments, environment variables, and files. The helper generates a random EVM address and saves the password-encrypted keystore. Use its returned address and folder. This wallet needs its own BNB for gas before its first transaction.
 
 ```sh
@@ -257,15 +235,15 @@ Run `node game-wallet.mjs inspect "<wallet folder>"` to read and validate the ad
 - **Game wallet.** Run `node game-wallet.mjs unlock "<wallet folder>"` at the owner's terminal to verify that the password unlocks the saved address. The check keeps the key inside Foundry. Use the saved keystore for subsequent local signing. After applying the action's normal checks and confirmations, pass the exact verified transaction to Foundry and let the owner enter the password at its hidden prompt:
 
   ```sh
-  env -u ETH_PASSWORD -u ETH_KEYSTORE_ACCOUNT cast send "$TO" --data "$CALLDATA" --value "$VALUE_WEI" --chain 56 \
-    --rpc-url "$VERIFIED_BSC_RPC" --from "$PLAYER" --keystore "$WALLET_FOLDER/game-wallet.json"
+  env -u ETH_PASSWORD -u ETH_KEYSTORE_ACCOUNT cast send "$TO" --data "$CALLDATA" --value "$VALUE_WEI" --chain "$CHAIN_ID" \
+    --rpc-url "$VERIFIED_RPC" --from "$PLAYER" --keystore "$WALLET_FOLDER/game-wallet.json"
   ```
 
   Use the verified RPC and the address from the saved wallet as `PLAYER`. Each signing command opens its own prompt. If the password or interactive terminal is unavailable, pause signing until the owner is available. A failed unlock, wrong address, missing keystore, or unknown account type stops signing. Keep using the selected wallet after restart.
 
 ## Reads and entry
 
-Verify chain 56, the live player address and World before registration or any signature. Browser delegation covers only the gameplay actions in browser-wallet.md. A Binance account, handle and NFT are optional for open play.
+Verify the chain ID from `round.json`, the live player address and World before registration or any signature. Browser delegation covers only the gameplay actions in browser-wallet.md. A Binance account, handle and NFT are optional for open play.
 
 ### Seasonal artifact NFT and fixed-price market
 
@@ -303,7 +281,7 @@ Before either silver or material conversion, including pasted and strategy order
 
 ## Save
 
-The wallet folder is `<root>/<chainId>-<world>/<player lowercase>/`. `agent.json` is directly inside it. Tell the owner that wallet folder's full path. On the page, `打开钱包目录` selects this wallet folder, not the root.
+The wallet folder is `<root>/<world first 8 hex>/<player first 8 hex>/`, both without `0x`. Full addresses stay in `game.json` and `agent.json`. Older folders named `<chainId>-<world>/<player lowercase>/` still open. `agent.json` is directly inside the wallet folder. Tell the owner that wallet folder's full path. On the page, `打开钱包目录` selects this wallet folder, not the root.
 
 For a Binance wallet, save the lowercase live address and provider in `agent.json`:
 
@@ -317,12 +295,12 @@ For a temporary game wallet, the helper writes the same fields with `"accountTyp
 
 ```json
 {
-  "chainId": 56,
+  "chainId": "<chainId from round.json>",
   "world": "<world lowercase>"
 }
 ```
 
-`<world>` is the World in the table above. These two fields tell the page which game the folder belongs to. Do not put a private key in either file.
+`<world>` is the World from `round.json`. These two fields tell the page which game the folder belongs to. Do not put a private key in either file.
 
 The map is `knownBoard.ndjson` next to those two files. Run the bundled [explore.mjs](explore.mjs) instead of writing a new exploration loop. It compacts the map at startup, every 30 seconds, and on shutdown. Custom hashers must use the bundled writer too. If an older run left many small blocks, stop that explorer and run the local repair command in [mining.md](mining.md).
 
