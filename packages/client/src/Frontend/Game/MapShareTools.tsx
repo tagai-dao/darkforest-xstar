@@ -17,6 +17,7 @@ import {
   explorationAreaKey,
   explorationChunkSize,
 } from "@backend/Save/ExplorationArea";
+import { saveExploration } from "@backend/Save/ExplorationSettings";
 import type { GameId } from "../../Backend/Save/GameSave";
 import {
   type MapBounds,
@@ -203,21 +204,14 @@ export function MapShareTools({
     }
     if (selecting === "explore" && player) {
       try {
-        const settings = JSON.parse(
-          localStorage.getItem("df.exploration") || "{}",
-        );
         localStorage.setItem(
           explorationAreaKey(game, player),
           JSON.stringify(bounds),
         );
-        localStorage.setItem(
-          "df.exploration",
-          JSON.stringify({
-            ...settings,
-            pattern: areaExploration,
-            paused: false,
-          }),
-        );
+        saveExploration(game, player, {
+          pattern: areaExploration,
+          paused: false,
+        });
       } catch {
         setNotice(t("无法保存探索选区，请重试。"));
         return;

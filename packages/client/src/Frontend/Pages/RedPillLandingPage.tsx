@@ -7,6 +7,7 @@ import {
   areaExploration,
   readExplorationArea,
 } from "@backend/Save/ExplorationArea";
+import { readExploration } from "@backend/Save/ExplorationSettings";
 import { explore, type GameFolder } from "@backend/Save/BrowserRound";
 import { PairBrowser } from "../Components/BrowserWallet";
 import {
@@ -1610,23 +1611,19 @@ export function RedPillLandingPage() {
     let stop: (() => void) | undefined;
     function start() {
       stop?.();
-      const settings = JSON.parse(
-        localStorage.getItem("df.exploration") || "{}",
-      );
-      if (settings.paused) return;
       const player = gameManager.getAccount();
+      if (!player) return;
+      const game = { chainId: 31337, world: gameManager.getContractAddress() };
+      const settings = readExploration(game, player);
+      if (settings.paused) return;
       const area =
-        settings.pattern === areaExploration && player
-          ? readExplorationArea(
-              { chainId: 31337, world: gameManager.getContractAddress() },
-              player,
-            )
+        settings.pattern === areaExploration
+          ? readExplorationArea(game, player)
           : undefined;
-      if (settings.pattern === areaExploration && !area) return;
       stop = explore(
         browserGame!,
         settings.pattern === "宇宙中心" ? { x: 0, y: 0 } : home,
-        settings.cores ?? 4,
+        settings.cores,
         settings.pattern,
         () => {},
         (e) => {

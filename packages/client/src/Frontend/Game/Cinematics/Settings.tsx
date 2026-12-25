@@ -1,4 +1,8 @@
 import { areaExploration } from "@backend/Save/ExplorationArea";
+import {
+  readExploration,
+  saveExploration,
+} from "@backend/Save/ExplorationSettings";
 import { localGame } from "@backend/BrowserWallet/tagai";
 import UIEmitter, { UIEmitterEvent } from "../../Utils/UIEmitter";
 import { WalletSettings } from "../../Components/BrowserWallet";
@@ -6,9 +10,11 @@ import { RoundControls } from "../RoundControls";
 import { changeLanguage, language, t } from "@frontend/i18n/locale";
 import { useEffect, useId, useRef, useState } from "react";
 import styled from "styled-components";
+import { zeroAddress } from "viem";
 
 import { ownedArtifactName } from "../../Components/ownedArtifacts";
 import { mapPanel } from "../../Styles/mapPanel";
+import { useUIManager } from "../../Utils/AppHooks";
 import { DFZIndex } from "../../Utils/constants";
 import {
   type ArtifactIndex,
@@ -291,16 +297,13 @@ type AudioControl = {
   change: (value: number) => void;
 };
 function MapSettings({ close }: { close: () => void }) {
-  const [settings, update] = useState(() => ({
-    cores: 4,
-    pattern: "螺旋探索",
-    paused: false,
-    ...JSON.parse(localStorage.getItem("df.exploration") || "{}"),
-  }));
+  const ui = useUIManager();
+  const game = { chainId: 31337, world: ui.getContractAddress() };
+  const player = ui.getAccount() ?? zeroAddress;
+  const [settings, update] = useState(() => readExploration(game, player));
   function change(next: Partial<typeof settings>) {
-    const value = { ...settings, ...next };
-    localStorage.setItem("df.exploration", JSON.stringify(value));
-    update(value);
+    saveExploration(game, player, next);
+    update({ ...settings, ...next });
     window.dispatchEvent(new Event("df-explore"));
   }
   function start(
