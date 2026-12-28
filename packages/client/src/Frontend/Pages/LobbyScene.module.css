@@ -220,12 +220,12 @@
 .accountMenu select {
   width: 100%;
 }
-.accountMenu select {
+.accountMenu label select {
   min-height: 36px;
   padding-inline: 8px;
   border: 0;
   border-radius: 8px;
-  background: #ffffff10;
+  background: none;
   color: inherit;
   color-scheme: dark;
   font: inherit;
