@@ -155,6 +155,7 @@ export interface RendererGameContext extends DiagnosticUpdater {
   updateArrival(planetId: LocationId, arrival: QueuedArrival): void;
   getAccount(): EthAddress | undefined;
   getCurrentTick(): number;
+  getCurrentTickerRate(): number;
   convertTickToMs(tick: number, animateVoyage?: boolean): number;
   // tickerRangeToTime(left: number, right: number): number;
   getAllVoyages(): QueuedArrival[];

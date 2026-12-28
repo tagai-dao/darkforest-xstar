@@ -1,7 +1,10 @@
 import type { RendererGameContext } from "./Renderer";
 
 export function getFlightTiming(
-  context: Pick<RendererGameContext, "convertTickToMs">,
+  context: Pick<
+    RendererGameContext,
+    "convertTickToMs" | "getCurrentTickerRate"
+  >,
   now: number,
   currentTick: number,
   departureTick: number,
@@ -18,14 +21,18 @@ export function getFlightTiming(
       ? (currentTick - departureTick) / tickDuration
       : 0;
   const animationDeparture = context.convertTickToMs(departureTick, true);
+  const tickerRate = context.getCurrentTickerRate();
   return {
     confirmedProgress,
     animationProgress:
       hasClock && Number.isFinite(animationDeparture)
         ? (now - animationDeparture) / duration
         : confirmedProgress,
-    timeLeft: hasClock
-      ? Math.max(0, Math.ceil((arrival - now) / 1000))
-      : undefined,
+    // Use the same tick as the arrival check. Timestamp conversion can sample a
+    // later millisecond than the frame and round the label up by one second.
+    timeLeft:
+      tickDuration > 0 && Number.isFinite(tickerRate) && tickerRate > 0
+        ? Math.max(0, Math.ceil((arrivalTick - currentTick) / tickerRate))
+        : undefined,
   };
 }

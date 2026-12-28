@@ -20,6 +20,7 @@ it("moves the bomb between confirmed blocks using the shared flight animation cl
     context: {
       getLocationOfPlanet: () => ({ coords: origin }),
       getCurrentTick: () => renderer.currentTick,
+      getCurrentTickerRate: () => 10,
       getPinkZones: () => [zone],
       convertTickToMs: (tick: number, animate = false) => {
         const elapsed = animate ? Math.min(3000, renderer.now - anchor) : 0;
