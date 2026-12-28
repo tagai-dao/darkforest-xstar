@@ -725,9 +725,6 @@ function SilverBuyCopy({ planet }: { planet: LocatablePlanet }) {
   );
 }
 
-/**
- * 固定框里的 owner 行，自己的星球可在地址旁设置快捷键。
- */
 function PlanetOwner({
   owner,
   onCopy,
@@ -817,12 +814,19 @@ export function SelectedPlanetSidePane({
   if (!selected || !isLocatable(selected)) return null;
 
   const { x, y } = selected.location.coords;
-  const canSetShortcut =
+  const shortcut =
     !selected.destroyed &&
-    selected.owner.toLowerCase() !== EMPTY_ADDRESS &&
-    sameAddress(selected.owner, account);
+    account &&
+    account.toLowerCase() !== EMPTY_ADDRESS ? (
+      <PlanetShortcutButton
+        key={selected.locationId}
+        planet={selected}
+        shortcuts={shortcuts}
+      />
+    ) : null;
   const showOwner =
-    canSetShortcut || shouldShowSidePaneOwner(selected.owner, account);
+    (shortcut && sameAddress(selected.owner, account)) ||
+    shouldShowSidePaneOwner(selected.owner, account);
   const copyIdentity = (text: string, label: string) => {
     void copyText(text).then((copied) => {
       UIEmitter.getInstance().emit(UIEmitterEvent.MoveOrderCopied, {
@@ -843,7 +847,7 @@ export function SelectedPlanetSidePane({
           )}
         </Name>
         <PlanetCardMetadata planet={selected} />
-        <Coords style={showOwner ? { marginBottom: 4 } : undefined}>
+        <Coords style={showOwner || shortcut ? { marginBottom: 4 } : undefined}>
           <span>
             {t("坐标")} {formatCoord(x)}, {formatCoord(y)}
           </span>
@@ -870,20 +874,16 @@ export function SelectedPlanetSidePane({
             {t("复制 Hash")}
           </CopyHashButton>
         </Coords>
-        {showOwner && (
+        {showOwner ? (
           <PlanetOwner
             key={selected.owner}
             owner={selected.owner}
             onCopy={(address) => copyIdentity(address, t("地址已复制"))}
           >
-            {canSetShortcut && (
-              <PlanetShortcutButton
-                key={selected.locationId}
-                planet={selected}
-                shortcuts={shortcuts}
-              />
-            )}
+            {shortcut}
           </PlanetOwner>
+        ) : (
+          shortcut && <Owner>{shortcut}</Owner>
         )}
       </PlanetHeader>
       <PlanetBody>

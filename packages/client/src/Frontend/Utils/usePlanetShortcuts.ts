@@ -36,13 +36,13 @@ export function usePlanetShortcuts(
   }>();
   const bindings = state?.storageKey === storageKey ? state.bindings : saved;
 
-  function ownedPlanet(id: LocationId) {
+  function shortcutPlanet(id: LocationId) {
     const planet = uiManager.getPlanetWithId(id);
     if (
+      account &&
       account !== EMPTY_ADDRESS &&
       isLocatable(planet) &&
-      !planet.destroyed &&
-      planet.owner.toLowerCase() === account
+      !planet.destroyed
     )
       return planet;
   }
@@ -53,7 +53,7 @@ export function usePlanetShortcuts(
       matchesShortcut(event, key),
     );
     if (!binding) return;
-    const planet = ownedPlanet(binding[0] as LocationId);
+    const planet = shortcutPlanet(binding[0] as LocationId);
     if (!planet) return;
     event.preventDefault();
     uiManager.centerPlanet(planet, PLANET_SHORTCUT_VISIBLE_RADII);
@@ -61,7 +61,7 @@ export function usePlanetShortcuts(
   });
 
   function assign(planetId: LocationId, key: string) {
-    if (!ownedPlanet(planetId)) return;
+    if (!shortcutPlanet(planetId)) return;
     const next = assignPlanetShortcut(bindings, planetId, key);
     if (next === bindings) return;
     setState({ storageKey, bindings: next });

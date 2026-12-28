@@ -37,6 +37,14 @@ export function PlanetShortcutInput({
         onBlur={onFinish}
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing) return;
+          if (
+            !event.ctrlKey &&
+            !event.metaKey &&
+            !event.altKey &&
+            /^[a-z0-9]$/i.test(event.key)
+          ) {
+            event.currentTarget.select();
+          }
           if (event.key === "Enter" || event.key === "Escape") {
             event.preventDefault();
             event.currentTarget.blur();
