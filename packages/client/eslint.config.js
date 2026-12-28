@@ -46,7 +46,6 @@ export default [
       // We ignore the snarks folder which will be moved under ./packages/snarks
       "src/Shared/snarks/*",
       "vite.config.ts",
-      "src/Backend/Plugins/minimapSpawn.js",
       "dist/*",
       "public/*",
       "postcss.config.js",

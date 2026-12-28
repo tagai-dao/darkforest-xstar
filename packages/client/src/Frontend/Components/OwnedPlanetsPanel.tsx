@@ -25,7 +25,7 @@ import styled from "styled-components";
 
 import { getPlanetRank } from "../../Backend/Utils/Utils";
 import { displayPlayerName, shortAddress } from "../Pages/homeLeaderboard";
-import { PlanetThumb } from "../Panes/PlanetDexPane";
+import { PlanetThumb } from "./PlanetThumb";
 import { useUIManager } from "../Utils/AppHooks";
 import {
   getMaterialColor,

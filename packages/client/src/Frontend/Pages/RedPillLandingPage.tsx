@@ -13,37 +13,22 @@ import { PairBrowser } from "../Components/BrowserWallet";
 import {
   BLOCK_EXPLORER_URL,
   HOW_TO_ENABLE_POPUPS,
-  PLAYER_GUIDE,
   VERSION,
 } from "@df/constants";
 import { WORLD_NAME } from "@df/constants";
 import type { EthConnection } from "@df/network";
 import { neverResolves } from "@df/network";
 import { address } from "@df/serde";
-import { addressToHex } from "@df/serde";
 import type { EthAddress, UnconfirmedUseKey } from "@df/types";
 import { bigIntFromKey } from "@df/whitelist";
 import { shouldResumeGame, t } from "@frontend/i18n/locale";
-import { useStore as useStoreHook } from "@hooks/useStore";
 import { useComponentValue } from "@latticexyz/react";
-import { getComponentValue } from "@latticexyz/recs";
-import {
-  decodeEntity,
-  encodeEntity,
-  singletonEntity,
-} from "@latticexyz/store-sync/recs";
+import { singletonEntity } from "@latticexyz/store-sync/recs";
 import { getNetworkConfig } from "@mud/getNetworkConfig";
 import { useMUD } from "@mud/MUDContext";
-import React, {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import styled from "styled-components";
-import { zeroAddress } from "viem";
 
 import { ZKArgIdx } from "../../_types/darkforest/api/ContractsAPITypes";
 import { makeContractsAPI } from "../../Backend/GameLogic/ContractsAPI";
@@ -54,10 +39,7 @@ import TutorialManager, {
   TutorialState,
 } from "../../Backend/GameLogic/TutorialManager";
 import { toExploredChunk } from "../../Backend/Miner/ChunkUtils";
-import {
-  getEthConnection,
-  loadDiamondContract,
-} from "../../Backend/Network/Blockchain";
+import { getEthConnection } from "../../Backend/Network/Blockchain";
 import type { RegisterConfirmationResponse } from "../../Backend/Network/UtilityServerAPI";
 import {
   callRegisterAndWaitForConfirmation,
@@ -280,10 +262,8 @@ export function RedPillLandingPage() {
   const contractAddress = address(getNetworkConfig().worldAddress);
   const isLobby = false; // NOTE: contractAddress !== address(CONTRACT_ADDRESS);
 
-  const syncSign = useMemo(() => {
-    console.log(syncProgress.step, syncProgress.percentage);
-    return syncProgress.step === "live" && syncProgress.percentage == 100;
-  }, [syncProgress]);
+  const syncSign =
+    syncProgress.step === "live" && syncProgress.percentage === 100;
 
   useEffect(() => {
     getEthConnection()
@@ -306,8 +286,6 @@ export function RedPillLandingPage() {
       }
     });
   }, []);
-
-  const isProd = import.meta.env.VITE_NODE_ENV === "production";
 
   const advanceStateFromCompatibilityPassed = useCallback(
     async (_terminal: React.MutableRefObject<TerminalHandle | undefined>) => {
@@ -431,9 +409,7 @@ export function RedPillLandingPage() {
             args: getArgs(),
           };
 
-          // console.log(txIntent);
           const tx = await contractsAPI.submitTransaction(txIntent);
-          console.log(tx);
 
           // const ukReceipt = await contractsAPI.contract.useKey(
           //   snarkArgs[ZKArgIdx.PROOF_A],
@@ -980,8 +956,6 @@ export function RedPillLandingPage() {
               terminal.current?.println(e.message, TerminalTextStyle.Red);
               terminal.current?.newline();
 
-              console.log(e.message.slice(0, 20));
-
               if (e.message.slice(0, 20) === "Please enable popups") {
                 terminal.current?.print(
                   "Player guide: ",
@@ -1136,8 +1110,6 @@ export function RedPillLandingPage() {
               terminal.current?.println("Error Joining Game:");
               terminal.current?.println(e.message, TerminalTextStyle.Red);
               terminal.current?.newline();
-
-              console.log(e.message.slice(0, 20));
 
               if (e.message.slice(0, 20) === "Please enable popups") {
                 terminal.current?.print(
@@ -1315,8 +1287,6 @@ export function RedPillLandingPage() {
 
         setSpectate(true);
         setMiniMapOn(false);
-        console.log("specatate:", spectate);
-        console.log("isMiniMapOn:", isMiniMapOn);
 
         setStep(TerminalPromptStep.FETCHING_ETH_DATA);
       } catch (e) {
@@ -1337,7 +1307,7 @@ export function RedPillLandingPage() {
         return;
       }
     },
-    [ethConnection, isProd, contractAddress, spectate],
+    [ethConnection],
   );
 
   const advanceState = useCallback(

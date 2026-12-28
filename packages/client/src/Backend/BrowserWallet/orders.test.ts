@@ -40,18 +40,14 @@ const localRound = vi.hoisted(() => ({
   player: "0x1111111111111111111111111111111111111111" as const,
   world: "0x2222222222222222222222222222222222222222" as const,
 }));
-vi.mock("./tagai", async (original) => {
-  const tagai = await original<typeof import("./tagai")>();
-  return {
-    ...tagai,
-    get localGame() {
-      return localRound.enabled;
-    },
-    roundWorld: localRound.world,
-    identity: () =>
-      localRound.enabled ? { address: localRound.player } : undefined,
-  };
-});
+vi.mock("./tagai", () => ({
+  get localGame() {
+    return localRound.enabled;
+  },
+  roundWorld: localRound.world,
+  identity: () =>
+    localRound.enabled ? { address: localRound.player } : undefined,
+}));
 
 const player = getAddress("0x1111111111111111111111111111111111111111");
 const world = getAddress("0x2222222222222222222222222222222222222222");

@@ -2,7 +2,7 @@ import { FIXED_DIGIT_NUMBER, TOKEN_NAME } from "@df/constants";
 import { WORLD_NAME } from "@df/constants";
 import { gweiToWei, weiToEth } from "@df/network";
 import { address } from "@df/serde";
-import { ArtifactType, Setting } from "@df/types";
+import { Setting } from "@df/types";
 import { BigNumber } from "ethers";
 import React, { useState } from "react";
 import { useParams } from "react-router-dom";
@@ -159,19 +159,6 @@ export function TxConfirmPopup() {
     }
   };
 
-  // public getGasFeeForTransaction(tx: Transaction): AutoGasSetting | string {
-  //   if (
-  //     (tx.intent.methodName === 'initializePlayer' || tx.intent.methodName === 'giveSpaceShips') &&
-  //     tx.intent.contract.address === this.contract.address
-  //   ) {
-  //     return '50';
-  //   }
-  //   const config = {
-  //     contractAddress: this.contractAddress,
-  //     account: this.ethConnection.getAddress(),
-  //   };
-  //   return getSetting(config, Setting.GasFeeGwei);
-  // }
   // ethConnection.getAutoGasPriceGwei(ethConnection.getAutoGasPrices(), autoGasPriceSetting);
 
   const wrapGasFee = () => {
@@ -286,18 +273,6 @@ export function TxConfirmPopup() {
   const buySilverPlanet = localStorage.getItem(`${account}-buySilver-planet`);
   const buySilverPrice = localStorage.getItem(`${account}-buySilver-price`);
   const buySilverSilver = localStorage.getItem(`${account}-buySilver-silver`);
-  // function isTypeOK() {
-  //     if (butArtifactType === undefined) return false;
-  //     const val = Number(butArtifactType);
-  //     if (val === Number(ArtifactType.Wormhole)) return true;
-  //     if (val === Number(ArtifactType.PlanetaryShield)) return true;
-  //     if (val === Number(ArtifactType.BloomFilter)) return true;
-  //     if (val === Number(ArtifactType.FireLink)) return true;
-  //     if (val === Number(ArtifactType.StellarShield)) return true;
-  //     if (val === Number(ArtifactType.Avatar)) return true;
-
-  //     return false;
-  // }
 
   function price() {
     if (halfPrice) {
@@ -307,8 +282,6 @@ export function TxConfirmPopup() {
     }
     // return 50;
     // console.warn('this is price');
-    // console.log(butArtifactType);
-    // console.log(buyArtifactRarity);
 
     // if (butArtifactType === undefined) return 0;
     // if (buyArtifactRarity === undefined) return 0;
@@ -353,24 +326,12 @@ export function TxConfirmPopup() {
 
   const getTxCost = () => {
     if (!isNaN(Number(gasFeeGwei))) {
-      // console.log('first');
-      // console.log(Number(gasLimit));
-      // console.log(Number(gasFeeGwei));
-      // console.log(gweiToWei(Number(gasLimit) * Number(gasFeeGwei)));
-      // console.log(weiToEth(gweiToWei(Number(gasLimit) * Number(gasFeeGwei))));
-
       const res: number =
         weiToEth(gweiToWei(Number(gasLimit) * Number(gasFeeGwei))) +
         amountSentInEth;
 
       return res.toFixed(18).toString();
     } else {
-      // console.log('second');
-      // console.log(Number(gasLimit));
-      // console.log(Number(gasFeeGwei));
-      // console.log(gweiToWei(Number(gasLimit) * Number(gasFeeGwei)));
-      // console.log(weiToEth(gweiToWei(Number(gasLimit) * Number(gasFeeGwei))));
-
       const pre = "Estimated: ";
       let val = "0";
       if (gasFeeGwei === "Slow") {

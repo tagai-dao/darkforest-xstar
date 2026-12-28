@@ -34,7 +34,6 @@ import type {
   UnconfirmedMove,
   UnconfirmedRefreshPlanet,
   UnconfirmedRevertMove,
-  UnconfirmedSpendGPTTokens,
   UnconfirmedUpgrade,
   Upgrade,
   UpgradeBranchName,
@@ -71,10 +70,6 @@ import {
   resolveBombTarget,
 } from "../../Frontend/Utils/bombPlan";
 import { getObjectWithIdFromMap } from "../../Frontend/Utils/EmitterUtils";
-import {
-  listenForKeyboardEvents,
-  unlinkKeyboardEvents,
-} from "../../Frontend/Utils/KeyEmitters";
 import {
   getBooleanSetting,
   getNumberSetting,
@@ -327,7 +322,6 @@ export class GameUIManager extends EventEmitter {
     terminalHandle: React.MutableRefObject<TerminalHandle | undefined>,
     localVoyages?: LocalVoyages,
   ) {
-    listenForKeyboardEvents();
     const uiEmitter = UIEmitter.getInstance();
 
     const uiManager = new GameUIManager(
@@ -365,7 +359,6 @@ export class GameUIManager extends EventEmitter {
 
   public destroy(): void {
     this.wormholeTargetPick?.finish();
-    unlinkKeyboardEvents();
     const uiEmitter = UIEmitter.getInstance();
 
     uiEmitter.removeListener(UIEmitterEvent.WorldMouseDown, this.onMouseDown);
@@ -500,14 +493,6 @@ export class GameUIManager extends EventEmitter {
   public addAccount(coords: WorldCoords): Promise<boolean> {
     return this.gameManager.addAccount(coords);
   }
-
-  // public verifyTwitter(twitter: string): Promise<boolean> {
-  //   return this.gameManager.submitVerifyTwitter(twitter);
-  // }
-
-  // public disconnectTwitter(twitter: string) {
-  //   return this.gameManager.submitDisconnectTwitter(twitter);
-  // }
 
   public getPluginManager(): PluginManager {
     return this.plugins;
@@ -677,7 +662,6 @@ export class GameUIManager extends EventEmitter {
 
   public addJunk(locationId: LocationId, biomeBase?: number) {
     this.playClickSound();
-    console.log("addJunk", locationId, biomeBase);
     this.gameManager.addJunk(locationId, biomeBase);
   }
 
@@ -837,54 +821,6 @@ export class GameUIManager extends EventEmitter {
   public timeUntilNextBroadcastAvailable() {
     return this.gameManager.timeUntilNextBroadcastAvailable();
   }
-
-  // public getNextClaimAvailableTimestamp() {
-  //   return this.gameManager.getNextClaimAvailableTimestamp();
-  // }
-
-  // public timeUntilNextClaimAvailable() {
-  //   return this.gameManager.timeUntilNextClaimAvailable();
-  // }
-
-  // public getNextBurnAvailableTimestamp() {
-  //   return this.gameManager.getNextBurnAvailableTimestamp();
-  // }
-
-  // public timeUntilNextBurnAvailable() {
-  //   return this.gameManager.timeUntilNextBurnAvailable();
-  // }
-
-  // public getNextPinkAvailableTimestamp(planetId: LocationId) {
-  //   return this.gameManager.getNextPinkAvailableTimestamp(planetId);
-  // }
-
-  // public getBlueZoneCenterPlanetId(planetId: LocationId) {
-  //   return this.gameManager.getBlueZoneCenterPlanetId(planetId);
-  // }
-
-  // public getNextKardashevAvailableTimestamp() {
-  //   return this.gameManager.getNextKardashevAvailableTimestamp();
-  // }
-
-  // public getNextBlueAvailableTimestamp(planetId: LocationId) {
-  //   return this.gameManager.getNextBlueAvailableTimestamp(planetId);
-  // }
-
-  // public getNextActivateArtifactAvailableTimestamp() {
-  //   return this.gameManager.getNextActivateArtifactAvailableTimestamp();
-  // }
-
-  // public timeUntilNextActivateArtifactAvailable() {
-  //   return this.gameManager.timeUntilNextBuyArtifactAvailable();
-  // }
-
-  // public getNextBuyArtifactAvailableTimestamp() {
-  //   return this.gameManager.getNextBuyArtifactAvailableTimestamp();
-  // }
-
-  // public timeUntilNextBuyArtifactAvailable() {
-  //   return this.gameManager.timeUntilNextBuyArtifactAvailable();
-  // }
 
   public getEnergyArrivingForMove(
     from: LocationId,
@@ -1394,14 +1330,6 @@ export class GameUIManager extends EventEmitter {
   public isAdmin(): boolean {
     return this.gameManager.isAdmin();
   }
-
-  // public getTwitter(address: EthAddress | undefined): string | undefined {
-  //   return this.gameManager.getTwitter(address);
-  // }
-
-  // public getEndTimeSeconds(): number {
-  //   return this.gameManager.getEndTimeSeconds();
-  // }
 
   public isRoundOver(): boolean {
     return this.gameManager.isRoundOver();
@@ -2230,27 +2158,6 @@ export class GameUIManager extends EventEmitter {
     return this.gameManager.getNextRevealCountdownInfo().currentlyRevealing;
   }
 
-  // public isCurrentlyClaiming(): boolean {
-  //   return this.gameManager.getNextClaimCountdownInfo().currentlyClaiming;
-  // }
-
-  // public isCurrentlyBurning(): boolean {
-  //   return this.gameManager.getNextBurnCountdownInfo().currentlyBurning;
-  // }
-
-  // public isCurrentlyKardasheving(): boolean {
-  //   return this.gameManager.getNextKardashevCountdownInfo()
-  //     .currentlyKardasheving;
-  // }
-
-  // public isCurrentlyPinking(): boolean {
-  //   return this.gameManager.isCurrentlyPinking();
-  // }
-
-  // public isCurrentlyBlueing(): boolean {
-  //   return this.gameManager.isCurrentlyBlueing();
-  // }
-
   public getUnconfirmedLinkActivations(): Transaction<UnconfirmedActivateArtifact>[] {
     return this.gameManager.getUnconfirmedLinkActivations();
   }
@@ -2405,10 +2312,6 @@ export class GameUIManager extends EventEmitter {
     // return this.gameManager.getMyBlueZones();
   }
 
-  // public getCaptureZoneGenerator() {
-  //   return this.gameManager.getCaptureZoneGenerator();
-  // }
-
   public getIsHighPerfMode(): boolean {
     const account = this.getAccount();
 
@@ -2458,19 +2361,6 @@ export class GameUIManager extends EventEmitter {
     return this.gameManager.getPlayerScore(player);
   }
 
-  // public getPlayerActivateArtifactAmount(
-  //   player: EthAddress,
-  // ): number | undefined {
-  //   return this.gameManager.getPlayerActivateArtifactAmount(player);
-  // }
-  // public getPlayerBuyArtifactAmount(player: EthAddress): number | undefined {
-  //   return this.gameManager.getPlayerBuyArtifactAmount(player);
-  // }
-
-  // public getPlayerSilver(player: EthAddress): number | undefined {
-  //   return this.gameManager.getPlayerSilver(player);
-  // }
-
   public upgrade(planet: Planet, branch: number): void {
     // TODO: do something like JSON.stringify(args) so we know formatting is correct
     this.terminal.current?.printShellLn(
@@ -2486,26 +2376,6 @@ export class GameUIManager extends EventEmitter {
     );
     this.gameManager.refreshPlanet(planet.locationId);
   }
-
-  // public buySkin(planet: Planet, hatType: number): void {
-  //   // TODO: do something like JSON.stringify(args) so we know formatting is correct
-  //   this.terminal.current?.printShellLn(
-  //     `df.buySkin('${planet.locationId}','${hatType}')`,
-  //   );
-  //   this.gameManager.buySkin(planet.locationId, hatType);
-  // }
-
-  // public buyPlanet(planet: Planet): void {
-  //   this.terminal.current?.printShellLn(`df.buyPlanet('${planet.locationId}')`);
-  //   this.gameManager.buyPlanet(planet.locationId);
-  // }
-
-  // public buySpaceship(planet: Planet): void {
-  //   this.terminal.current?.printShellLn(
-  //     `df.buySpaceship('${planet.locationId}')`,
-  //   );
-  //   this.gameManager.buySpaceship(planet.locationId);
-  // }
 
   public donate(amount: number): void {
     // this.terminal.current?.printShellLn(`df.donate('${amount}')`);
@@ -2613,47 +2483,6 @@ export class GameUIManager extends EventEmitter {
     if (!player2) return false;
     return this.getGuildUtils().inSameGuildRightNow(player1, player2);
   }
-  // public get captureZonesEnabled(): boolean {
-  //   return this.contractConstants.CAPTURE_ZONES_ENABLED;
-  // }
-
-  // public potentialCaptureScore(planetLevel: number): number {
-  //   return this.contractConstants.CAPTURE_ZONE_PLANET_LEVEL_SCORE[planetLevel];
-  // }
-
-  // public getRadiusOfPinkCircle(planetLevel: number): number {
-  //   return this.contractConstants.BURN_PLANET_LEVEL_EFFECT_RADIUS[planetLevel];
-  // }
-
-  // public getSilverOfBurnPlanet(
-  //   account: EthAddress,
-  //   planetLevel: number,
-  // ): number | undefined {
-  //   // const silverAmount = 10 ** this.player.dropBombAmount;
-  //   const player = this.getPlayer(account);
-  //   if (!player) {
-  //     return undefined;
-  //   }
-  //   const silverAmount =
-  //     this.contractConstants.BURN_PLANET_REQUIRE_SILVER_AMOUNTS[planetLevel] *
-  //     10 ** player.dropBombAmount;
-
-  //   return silverAmount;
-  // }
-
-  // public getKardashevRequireSilverAmount(planetLevel: number): number {
-  //   return this.contractConstants.KARDASHEV_REQUIRE_SILVER_AMOUNTS[planetLevel];
-  // }
-
-  // public getBlueRequireSilverAmount(planetLevel: number): number {
-  //   return this.contractConstants.BLUE_PANET_REQUIRE_SILVER_AMOUNTS[
-  //     planetLevel
-  //   ];
-  // }
-
-  // public getDefaultSpaceJunkForPlanetLevel(level: number): number {
-  //   return this.contractConstants.PLANET_LEVEL_JUNK[level];
-  // }
 
   public getPerlinConfig(isBiome = false): PerlinConfig {
     const hashConfig = this.gameManager.getHashConfig();
@@ -2762,18 +2591,6 @@ export class GameUIManager extends EventEmitter {
 
   // getHalfPrice$(): Monomitter<boolean> {
   //   return this.gameManager.getHalfPrice$();
-  // }
-
-  // public getSilverScoreValue(): number {
-  //   return this.contractConstants.SILVER_SCORE_VALUE;
-  // }
-
-  // public getArtifactPointValues() {
-  //   return this.contractConstants.ARTIFACT_POINT_VALUES;
-  // }
-
-  // public getCaptureZonePointValues() {
-  //   return this.contractConstants.CAPTURE_ZONE_PLANET_LEVEL_SCORE;
   // }
 
   public getArtifactUpdated$() {

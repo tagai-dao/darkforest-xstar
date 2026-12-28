@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   actionTextParts,
@@ -6,6 +6,11 @@ import {
   formatActionTime,
 } from "../../Frontend/Components/ActionHistory";
 import { asActionRecord, parseCompleteJsonLines } from "./FileChunkSource";
+
+vi.mock("@backend/BrowserWallet/tagai", () => ({
+  localGame: false,
+  identity: () => undefined,
+}));
 
 describe("action log", () => {
   it("keeps the strategy filename on a complete line", () => {

@@ -23,6 +23,7 @@
  * @packageDocumentation
  */
 
+export * from "./AI_zones";
 export * from "./arrival";
 export * from "./artifact";
 export * from "./avatar";

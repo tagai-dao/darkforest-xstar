@@ -25,19 +25,8 @@
  * @packageDocumentation
  */
 
-// TODO handle @df/contracts/typechain
-
 export * from "./address";
-// export * from "./arrival";
 export * from "./artifact";
-// export * from './burn';
-// export * from './claim';
 export * from "./event";
-// export * from "./kardashev";
 export * from "./location";
-// export * from "./planet";
-// export * from "./player";
-// export * from "./reveal";
 export * from "./transactions";
-// export * from "./union";
-// export * from "../upgrade";

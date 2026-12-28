@@ -193,6 +193,7 @@ it("hands off a local animation once the retry succeeds and the fleet queue is a
         coords: id === fromId ? origin : destination,
       }),
       inSameGuildAtTick: () => false,
+      getCurrentTickerRate: () => 1,
       convertTickToMs: (tick: number) => tick * 1000,
       getIsHighPerfMode: () => false,
     },

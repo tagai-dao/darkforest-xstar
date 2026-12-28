@@ -1,15 +1,12 @@
 import { EMPTY_ADDRESS } from "@df/constants";
-import { formatEtherToNumber, formatNumber } from "@df/gamelogic";
+import { formatNumber } from "@df/gamelogic";
 import { getPlayerColor } from "@df/procedural";
 import type { Planet } from "@df/types";
-import type { MaterialType } from "@df/types";
 import { PlanetType, PlanetTypeNames } from "@df/types";
-import { TooltipName } from "@df/types";
 import { t } from "@frontend/i18n/locale";
 import {
   getMaterialColor,
   getMaterialIcon,
-  getMaterialName,
 } from "@frontend/Panes/PlanetMaterialsPane";
 import {
   getMaterialTooltipName,

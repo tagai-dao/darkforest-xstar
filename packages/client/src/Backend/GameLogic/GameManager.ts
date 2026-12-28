@@ -10,7 +10,6 @@ import {
   getRange,
   isActivated,
   isLocatable,
-  isSpaceShip,
   timeUntilNextBroadcastAvailable,
 } from "@df/gamelogic";
 import { fakeHash, mimcHash, perlin } from "@df/hashing";
@@ -18,45 +17,23 @@ import type { EthConnection } from "@df/network";
 import {
   createContract,
   ThrottledConcurrentQueue,
-  verifySignature,
   weiToEth,
 } from "@df/network";
 import { getPlanetName } from "@df/procedural";
 import {
-  address,
   artifactIdToDecStr,
   isUnconfirmedActivateArtifactTx,
   isUnconfirmedAddJunkTx,
-  isUnconfirmedBlueTx,
-  isUnconfirmedBurnTx,
-  isUnconfirmedBuyArtifactTx,
-  isUnconfirmedBuyGPTTokensTx,
-  isUnconfirmedBuyHatTx,
-  isUnconfirmedBuyPlanetTx,
-  isUnconfirmedBuySpaceshipTx,
-  isUnconfirmedCapturePlanetTx,
-  isUnconfirmedChangeArtifactImageTypeTx,
-  isUnconfirmedChargeArtifactTx,
-  isUnconfirmedClaimTx,
   isUnconfirmedClearJunkTx,
-  isUnconfirmedDeactivateArtifactTx,
-  isUnconfirmedDepositArtifactTx,
   isUnconfirmedDonateTx,
   isUnconfirmedFindArtifactTx,
-  isUnconfirmedInitTx,
-  isUnconfirmedInvadePlanetTx,
-  isUnconfirmedKardashevTx,
   isUnconfirmedMoveTx,
   isUnconfirmedPinkTx,
   isUnconfirmedProspectPlanetTx,
   isUnconfirmedRefreshPlanetTx,
   isUnconfirmedRevealTx,
-  isUnconfirmedSendGPTTokensTx,
   isUnconfirmedSetPlanetEmojiTx,
-  isUnconfirmedShutdownArtifactTx,
-  isUnconfirmedSpendGPTTokensTx,
   isUnconfirmedUpgradeTx,
-  isUnconfirmedWithdrawArtifactTx,
   isUnconfirmedWithdrawMaterialTx,
   isUnconfirmedWithdrawSilverTx,
   locationIdFromBigInt,
@@ -74,24 +51,15 @@ import type {
   AIZone,
   Artifact,
   ArtifactId,
-  Biome,
-  BurnedCoords,
-  BurnedLocation,
-  CaptureZone,
   Chunk,
-  ClaimedCoords,
-  ClaimedLocation,
   Diagnostics,
   EthAddress,
-  KardashevCoords,
-  KardashevLocation,
   Link,
   LocatablePlanet,
   LocationId,
   MaterialAmount,
   MaterialTransfer,
   MaterialType,
-  NetworkHealthSummary,
   PinkZone,
   Planet,
   PlanetLevel,
@@ -101,7 +69,6 @@ import type {
   Rectangle,
   RevealedCoords,
   RevealedLocation,
-  SignedMessage,
   Transaction,
   TxIntent,
   UnconfirmedAcceptInvitation,
@@ -109,19 +76,11 @@ import type {
   UnconfirmedAddJunk,
   UnconfirmedApplyToGuild,
   UnconfirmedApproveApplication,
-  UnconfirmedBlue,
-  UnconfirmedBurn,
-  UnconfirmedBuyArtifact,
   UnconfirmedBuyGPTTokens,
-  UnconfirmedBuyHat,
   UnconfirmedBuyJunk,
-  UnconfirmedBuyPlanet,
   UnconfirmedBuySilver,
-  UnconfirmedBuySpaceship,
-  UnconfirmedCapturePlanet,
   UnconfirmedChangeArtifactImageType,
   UnconfirmedChargeArtifact,
-  UnconfirmedClaim,
   UnconfirmedClearJunk,
   UnconfirmedCreateGuild,
   UnconfirmedDeactivateArtifact,
@@ -130,9 +89,7 @@ import type {
   UnconfirmedDonate,
   UnconfirmedFindArtifact,
   UnconfirmedInit,
-  UnconfirmedInvadePlanet,
   UnconfirmedInviteToGuild,
-  UnconfirmedKardashev,
   UnconfirmedKickMember,
   UnconfirmedLeaveGuild,
   UnconfirmedMove,
@@ -160,47 +117,35 @@ import type {
 } from "@df/types";
 import type { Guild, GuildId } from "@df/types";
 import {
-  ArtifactRarity,
   ArtifactType,
   GuildRole,
   GuildStatus,
-  HatType,
-  PlanetMessageType,
   PlanetType,
   Setting,
   SpaceType,
 } from "@df/types";
 import { t } from "@frontend/i18n/locale";
-import type { NumberType } from "@latticexyz/recs";
 import { getComponentValue } from "@latticexyz/recs";
 import { encodeEntity, singletonEntity } from "@latticexyz/store-sync/recs";
 import type { ClientComponents } from "@mud/createClientComponents";
 import type { BigInteger } from "big-integer";
 import bigInt from "big-integer";
 import PlanetRevealSystemAbi from "contracts/out/PlanetRevealSystem.sol/PlanetRevealSystem.abi.json";
-import delay from "delay";
 import type { Contract, ContractInterface, providers } from "ethers";
 import { BigNumber } from "ethers";
 import { utils } from "ethers";
 import { EventEmitter } from "events";
 import type { Hex } from "viem";
-import { encodeAbiParameters, encodeFunctionData, toBytes } from "viem";
+import { encodeAbiParameters, encodeFunctionData } from "viem";
 import { encodeBlsRevealPayload } from "../../Shared/snarks/bls";
 
 import type {
   ContractConstants,
   MoveArgs,
 } from "../../_types/darkforest/api/ContractsAPITypes";
-import {
-  ContractsAPIEvent,
-  ZKArgIdx,
-} from "../../_types/darkforest/api/ContractsAPITypes";
-import type { AddressTwitterMap } from "../../_types/darkforest/api/UtilityServerAPITypes";
+import { ZKArgIdx } from "../../_types/darkforest/api/ContractsAPITypes";
 import type {
-  BurnCountdownInfo,
-  ClaimCountdownInfo,
   HashConfig,
-  KardashevCountdownInfo,
   RevealCountdownInfo,
 } from "../../_types/global/GlobalTypes";
 import NotificationManager from "../../Frontend/Game/NotificationManager";
@@ -213,7 +158,6 @@ import {
 import {
   getBooleanSetting,
   getNumberSetting,
-  pollSetting,
   setBooleanSetting,
   setSetting,
   settingChanged$,
@@ -232,16 +176,6 @@ import {
   TowardsCenterPattern,
   TowardsCenterPatternV2,
 } from "../Miner/MiningPatterns";
-import {
-  addMessage,
-  deleteMessages,
-  getMessagesOnPlanets,
-} from "../Network/MessageAPI";
-import {
-  disconnectTwitter,
-  getAllTwitters,
-  verifyTwitterHandle,
-} from "../Network/UtilityServerAPI";
 import type { SerializedPlugin } from "../Plugins/SerializedPlugin";
 import type { WatchChunkStore } from "../Save/FileChunkSource";
 import type { GameSaveFiles } from "../Save/GameSave";
@@ -251,14 +185,10 @@ import { easeInAnimation, emojiEaseOutAnimation } from "../Utils/Animation";
 import type SnarkArgsHelper from "../Utils/SnarkArgsHelper";
 import { hexifyBigIntNestedArray } from "../Utils/Utils";
 import { prospectExpired } from "./ArrivalUtils";
-// import { getEmojiMessage } from "./ArrivalUtils";
-import type { CaptureZonesGeneratedEvent } from "./CaptureZoneGenerator";
-import { CaptureZoneGenerator } from "./CaptureZoneGenerator";
+
 import type { ContractsAPI } from "./ContractsAPI";
-import { makeContractsAPI } from "./ContractsAPI";
 import { GameManagerFactory } from "./GameManagerFactory";
 import { GameObjects } from "./GameObjects";
-import { InitialGameStateDownloader } from "./InitialGameStateDownloader";
 export enum GameManagerEvent {
   PlanetUpdate = "PlanetUpdate",
   DiscoveredNewChunk = "DiscoveredNewChunk",
@@ -357,8 +287,6 @@ export class GameManager extends EventEmitter {
 
   private paused: boolean;
 
-  // private halfPrice: boolean;
-
   /**
    * @todo change this to the correct timestamp each round.
    */
@@ -398,37 +326,12 @@ export class GameManager extends EventEmitter {
   public readonly guildsUpdated$: Monomitter<void>;
 
   /**
-   * Handle to an interval that periodically uploads diagnostic information from this client.
-   */
-  // private diagnosticsInterval: ReturnType<typeof setInterval>;
-
-  /**
    * Handle to an interval that periodically refreshes some information about the player from the
    * blockchain.
    *
    * @todo move this into a new `PlayerState` class.
    */
   private playerInterval: ReturnType<typeof setInterval>;
-
-  /**
-   * Handle to an interval that periodically refreshes the scoreboard from our webserver.
-   */
-  // private scoreboardInterval: ReturnType<typeof setInterval>;
-
-  /**
-   * Handle to an interval that periodically refreshes the network's health from our webserver.
-   */
-  // private networkHealthInterval: ReturnType<typeof setInterval>;
-
-  /**
-   * Handle to an interval that periodically refreshes pinkZones.
-   */
-  // private pinkZoneInterval: ReturnType<typeof setInterval>;
-
-  /**
-   * Handle to an interval that periodically refreshes blueZones.
-   */
-  // private blueZoneInterval: ReturnType<typeof setInterval>;
 
   /**
    * Manages the process of mining new space territory.
@@ -463,15 +366,7 @@ export class GameManager extends EventEmitter {
    */
   private worldRadius: number;
 
-  /**
-   * Emits whenever we load the network health summary from the webserver, which is derived from
-   * diagnostics that the client sends up to the webserver as well.
-   */
-  // public networkHealth$: Monomitter<NetworkHealthSummary>;
-
   public paused$: Monomitter<boolean>;
-
-  // public halfPrice$: Monomitter<boolean>;
 
   /**
    * Diagnostic information about the game.
@@ -493,11 +388,6 @@ export class GameManager extends EventEmitter {
   public get planetRarity(): number {
     return this.contractConstants.PLANET_RARITY;
   }
-
-  /**
-   * Generates capture zones.
-   */
-  // private captureZoneGenerator: CaptureZoneGenerator | undefined;
 
   public constructor(
     terminal: React.MutableRefObject<TerminalHandle | undefined>,
@@ -547,19 +437,9 @@ export class GameManager extends EventEmitter {
     this.account = mainAccount;
     this.players = players;
     this.worldRadius = worldRadius;
-    // this.networkHealth$ = monomitter(true);
     this.paused$ = monomitter(true);
-    // this.halfPrice$ = monomitter(true);
     this.playersUpdated$ = monomitter();
     this.guildsUpdated$ = monomitter();
-
-    // if (contractConstants.CAPTURE_ZONES_ENABLED) {
-    //   this.captureZoneGenerator = new CaptureZoneGenerator(
-    //     this,
-    //     contractConstants.GAME_START_BLOCK,
-    //     contractConstants.CAPTURE_ZONE_CHANGE_BLOCK_INTERVAL,
-    //   );
-    // }
 
     this.hashConfig = {
       bls: contractsAPI.isBlsSeason(),
@@ -595,87 +475,11 @@ export class GameManager extends EventEmitter {
       }
     }
 
-    // const claimedLocations = new Map<LocationId, ClaimedLocation>();
-
-    // for (const [locationId, coords] of claimedCoords) {
-    //   const planet = touchedPlanets.get(locationId);
-
-    //   if (planet) {
-    //     const location: WorldLocation = {
-    //       hash: locationId,
-    //       coords,
-    //       perlin: planet.perlin,
-    //       biomebase: this.biomebasePerlin(coords, true),
-    //     };
-
-    //     const revealedLocation = { ...location, revealer: coords.claimer };
-
-    //     revealedLocations.set(locationId, revealedLocation);
-    //     const claimedLocation = { ...location, claimer: coords.claimer };
-    //     claimedLocations.set(locationId, claimedLocation);
-    //   }
-    // }
-
-    // const burnedLocations = new Map<LocationId, BurnedLocation>();
-
-    // for (const [locationId, coords] of burnedCoords) {
-    //   const planet = touchedPlanets.get(locationId);
-
-    //   if (planet) {
-    //     const location: WorldLocation = {
-    //       hash: locationId,
-    //       coords,
-    //       perlin: planet.perlin,
-    //       biomebase: this.biomebasePerlin(coords, true),
-    //     };
-
-    //     const revealedLocation = { ...location, revealer: coords.operator };
-    //     revealedLocations.set(locationId, revealedLocation);
-    //     const burnedLocation = {
-    //       ...location,
-    //       operator: coords.operator,
-    //       radius:
-    //         this.getContractConstants().BURN_PLANET_LEVEL_EFFECT_RADIUS[
-    //           planet.planetLevel
-    //         ],
-    //     };
-    //     burnedLocations.set(locationId, burnedLocation);
-    //   }
-    // }
-
-    // const kardashevLocations = new Map<LocationId, KardashevLocation>();
-    // for (const [locationId, coords] of kardashevCoords) {
-    //   const planet = touchedPlanets.get(locationId);
-    //   if (planet) {
-    //     const location: WorldLocation = {
-    //       hash: locationId,
-    //       coords,
-    //       perlin: planet.perlin,
-    //       biomebase: this.biomebasePerlin(coords, true),
-    //     };
-    //     const revealedLocation = { ...location, revealer: coords.operator };
-    //     revealedLocations.set(locationId, revealedLocation);
-
-    //     const kardashevLocation = {
-    //       ...location,
-    //       operator: coords.operator,
-    //       radius:
-    //         this.getContractConstants().KARDASHEV_EFFECT_RADIUS[
-    //           planet.planetLevel
-    //         ],
-    //     };
-    //     kardashevLocations.set(locationId, kardashevLocation);
-    //   }
-    // }
-
     this.entityStore = new GameObjects(
       mainAccount,
       touchedPlanets,
       allTouchedPlanetIds,
       revealedLocations,
-      // claimedLocations,
-      // burnedLocations,
-      // kardashevLocations,
       artifacts,
       persistentChunkStore.allChunks(),
       unprocessedArrivals,
@@ -693,30 +497,11 @@ export class GameManager extends EventEmitter {
     this.snarkHelper = snarkHelper;
     this.useMockHash = useMockHash;
     this.paused = paused;
-    // this.halfPrice = halfPrice;
 
     this.ethConnection = ethConnection;
-    // NOTE: event
-    // this.diagnosticsInterval = setInterval(this.uploadDiagnostics.bind(this), 10_000);
-    // this.scoreboardInterval = setInterval(
-    //   this.refreshScoreboard.bind(this),
-    //   10_000,
-    // );
-
-    //NOTE: network health
-    // this.networkHealthInterval = setInterval(this.refreshNetworkHealth.bind(this), 10_000);
-    // this.pinkZoneInterval = setInterval(
-    //   this.hardRefreshPinkZones.bind(this),
-    //   10_000,
-    // );
-    // this.blueZoneInterval = setInterval(
-    //   this.hardRefreshBlueZones.bind(this),
-    //   10_000,
-    // );
     this.playerInterval = setInterval(() => {
       if (this.account) {
         this.hardRefreshPlayer(this.account);
-        // this.hardRefreshPlayerSpaceships(this.account);
         this.updateMinerManagerInnerRadius();
       }
     }, 10_000);
@@ -738,149 +523,12 @@ export class GameManager extends EventEmitter {
       },
     );
 
-    // this.refreshScoreboard();
-    // NOTE: network health
-    // this.refreshNetworkHealth();
-    // this.hardRefreshPinkZones();
-    // this.hardRefreshBlueZones();
-    // this.getSpaceships();
-
     this.safeMode = false;
 
     allTouchedPlanetIds.forEach((planetId) => {
       this.hardRefreshPlanet(planetId);
     });
   }
-
-  // private async uploadDiagnostics() {
-  //   // eventLogger.logEvent(EventType.Diagnostics, this.diagnostics);
-  // }
-
-  // private async refreshNetworkHealth() {
-  //   try {
-  //     this.networkHealth$.publish(await loadNetworkHealth());
-  //   } catch (e) {
-  //     // @todo - what do we do if we can't connect to the webserver
-  //     console.error(e);
-  //   }
-  // }
-
-  // private async refreshScoreboard() {
-  //   if (process.env.LEADER_BOARD_URL) {
-  //     // try {
-  //     //   const leaderboard = await loadLeaderboard();
-  //     //   for (const entry of leaderboard.entries) {
-  //     //     const player = this.players.get(entry.ethAddress);
-  //     //     if (player) {
-  //     //       // current player's score is updated via `this.playerInterval`
-  //     //       if (player.address !== this.account && entry.score !== undefined) {
-  //     //         player.score = entry.score;
-  //     //       }
-  //     //     }
-  //     //   }
-  //     //   this.playersUpdated$.publish();
-  //     // } catch (e) {
-  //     //   // @todo - what do we do if we can't connect to the webserver? in general this should be a
-  //     //   // valid state of affairs because arenas is a thing.
-  //     // }
-  //   } else {
-  //     try {
-  //       //myTodo: use claimedLocations
-  //       // const claimedLocations = this.getClaimedLocations();
-  //       // const cntMap = new Map<string, number>();
-  //       // for (const claimedLocation of claimedLocations) {
-  //       //   const claimer = claimedLocation.claimer;
-  //       //   const score = claimedLocation.score;
-  //       //   const player = this.players.get(claimer);
-  //       //   if (player === undefined) continue;
-  //       //   let cnt = cntMap.get(claimer);
-  //       //   if (cnt === undefined) cnt = 0;
-  //       //   if (cnt === 0) player.score = score;
-  //       // }
-
-  //       const knownScoringPlanets = [];
-  //       for (const planet of this.getAllPlanets()) {
-  //         if (!isLocatable(planet)) {
-  //           continue;
-  //         }
-  //         if (planet.destroyed || planet.frozen) {
-  //           continue;
-  //         }
-  //         if (planet.planetLevel < 3) {
-  //           continue;
-  //         }
-  //         if (!planet?.location?.coords) {
-  //           continue;
-  //         }
-  //         if (planet.claimer === EMPTY_ADDRESS) {
-  //           continue;
-  //         }
-  //         if (planet.claimer === undefined) {
-  //           continue;
-  //         }
-  //         knownScoringPlanets.push({
-  //           locationId: planet.locationId,
-  //           claimer: planet.claimer,
-  //           score: Math.floor(
-  //             this.getDistCoords(planet.location.coords, { x: 0, y: 0 }),
-  //           ),
-  //         });
-  //       }
-
-  //       // console.log('knownScoringPlanets');
-  //       // console.log(knownScoringPlanets);
-
-  //       const cntMap = new Map<string, number>();
-  //       const haveScorePlayersMap = new Map<string, boolean>();
-
-  //       for (const planet of knownScoringPlanets) {
-  //         const claimer = planet.claimer;
-  //         if (claimer === undefined) {
-  //           continue;
-  //         }
-  //         const player = this.players.get(claimer);
-  //         if (player === undefined) {
-  //           continue;
-  //         }
-
-  //         const cnt = cntMap.get(claimer);
-  //         let cntNextValue = undefined;
-
-  //         if (cnt === undefined || cnt === 0) {
-  //           cntNextValue = 1;
-  //         } else {
-  //           cntNextValue = cnt + 1;
-  //         }
-  //         cntMap.set(claimer, cntNextValue);
-
-  //         if (player.score === undefined || cntNextValue === 1) {
-  //           player.score = planet.score;
-  //           haveScorePlayersMap.set(claimer, true);
-  //         } else {
-  //           player.score = Math.min(player.score, planet.score);
-  //           haveScorePlayersMap.set(claimer, true);
-  //         }
-  //       }
-  //       for (const playerItem of this.getAllPlayers()) {
-  //         const result = haveScorePlayersMap.get(playerItem.address);
-
-  //         const player = this.players.get(playerItem.address);
-  //         if (player === undefined) {
-  //           continue;
-  //         }
-
-  //         if (result === false || result === undefined) {
-  //           player.score = undefined;
-  //         }
-  //       }
-
-  //       this.playersUpdated$.publish();
-  //     } catch (e) {
-  //       // @todo - what do we do if we can't connect to the webserver? in general this should be a
-  //       // valid state of affairs because arenas is a thing.
-  //     }
-  //   }
-  // }
 
   public getEthConnection() {
     return this.ethConnection;
@@ -898,12 +546,7 @@ export class GameManager extends EventEmitter {
     this.persistentChunkStore.destroy();
     clearInterval(this.playerInterval);
     // NOTE: event
-    // clearInterval(this.diagnosticsInterval);
-    // clearInterval(this.scoreboardInterval);
     // NOTE: network health
-    // clearInterval(this.networkHealthInterval);
-    // clearInterval(this.pinkZoneInterval);
-    // clearInterval(this.blueZoneInterval);
     this.settingsSubscription?.unsubscribe();
   }
 
@@ -966,65 +609,8 @@ export class GameManager extends EventEmitter {
 
   public updateMinerManagerInnerRadius() {
     if (this.minerManager) {
-      // console.log("updateMinerManagerInnerRadius", this.getInnerRadius());
       this.minerManager.setInnerRadius(this.getInnerRadius());
     }
-  }
-
-  // private async hardRefreshPlayerSpaceships(
-  //   address?: EthAddress,
-  //   show?: boolean,
-  // ): Promise<void> {
-  //   if (!address) {
-  //     return;
-  //   }
-  //   const spaceships = await this.contractsAPI.getPlayerSpaceships(address);
-  //   if (show) {
-  //     console.log(spaceships.length);
-  //   }
-  //   for (let i = 0; i < spaceships.length; i++) {
-  //     if (show) {
-  //       console.log("--- spaceship ", i, " ---");
-  //       console.log("ship id:", spaceships[i].id);
-  //       console.log("onPlanet: ", spaceships[i].onPlanetId);
-  //     }
-
-  //     await this.hardRefreshArtifact(spaceships[i].id);
-  //     const voyageId = spaceships[i].onVoyageId;
-
-  //     if (voyageId !== undefined) {
-  //       const arrival = await this.contractsAPI.getArrival(Number(voyageId));
-  //       if (show) {
-  //         console.log("voyageId:", voyageId);
-  //       }
-  //       // console.log(arrival);
-  //       if (arrival) {
-  //         const fromPlanet = arrival.fromPlanet;
-  //         const toPlanet = arrival.toPlanet;
-  //         if (show) {
-  //           console.log("Source Planet :", fromPlanet);
-  //           console.log("Target Planet :", toPlanet);
-  //         }
-  //         await Promise.all([
-  //           this.hardRefreshPlanet(fromPlanet),
-  //           this.hardRefreshPlanet(toPlanet),
-  //         ]);
-  //         if (show) {
-  //           console.log("[OK] finish hard refresh from & to planets");
-  //         }
-  //       }
-  //     }
-  //   }
-  // }
-
-  // public async getArrival(arrivalId: number): Promise<void> {
-  //   const arrival = this.contractsAPI.getArrival(arrivalId);
-  //   console.log(arrival);
-  // }
-
-  public getArrivalsForPlanet(planetId: LocationId): void {
-    const events = this.contractsAPI.getArrivalsForPlanet(planetId);
-    console.log(events);
   }
 
   public updateArrival(planetId: LocationId, arrival: QueuedArrival): void {
@@ -1156,69 +742,9 @@ export class GameManager extends EventEmitter {
   }
 
   public bulkHardRefreshPlanets(planetIds: LocationId[]): void {
-    const total = planetIds.length;
-    let completed = 0;
-    let lastProgressShown = 0; // Track last shown progress
-
     for (const planetId of planetIds) {
       this.hardRefreshPlanet(planetId);
-      completed++;
-      // Calculate current progress
-      const progress = Math.floor((completed / total) * 100);
-
-      // Show progress every 10%
-      if (progress >= lastProgressShown + 10) {
-        console.log(`Bulk refresh planets progress: ${progress}%`);
-        lastProgressShown = progress;
-      }
     }
-    console.log("Bulk refresh planets completed: 100%");
-
-    return;
-    const planetVoyageMap: Map<LocationId, QueuedArrival[]> = new Map();
-
-    const allVoyages = this.contractsAPI.getAllArrivals(planetIds);
-
-    const planetsToUpdateMap = this.contractsAPI.bulkGetPlanets(planetIds);
-
-    // const artifactsOnPlanets =
-    //   await this.contractsAPI.bulkGetArtifactsOnPlanets(planetIds);
-    planetsToUpdateMap.forEach((planet, locId) => {
-      if (planetsToUpdateMap.has(locId)) {
-        planetVoyageMap.set(locId, []);
-      }
-    });
-
-    for (const voyage of allVoyages) {
-      const voyagesForToPlanet = planetVoyageMap.get(voyage.toPlanet);
-      if (voyagesForToPlanet) {
-        voyagesForToPlanet.push(voyage);
-        planetVoyageMap.set(voyage.toPlanet, voyagesForToPlanet);
-      }
-    }
-
-    for (let i = 0; i < planetIds.length; i++) {
-      const planetId = planetIds[i];
-      const planet = planetsToUpdateMap.get(planetId);
-
-      // This shouldn't really happen, but we are better off being safe - opposed to throwing
-      if (!planet) {
-        continue;
-      }
-
-      const voyagesForPlanet = planetVoyageMap.get(planet.locationId);
-      if (voyagesForPlanet) {
-        this.entityStore.replacePlanetFromContractData(
-          planet,
-          voyagesForPlanet,
-          undefined, //  artifactsOnPlanets[i].map((a) => a.id),
-        );
-      }
-    }
-
-    // for (const artifacts of artifactsOnPlanets) {
-    //   this.entityStore.replaceArtifactsFromContractData(artifacts);
-    // }
   }
 
   public hardRefreshArtifact(artifactId: ArtifactId): void {
@@ -1232,54 +758,8 @@ export class GameManager extends EventEmitter {
   }
 
   //mytodo: test more
-  // public async hardRefreshPinkZones(): Promise<void> {
-  //   const loadedBurnedCoords =
-  //     await this.contractsAPI.getBurnedPlanetsCoords(0);
-
-  //   for (const item of loadedBurnedCoords) {
-  //     const locationId = item.hash;
-  //     const planet = this.getPlanetWithId(locationId);
-  //     if (planet === undefined) {
-  //       continue;
-  //     }
-
-  //     const burnedLocation = {
-  //       ...this.locationFromCoords(item),
-  //       operator: item.operator,
-  //       radius:
-  //         this.getContractConstants().BURN_PLANET_LEVEL_EFFECT_RADIUS[
-  //           planet.planetLevel
-  //         ],
-  //     };
-
-  //     this.getGameObjects().setBurnedLocation(burnedLocation);
-  //   }
-  // }
 
   //mytodo: test more
-  // public async hardRefreshBlueZones(): Promise<void> {
-  //   const loadedKardashevCoords =
-  //     await this.contractsAPI.getKardashevPlanetsCoords(0);
-
-  //   for (const item of loadedKardashevCoords) {
-  //     const locationId = item.hash;
-  //     const planet = this.getPlanetWithId(locationId);
-  //     if (planet === undefined) {
-  //       continue;
-  //     }
-
-  //     const kardashevLocation = {
-  //       ...this.locationFromCoords(item),
-  //       operator: item.operator,
-  //       radius:
-  //         this.getContractConstants().KARDASHEV_EFFECT_RADIUS[
-  //           planet.planetLevel
-  //         ],
-  //     };
-
-  //     this.getGameObjects().setKardashevLocation(kardashevLocation);
-  //   }
-  // }
 
   public onTxSubmit(tx: Transaction): void {
     this.terminal.current?.print(
@@ -1388,47 +868,6 @@ export class GameManager extends EventEmitter {
   public convertTickToMs(tick: number, animateVoyage?: boolean): number {
     return this.contractsAPI.convertTickToMs(tick, animateVoyage);
   }
-
-  /**
-   * Gets the twitter handle of the given ethereum account which is associated
-   * with Dark Forest.
-   */
-  // public getTwitter(address: EthAddress | undefined): string | undefined {
-  //   let myAddress;
-  //   if (!address) {
-  //     myAddress = this.getAccount();
-  //   } else {
-  //     myAddress = address;
-  //   }
-
-  //   if (!myAddress) {
-  //     return undefined;
-  //   }
-  //   const twitter = this.players.get(myAddress)?.twitter;
-  //   return twitter;
-  // }
-
-  /**
-   * The game ends at a particular time in the future - get this time measured
-   * in seconds from the epoch.
-   */
-  // public getEndTimeSeconds(): number {
-  //   return this.endTimeSeconds;
-  // }
-
-  /**
-   * Dark Forest tokens can only be minted up to a certain time - get this time measured in seconds from epoch.
-   */
-  // public getTokenMintEndTimeSeconds(): number {
-  //   return this.contractConstants.TOKEN_MINT_END_TIMESTAMP;
-  // }
-
-  /**
-   * Dark Forest planets can only be claimed to a certain time - get this time measured in seconds from epoch.
-   */
-  // public getClaimEndTimeSeconds(): number {
-  //   return this.contractConstants.CLAIM_END_TIMESTAMP;
-  // }
 
   /**
    * Gets the rarity of planets in the universe
@@ -1624,25 +1063,6 @@ export class GameManager extends EventEmitter {
     const player = this.players.get(addr);
     return player?.junkLimit;
   }
-
-  // public getPlayerActivateArtifactAmount(addr: EthAddress): number | undefined {
-  //   const player = this.players.get(addr);
-  //   return player?.activateArtifactAmount;
-  // }
-
-  // public getPlayerBuyArtifactAmount(addr: EthAddress): number | undefined {
-  //   const player = this.players.get(addr);
-  //   return player?.buyArtifactAmount;
-  // }
-
-  // public getPlayerSilver(addr: EthAddress): number | undefined {
-  //   const player = this.players.get(addr);
-  //   return player?.silver;
-  // }
-
-  // public getDefaultSpaceJunkForPlanetLevel(level: number) {
-  //   return this.contractConstants.PLANET_LEVEL_JUNK[level];
-  // }
 
   public initMiningManager(homeCoords: WorldCoords, cores?: number): void {
     if (this.minerManager) {
@@ -1993,7 +1413,6 @@ export class GameManager extends EventEmitter {
     const pinkZonesMap = this.entityStore.getPinkZones();
     return new Set(pinkZonesMap.values());
   }
-  // getAIZones(begin: WorldCoords, end: WorldCoords): Set<AIZone> {
   getAIZones(): Set<AIZone> {
     const savedRange = localStorage.getItem("aiselectedRange");
 
@@ -2190,34 +1609,6 @@ export class GameManager extends EventEmitter {
     }
   }
 
-  // private async refreshTwitters(): Promise<void> {
-  //   const addressTwitters = await getAllTwitters();
-  //   this.setPlayerTwitters(addressTwitters);
-  // }
-
-  // private setPlayerTwitters(twitters: AddressTwitterMap): void {
-  //   for (const [address, player] of this.players.entries()) {
-  //     const newPlayerTwitter = twitters[address];
-  //     // player.twitter = newPlayerTwitter;
-  //   }
-  //   this.playersUpdated$.publish();
-  // }
-
-  /**
-   * Once you have posted the verification tweet - complete the twitter-account-linking
-   * process by telling the Dark Forest webserver to look at that tweet.
-   */
-  // async submitVerifyTwitter(twitter: string): Promise<boolean> {
-  //   if (!this.account) {
-  //     return Promise.resolve(false);
-  //   }
-  //   const success = await verifyTwitterHandle(
-  //     await this.ethConnection.signMessageObject({ twitter }),
-  //   );
-  //   await this.refreshTwitters();
-  //   return success;
-  // }
-
   private checkGameHasEnded(): boolean {
     if (Date.now() / 1000 > this.endTimeSeconds) {
       this.terminal.current?.println("[ERROR] Game has ended.");
@@ -2252,386 +1643,6 @@ export class GameManager extends EventEmitter {
       this.contractConstants.LOCATION_REVEAL_COOLDOWN,
     );
   }
-
-  /**
-   * Gets the timestamp (ms) of the next time that we can claim a planet.
-   */
-  // public getNextClaimAvailableTimestamp() {
-  //   // both the variables in the next line are denominated in seconds
-  //   return Date.now() + this.timeUntilNextClaimAvailable();
-  // }
-
-  /**
-   * Gets the amount of time (ms) until the next time the current player can claim a planet.
-   */
-  // public timeUntilNextClaimAvailable() {
-  //   if (!this.account) {
-  //     throw new Error("no account set");
-  //   }
-
-  //   const myLastClaimTimestamp = this.players.get(
-  //     this.account,
-  //   )?.lastClaimTimestamp;
-
-  //   // Calculation formula is the same
-  //   return timeUntilNextBroadcastAvailable(
-  //     myLastClaimTimestamp,
-  //     this.contractConstants.CLAIM_PLANET_COOLDOWN,
-  //   );
-  // }
-
-  /**
-   * Gets the timestamp (ms) of the next time that we can burn a planet.
-   */
-  // public getNextBurnAvailableTimestamp() {
-  //   return Date.now() + this.timeUntilNextBurnAvailable();
-  // }
-
-  /**
-   * Gets the amount of time (ms) until the next time the current player can burn a planet.
-   */
-  // public timeUntilNextBurnAvailable() {
-  //   if (!this.account) {
-  //     throw new Error("no account set");
-  //   }
-
-  //   const myLastBurnTimestamp = this.players.get(
-  //     this.account,
-  //   )?.lastBurnTimestamp;
-
-  //   // Calculation formula is the same
-  //   return timeUntilNextBroadcastAvailable(
-  //     myLastBurnTimestamp,
-  //     this.contractConstants.BURN_PLANET_COOLDOWN,
-  //   );
-  // }
-
-  /**
-   * Gets the timestamp (ms) of the next time that we can pink a planet.
-   */
-  // public getNextPinkAvailableTimestamp(planetId: LocationId) {
-  //   if (!this.account) {
-  //     throw new Error("no account set");
-  //   }
-  //   const planet = this.getPlanetWithId(planetId);
-  //   if (!isLocatable(planet)) {
-  //     return 0;
-  //   }
-  //   const myPinkZones = this.getMyPinkZones();
-  //   let result = -1;
-  //   for (const pinkZone of myPinkZones) {
-  //     const burnPlanetId = pinkZone.locationId;
-  //     const coords = pinkZone.coords;
-  //     const radius = pinkZone.radius;
-  //     const burnPlanet = this.getPlanetWithId(burnPlanetId);
-  //     if (!burnPlanet) {
-  //       continue;
-  //     }
-  //     if (!burnPlanet.burnStartTimestamp) {
-  //       continue;
-  //     }
-
-  //     const dis = this.getDistCoords(coords, planet.location.coords);
-
-  //     if (dis <= radius) {
-  //       if (result === -1) {
-  //         result = burnPlanet.burnStartTimestamp;
-  //       } else {
-  //         result = result = Math.min(result, burnPlanet.burnStartTimestamp);
-  //       }
-  //     }
-  //   }
-
-  //   if (result === 1) {
-  //     return 0;
-  //   } else {
-  //     return (result + this.contractConstants.PINK_PLANET_COOLDOWN) * 1000;
-  //   }
-  // }
-
-  /**
-   * Gets the center planet for blueLocation
-   */
-  // public getBlueZoneCenterPlanetId(planetId: LocationId) {
-  //   let centerPlanetId = undefined;
-  //   let dis = undefined;
-  //   if (!this.account) {
-  //     throw new Error("no account set");
-  //   }
-  //   const planet = this.getPlanetWithId(planetId);
-  //   if (!isLocatable(planet)) {
-  //     return undefined;
-  //   }
-  //   const myBlueZones = this.getMyBlueZones();
-
-  //   for (const blueZone of myBlueZones) {
-  //     const blueZoneCenterPlanetId = blueZone.locationId;
-  //     const coords = blueZone.coords;
-
-  //     const centerPlanet = this.getPlanetWithId(blueZoneCenterPlanetId);
-  //     if (!centerPlanet) {
-  //       continue;
-  //     }
-  //     if (!centerPlanet.kardashevTimestamp) {
-  //       continue;
-  //     }
-  //     const distanceToZone = this.getDistCoords(coords, planet.location.coords);
-  //     if (
-  //       distanceToZone <=
-  //       this.contractConstants.KARDASHEV_EFFECT_RADIUS[centerPlanet.planetLevel]
-  //     ) {
-  //       if (centerPlanetId === undefined || dis === undefined) {
-  //         centerPlanetId = centerPlanet.locationId;
-  //         dis = distanceToZone;
-  //       } else if (distanceToZone < dis) {
-  //         centerPlanetId = centerPlanet.locationId;
-  //         dis = distanceToZone;
-  //       } else if (distanceToZone === dis) {
-  //         const tmp = this.getPlanetWithId(centerPlanetId);
-  //         if (!tmp) {
-  //           continue;
-  //         }
-  //         if (!tmp.kardashevTimestamp) {
-  //           continue;
-  //         }
-  //         if (!centerPlanet.kardashevTimestamp) {
-  //           continue;
-  //         }
-  //         if (tmp.kardashevTimestamp > centerPlanet.kardashevTimestamp) {
-  //           centerPlanetId = centerPlanet.locationId;
-  //           dis = distanceToZone;
-  //         }
-  //       }
-  //     }
-  //   }
-  //   return centerPlanetId;
-  // }
-
-  // public getNextKardashevAvailableTimestamp() {
-  //   return Date.now() + this.timeUntilNextKardashevAvailable();
-  // }
-
-  /**
-   * Gets the amount of time (ms) until the next time the current player can kardashv a planet.
-   */
-  // public timeUntilNextKardashevAvailable() {
-  //   if (!this.account) {
-  //     throw new Error("no account set");
-  //   }
-
-  //   const myLastKardashevTimestamp = this.players.get(
-  //     this.account,
-  //   )?.lastKardashevTimestamp;
-
-  //   // Calculation formula is the same
-  //   return timeUntilNextBroadcastAvailable(
-  //     myLastKardashevTimestamp,
-  //     this.contractConstants.KARDASHEV_PLANET_COOLDOWN,
-  //   );
-  // }
-
-  // public getNextBlueAvailableTimestamp(planetId: LocationId) {
-  //   if (!this.account) {
-  //     throw new Error("no account set");
-  //   }
-  //   const planet = this.getPlanetWithId(planetId);
-  //   if (!isLocatable(planet)) {
-  //     return 0;
-  //   }
-
-  //   const centerPlanetId = this.getBlueZoneCenterPlanetId(planetId);
-  //   if (centerPlanetId === undefined) {
-  //     return 0;
-  //   }
-  //   const centerPlanet = this.getPlanetWithId(centerPlanetId);
-  //   if (!centerPlanet) {
-  //     return 0;
-  //   }
-  //   if (!centerPlanet.kardashevTimestamp) {
-  //     return 0;
-  //   }
-  //   return (
-  //     (centerPlanet.kardashevTimestamp +
-  //       this.contractConstants.BLUE_PLANET_COOLDOWN) *
-  //     1000
-  //   );
-  // }
-  /**
-  /**
-   * Gets the timestamp (ms) of the next time that we can activate artifact.
-   */
-  // public getNextActivateArtifactAvailableTimestamp() {
-  //   return Date.now() + this.timeUntilNextActivateArtifactAvailable();
-  // }
-
-  /**
-   * Gets the amount of time (ms) until the next time the current player can activate artifact.
-   */
-  // public timeUntilNextActivateArtifactAvailable() {
-  //   if (!this.account) {
-  //     throw new Error("no account set");
-  //   }
-
-  //   const myLastActivateArtifactTimestamp = this.players.get(
-  //     this.account,
-  //   )?.lastActivateArtifactTimestamp;
-
-  //   // Calculation formula is the same
-  //   return timeUntilNextBroadcastAvailable(
-  //     myLastActivateArtifactTimestamp,
-  //     this.contractConstants.ACTIVATE_ARTIFACT_COOLDOWN,
-  //   );
-  // }
-
-  /**
-   * Gets the timestamp (ms) of the next time that we can activate artifact.
-   */
-  // public getNextBuyArtifactAvailableTimestamp() {
-  //   return Date.now() + this.timeUntilNextBuyArtifactAvailable();
-  // }
-
-  /**
-   * Gets the amount of time (ms) until the next time the current player can activate artifact.
-   */
-  // public timeUntilNextBuyArtifactAvailable() {
-  //   if (!this.account) {
-  //     throw new Error("no account set");
-  //   }
-
-  //   const myLastBuyArtifactTimestamp = this.players.get(
-  //     this.account,
-  //   )?.lastBuyArtifactTimestamp;
-
-  //   // Calculation formula is the same
-  //   return timeUntilNextBroadcastAvailable(
-  //     myLastBuyArtifactTimestamp,
-  //     this.contractConstants.BUY_ARTIFACT_COOLDOWN,
-  //   );
-  // }
-
-  // public getCaptureZones(): Set<CaptureZone> {
-  //   return this.captureZoneGenerator?.getZones() || new Set();
-  // }
-
-  // public getPinkZones(): Set<PinkZone> {
-  //   const pinkZones = new Set<PinkZone>();
-  //   const burnedLocations = this.getBurnedLocations();
-  //   const allBurnedLocationsValues = Array.from(burnedLocations.values());
-
-  //   for (const item of allBurnedLocationsValues) {
-  //     const planet = this.getPlanetWithId(item.hash);
-  //     if (planet === undefined) {
-  //       continue;
-  //     }
-  //     const locationId = planet.locationId;
-  //     const coords = { x: item.coords.x, y: item.coords.y };
-  //     const operator = item.operator;
-  //     const radius =
-  //       this.getContractConstants().BURN_PLANET_LEVEL_EFFECT_RADIUS[
-  //         planet.planetLevel
-  //       ];
-
-  //     pinkZones.add({
-  //       locationId: locationId,
-  //       coords: coords,
-  //       operator: operator,
-  //       radius: radius,
-  //     });
-  //   }
-
-  //   return pinkZones || new Set();
-  // }
-
-  // public getMyPinkZones(): Set<PinkZone> {
-  //   const pinkZones = new Set<PinkZone>();
-  //   const burnedLocations = this.getBurnedLocations();
-  //   const allBurnedLocationsValues = Array.from(burnedLocations.values());
-
-  //   for (const item of allBurnedLocationsValues) {
-  //     const planet = this.getPlanetWithId(item.hash);
-  //     if (planet === undefined) {
-  //       continue;
-  //     }
-  //     if (planet.burnOperator !== this.account) {
-  //       continue;
-  //     }
-  //     const locationId = planet.locationId;
-  //     const coords = { x: item.coords.x, y: item.coords.y };
-  //     const operator = item.operator;
-  //     const radius =
-  //       this.getContractConstants().BURN_PLANET_LEVEL_EFFECT_RADIUS[
-  //         planet.planetLevel
-  //       ];
-
-  //     pinkZones.add({
-  //       locationId: locationId,
-  //       coords: coords,
-  //       operator: operator,
-  //       radius: radius,
-  //     });
-  //   }
-
-  //   return pinkZones || new Set();
-  // }
-
-  // public getBlueZones(): Set<PinkZone> {
-  //   const blueZones = new Set<PinkZone>();
-  //   const kardashevLocations = this.getKardashevLocations();
-  //   const allKardashevLocationsValues = Array.from(kardashevLocations.values());
-
-  //   for (const item of allKardashevLocationsValues) {
-  //     const planet = this.getPlanetWithId(item.hash);
-  //     if (planet === undefined) {
-  //       continue;
-  //     }
-  //     const locationId = planet.locationId;
-  //     const coords = { x: item.coords.x, y: item.coords.y };
-  //     const operator = item.operator;
-  //     const radius =
-  //       this.getContractConstants().KARDASHEV_EFFECT_RADIUS[planet.planetLevel];
-
-  //     blueZones.add({
-  //       locationId: locationId,
-  //       coords: coords,
-  //       operator: operator,
-  //       radius: radius,
-  //     });
-  //   }
-
-  //   return blueZones || new Set();
-  // }
-
-  // public getMyBlueZones(): Set<PinkZone> {
-  //   const blueZones = new Set<PinkZone>();
-  //   const kardashevLocations = this.getKardashevLocations();
-  //   const allKardashevLocationsValues = Array.from(kardashevLocations.values());
-
-  //   for (const item of allKardashevLocationsValues) {
-  //     const planet = this.getPlanetWithId(item.hash);
-  //     if (planet === undefined) {
-  //       continue;
-  //     }
-  //     if (planet.kardashevOperator !== this.account) {
-  //       continue;
-  //     }
-  //     const locationId = planet.locationId;
-  //     const coords = { x: item.coords.x, y: item.coords.y };
-  //     const operator = item.operator;
-  //     const radius =
-  //       this.getContractConstants().BURN_PLANET_LEVEL_EFFECT_RADIUS[
-  //         planet.planetLevel
-  //       ];
-
-  //     blueZones.add({
-  //       locationId: locationId,
-  //       coords: coords,
-  //       operator: operator,
-  //       radius: radius,
-  //     });
-  //   }
-
-  //   return blueZones || new Set();
-  // }
 
   private transformRevealArgs(
     args: RevealSnarkContractCallArgs,
@@ -2721,8 +1732,6 @@ export class GameManager extends EventEmitter {
         args: getArgs(),
       };
 
-      // console.log(txIntent);
-
       const transactionFee = this.getTransactionFee();
 
       // Always await the submitTransaction so we can catch rejections
@@ -2740,239 +1749,6 @@ export class GameManager extends EventEmitter {
     }
   }
 
-  /**
-   * claimLocation reveals a planet's location on-chain.
-   */
-  // public async claimLocation(
-  //   planetId: LocationId,
-  // ): Promise<Transaction<UnconfirmedClaim>> {
-  //   try {
-  //     if (!this.account) {
-  //       throw new Error("no account set");
-  //     }
-
-  //     if (this.checkGameHasEnded()) {
-  //       throw new Error("game has ended");
-  //     }
-
-  //     const planet = this.entityStore.getPlanetWithId(planetId);
-
-  //     if (!planet) {
-  //       throw new Error("you can't claim a planet you haven't discovered");
-  //     }
-
-  //     if (planet.owner !== this.account) {
-  //       throw new Error("you can't claim a planet you down't own");
-  //     }
-
-  //     if (planet.claimer === this.account) {
-  //       throw new Error("you've already claimed this planet");
-  //     }
-
-  //     if (!isLocatable(planet)) {
-  //       throw new Error(
-  //         "you can't reveal a planet whose coordinates you don't know",
-  //       );
-  //     }
-
-  //     if (planet.transactions?.hasTransaction(isUnconfirmedClaimTx)) {
-  //       throw new Error("you're already claiming this planet's location");
-  //     }
-
-  //     if (planet.planetLevel < PLANET_CLAIM_MIN_LEVEL) {
-  //       throw new Error(
-  //         `you can't claim a planet whose level is less than ${PLANET_CLAIM_MIN_LEVEL}`,
-  //       );
-  //     }
-
-  //     if (this.entityStore.transactions.hasTransaction(isUnconfirmedClaimTx)) {
-  //       throw new Error("you're already broadcasting coordinates");
-  //     }
-
-  //     const myLastClaimTimestamp = this.players.get(
-  //       this.account,
-  //     )?.lastClaimTimestamp;
-  //     if (
-  //       myLastClaimTimestamp &&
-  //       Date.now() < this.getNextClaimAvailableTimestamp()
-  //     ) {
-  //       throw new Error("still on cooldown for claiming");
-  //     }
-
-  //     // this is shitty. used for the popup window
-  //     localStorage.setItem(
-  //       `${this.ethConnection.getAddress()?.toLowerCase()}-claimLocationId`,
-  //       planetId,
-  //     );
-
-  //     const getArgs = async () => {
-  //       const revealArgs = await this.snarkHelper.getRevealArgs(
-  //         planet.location.coords.x,
-  //         planet.location.coords.y,
-  //       );
-  //       this.terminal.current?.println(
-  //         "REVEAL: calculated SNARK with args:",
-  //         TerminalTextStyle.Sub,
-  //       );
-  //       this.terminal.current?.println(
-  //         JSON.stringify(hexifyBigIntNestedArray(revealArgs.slice(0, 3))),
-  //         TerminalTextStyle.Sub,
-  //       );
-  //       this.terminal.current?.newline();
-
-  //       return revealArgs;
-  //     };
-
-  //     const txIntent: UnconfirmedClaim = {
-  //       methodName: "claimLocation",
-  //       locationId: planetId,
-  //       location: planet.location,
-  //       contract: this.contractsAPI.contract,
-  //       args: getArgs(),
-  //     };
-
-  //     // Always await the submitTransaction so we can catch rejections
-  //     const tx = await this.contractsAPI.submitTransaction(txIntent);
-
-  //     return tx;
-  //   } catch (e) {
-  //     this.getNotificationsManager().txInitError(
-  //       "claimLocation",
-  //       (e as Error).message,
-  //     );
-  //     throw e;
-  //   }
-  // }
-
-  /**
-   * burnLocation reveals a planet's location on-chain.
-   */
-
-  // public async burnLocation(
-  //   planetId: LocationId,
-  // ): Promise<Transaction<UnconfirmedBurn>> {
-  //   try {
-  //     if (!this.account) {
-  //       throw new Error("no account set");
-  //     }
-
-  //     if (this.checkGameHasEnded()) {
-  //       throw new Error("game has ended");
-  //     }
-
-  //     const planet = this.entityStore.getPlanetWithId(planetId);
-
-  //     if (!planet) {
-  //       throw new Error("you can't burn a planet you haven't discovered");
-  //     }
-
-  //     if (!isLocatable(planet)) {
-  //       throw new Error(
-  //         "you can't reveal a planet whose coordinates you don't know",
-  //       );
-  //     }
-
-  //     if (planet.destroyed || planet.frozen) {
-  //       throw new Error("you can't burn destroyed/frozen planets");
-  //     }
-
-  //     if (planet.planetLevel <= 2) {
-  //       throw new Error("require planetLevel>=3");
-  //     }
-
-  //     if (planet.owner !== this.account) {
-  //       throw new Error("you don't own this planet");
-  //     }
-
-  //     if (
-  //       planet.burnOperator !== undefined &&
-  //       planet.burnOperator !== EMPTY_ADDRESS
-  //     ) {
-  //       throw new Error("someone already burn this planet");
-  //     }
-
-  //     if (planet.transactions?.hasTransaction(isUnconfirmedBurnTx)) {
-  //       throw new Error("you're already burning this planet's location");
-  //     }
-
-  //     if (this.entityStore.transactions.hasTransaction(isUnconfirmedBurnTx)) {
-  //       throw new Error("you're already burning this planet's location");
-  //     }
-
-  //     const myLastBurnTimestamp = this.players.get(
-  //       this.account,
-  //     )?.lastBurnTimestamp;
-
-  //     if (
-  //       myLastBurnTimestamp &&
-  //       Date.now() < this.getNextBurnAvailableTimestamp()
-  //     ) {
-  //       throw new Error("still on cooldown for burning");
-  //     }
-
-  //     const playerSilver = this.players.get(this.account)?.silver;
-  //     if (
-  //       playerSilver &&
-  //       playerSilver <
-  //         this.contractConstants.BURN_PLANET_REQUIRE_SILVER_AMOUNTS[
-  //           planet.planetLevel
-  //         ]
-  //     ) {
-  //       throw new Error("player silver is not enough");
-  //     }
-
-  //     const activeArtifact = this.getActiveArtifact(planet);
-  //     if (
-  //       !activeArtifact ||
-  //       activeArtifact.artifactType !== ArtifactType.Bomb
-  //     ) {
-  //       throw new Error("no active bomb on this planet");
-  //     }
-
-  //     // this is shitty. used for the popup window
-  //     localStorage.setItem(
-  //       `${this.ethConnection.getAddress()?.toLowerCase()}-burnLocationId`,
-  //       planetId,
-  //     );
-
-  //     const getArgs = async () => {
-  //       const revealArgs = await this.snarkHelper.getRevealArgs(
-  //         planet.location.coords.x,
-  //         planet.location.coords.y,
-  //       );
-  //       this.terminal.current?.println(
-  //         "REVEAL: calculated SNARK with args:",
-  //         TerminalTextStyle.Sub,
-  //       );
-  //       this.terminal.current?.println(
-  //         JSON.stringify(hexifyBigIntNestedArray(revealArgs.slice(0, 3))),
-  //         TerminalTextStyle.Sub,
-  //       );
-  //       this.terminal.current?.newline();
-
-  //       return revealArgs;
-  //     };
-
-  //     const txIntent: UnconfirmedBurn = {
-  //       methodName: "burnLocation",
-  //       locationId: planetId,
-  //       location: planet.location,
-  //       contract: this.contractsAPI.contract,
-  //       args: getArgs(),
-  //     };
-
-  //     // Always await the submitTransaction so we can catch rejections
-  //     const tx = await this.contractsAPI.submitTransaction(txIntent);
-
-  //     return tx;
-  //   } catch (e) {
-  //     this.getNotificationsManager().txInitError(
-  //       "burnLocation",
-  //       (e as Error).message,
-  //     );
-  //     throw e;
-  //   }
-  // }
   public checkPlanetCanPink(planetId: LocationId): {
     canPink: boolean;
     artifactId?: ArtifactId;
@@ -3008,16 +1784,6 @@ export class GameManager extends EventEmitter {
     }
     return { canPink: false };
   }
-
-  /**
-   * return isCurrentlyPinking
-   */
-  // public isCurrentlyPinking(): boolean {
-  //   return !!this.entityStore.transactions.hasTransaction(isUnconfirmedPinkTx);
-  // }
-  /**
-   * pinkLocation reveals a planet's location on-chain.
-   */
 
   public async pinkLocation(
     planetId: LocationId,
@@ -3121,420 +1887,9 @@ export class GameManager extends EventEmitter {
     }
   }
 
-  // public async kardashev(
-  //   planetId: LocationId,
-  // ): Promise<Transaction<UnconfirmedKardashev>> {
-  //   try {
-  //     if (!this.account) {
-  //       throw new Error("no account set");
-  //     }
-
-  //     if (this.checkGameHasEnded()) {
-  //       throw new Error("game has ended");
-  //     }
-
-  //     const planet = this.entityStore.getPlanetWithId(planetId);
-
-  //     if (!planet) {
-  //       throw new Error("you can't kardashev a planet you haven't discovered");
-  //     }
-
-  //     if (!isLocatable(planet)) {
-  //       throw new Error(
-  //         "you can't reveal a planet whose coordinates you don't know",
-  //       );
-  //     }
-
-  //     if (planet.destroyed || planet.frozen) {
-  //       throw new Error("you can't kardashev destroyed/frozen planets");
-  //     }
-
-  //     if (planet.planetLevel <= 2) {
-  //       throw new Error("require planet level>=3");
-  //     }
-
-  //     if (
-  //       planet.kardashevOperator !== undefined &&
-  //       planet.kardashevOperator !== EMPTY_ADDRESS
-  //     ) {
-  //       throw new Error("someone already kardashev this planet");
-  //     }
-
-  //     if (planet.transactions?.hasTransaction(isUnconfirmedKardashevTx)) {
-  //       throw new Error("you're already kardasheving this planet's location");
-  //     }
-
-  //     if (
-  //       this.entityStore.transactions.hasTransaction(isUnconfirmedKardashevTx)
-  //     ) {
-  //       throw new Error("you're already kardasheving coordinates");
-  //     }
-
-  //     const myLastKardashevTimestamp = this.players.get(
-  //       this.account,
-  //     )?.lastKardashevTimestamp;
-
-  //     if (
-  //       myLastKardashevTimestamp &&
-  //       Date.now() < this.getNextKardashevAvailableTimestamp()
-  //     ) {
-  //       throw new Error("still on cooldown for kardasheving");
-  //     }
-
-  //     const playerSilver = this.players.get(this.account)?.silver;
-  //     if (
-  //       playerSilver &&
-  //       playerSilver <
-  //         this.contractConstants.KARDASHEV_REQUIRE_SILVER_AMOUNTS[
-  //           planet.planetLevel
-  //         ]
-  //     ) {
-  //       throw new Error("player silver is not enough");
-  //     }
-
-  //     const activeArtifact = this.getActiveArtifact(planet);
-  //     if (
-  //       !activeArtifact ||
-  //       activeArtifact.artifactType !== ArtifactType.Kardashev
-  //     ) {
-  //       throw new Error("no active kardashev on this planet");
-  //     }
-
-  //     if (
-  //       Date.now() - 1000 * activeArtifact.lastActivated <=
-  //       1000 * this.contractConstants.KARDASHEV_PLANET_COOLDOWN
-  //     ) {
-  //       throw new Error("still on cooldown for kardasheving");
-  //     }
-
-  //     // this is shitty. used for the popup window
-  //     localStorage.setItem(
-  //       `${this.ethConnection.getAddress()?.toLowerCase()}-kardashevLocationId`,
-  //       planetId,
-  //     );
-
-  //     const getArgs = async () => {
-  //       const revealArgs = await this.snarkHelper.getRevealArgs(
-  //         planet.location.coords.x,
-  //         planet.location.coords.y,
-  //       );
-  //       this.terminal.current?.println(
-  //         "REVEAL: calculated SNARK with args:",
-  //         TerminalTextStyle.Sub,
-  //       );
-  //       this.terminal.current?.println(
-  //         JSON.stringify(hexifyBigIntNestedArray(revealArgs.slice(0, 3))),
-  //         TerminalTextStyle.Sub,
-  //       );
-  //       this.terminal.current?.newline();
-
-  //       return revealArgs;
-  //     };
-
-  //     const txIntent: UnconfirmedKardashev = {
-  //       methodName: "kardashev",
-  //       locationId: planetId,
-  //       location: planet.location,
-  //       contract: this.contractsAPI.contract,
-  //       args: getArgs(),
-  //     };
-
-  //     // Always await the submitTransaction so we can catch rejections
-  //     const tx = await this.contractsAPI.submitTransaction(txIntent);
-
-  //     return tx;
-  //   } catch (e) {
-  //     this.getNotificationsManager().txInitError(
-  //       "kardashev",
-  //       (e as Error).message,
-  //     );
-  //     throw e;
-  //   }
-  // }
-
-  // public checkPlanetCanBlue(planetId: LocationId): boolean {
-  //   if (!this.account) {
-  //     return false;
-  //   }
-  //   const planet = this.getPlanetWithId(planetId);
-  //   if (!planet) {
-  //     return false;
-  //   }
-  //   if (!isLocatable(planet)) {
-  //     return false;
-  //   }
-  //   const centerPlanetId = this.getBlueZoneCenterPlanetId(planetId);
-
-  //   if (!centerPlanetId) {
-  //     return false;
-  //   }
-  //   if (centerPlanetId === planetId) {
-  //     return false;
-  //   }
-  //   return true;
-  // }
-
-  /**
-   * return isCurrentlyBlueing
-   */
-  // public isCurrentlyBlueing(): boolean {
-  //   return !!this.entityStore.transactions.hasTransaction(isUnconfirmedBlueTx);
-  // }
-
   /**
    * blueLocation reveals a planet's location on-chain.
    */
-
-  // public async blueLocation(
-  //   planetId: LocationId,
-  // ): Promise<Transaction<UnconfirmedBlue>> {
-  //   try {
-  //     if (!this.account) {
-  //       throw new Error("no account set");
-  //     }
-
-  //     if (this.checkGameHasEnded()) {
-  //       throw new Error("game has ended");
-  //     }
-
-  //     const planet = this.entityStore.getPlanetWithId(planetId);
-
-  //     if (!planet) {
-  //       throw new Error("you can't blue a planet you haven't discovered");
-  //     }
-
-  //     if (!isLocatable(planet)) {
-  //       throw new Error(
-  //         "you can't blue a planet whose coordinates you don't know",
-  //       );
-  //     }
-
-  //     if (planet.destroyed || planet.frozen) {
-  //       throw new Error("you can't blue destroyed/frozen planets");
-  //     }
-
-  //     if (planet.planetLevel < 3) {
-  //       throw new Error("planet level requires >= 3");
-  //     }
-
-  //     const centerPlanetId = this.getBlueZoneCenterPlanetId(planetId);
-  //     if (centerPlanetId === undefined) {
-  //       throw new Error("this planet is not in your blue zones");
-  //     }
-
-  //     const centerPlanet = this.getPlanetWithId(centerPlanetId);
-
-  //     if (
-  //       centerPlanet === undefined ||
-  //       centerPlanet.kardashevTimestamp === undefined
-  //     ) {
-  //       throw new Error("can't blue this planet");
-  //     }
-
-  //     if (centerPlanetId === planetId) {
-  //       throw new Error("can't blue center planet");
-  //     }
-
-  //     const timeCheckPassed =
-  //       this.getNextBlueAvailableTimestamp(planetId) <= Date.now();
-
-  //     if (!timeCheckPassed) {
-  //       throw new Error("still in cooldown time");
-  //     }
-
-  //     if (
-  //       centerPlanet.owner !== planet.owner ||
-  //       centerPlanet.owner !== this.account
-  //     ) {
-  //       throw new Error("center planet need to be yours");
-  //     }
-
-  //     if (planet.transactions?.hasTransaction(isUnconfirmedBlueTx)) {
-  //       throw new Error("you're already blueing this planet's location 1");
-  //     }
-
-  //     if (this.entityStore.transactions.hasTransaction(isUnconfirmedBlueTx)) {
-  //       throw new Error("you're already blueing this planet's location 2");
-  //     }
-
-  //     // this is shitty. used for the popup window
-  //     localStorage.setItem(
-  //       `${this.ethConnection.getAddress()?.toLowerCase()}-blueLocationId`,
-  //       planetId,
-  //     );
-
-  //     const getArgs = async () => {
-  //       const revealArgs = await this.snarkHelper.getRevealArgs(
-  //         planet.location.coords.x,
-  //         planet.location.coords.y,
-  //       );
-  //       this.terminal.current?.println(
-  //         "REVEAL: calculated SNARK with args:",
-  //         TerminalTextStyle.Sub,
-  //       );
-  //       this.terminal.current?.println(
-  //         JSON.stringify(hexifyBigIntNestedArray(revealArgs.slice(0, 3))),
-  //         TerminalTextStyle.Sub,
-  //       );
-  //       this.terminal.current?.newline();
-
-  //       return revealArgs;
-  //     };
-
-  //     const txIntent: UnconfirmedBlue = {
-  //       methodName: "blueLocation",
-  //       locationId: planetId,
-  //       location: planet.location,
-  //       contract: this.contractsAPI.contract,
-  //       args: getArgs(),
-  //     };
-
-  //     // Always await the submitTransaction so we can catch rejections
-  //     const tx = await this.contractsAPI.submitTransaction(txIntent);
-
-  //     return tx;
-  //   } catch (e) {
-  //     this.getNotificationsManager().txInitError(
-  //       "blueLocation",
-  //       (e as Error).message,
-  //     );
-  //     throw e;
-  //   }
-  // }
-
-  // public async invadePlanet(locationId: LocationId) {
-  //   try {
-  //     if (!this.captureZoneGenerator) {
-  //       throw new Error("Capture zones are not enabled in this game");
-  //     }
-
-  //     const planet = this.entityStore.getPlanetWithId(locationId);
-
-  //     if (!planet || !isLocatable(planet)) {
-  //       throw new Error("you can't invade a planet you haven't discovered");
-  //     }
-
-  //     if (planet.destroyed || planet.frozen) {
-  //       throw new Error("you can't invade destroyed/frozen planets");
-  //     }
-
-  //     if (planet.invader !== EMPTY_ADDRESS) {
-  //       throw new Error(
-  //         "you can't invade planets that have already been invaded",
-  //       );
-  //     }
-
-  //     if (planet.owner !== this.account) {
-  //       throw new Error("you can only invade planets you own");
-  //     }
-
-  //     if (!this.captureZoneGenerator.isInZone(planet.locationId)) {
-  //       throw new Error(
-  //         "you can't invade planets that are not in a capture zone",
-  //       );
-  //     }
-
-  //     localStorage.setItem(
-  //       `${this.ethConnection.getAddress()?.toLowerCase()}-invadePlanet`,
-  //       locationId,
-  //     );
-
-  //     const getArgs = async () => {
-  //       const revealArgs = await this.snarkHelper.getRevealArgs(
-  //         planet.location.coords.x,
-  //         planet.location.coords.y,
-  //       );
-
-  //       this.terminal.current?.println(
-  //         "REVEAL: calculated SNARK with args:",
-  //         TerminalTextStyle.Sub,
-  //       );
-  //       this.terminal.current?.println(
-  //         JSON.stringify(hexifyBigIntNestedArray(revealArgs.slice(0, 3))),
-  //         TerminalTextStyle.Sub,
-  //       );
-  //       this.terminal.current?.newline();
-
-  //       return revealArgs;
-  //     };
-
-  //     const txIntent: UnconfirmedInvadePlanet = {
-  //       methodName: "invadePlanet",
-  //       contract: this.contractsAPI.contract,
-  //       locationId,
-  //       args: getArgs(),
-  //     };
-
-  //     const tx = await this.contractsAPI.submitTransaction(txIntent);
-  //     return tx;
-  //   } catch (e) {
-  //     this.getNotificationsManager().txInitError(
-  //       "invadePlanet",
-  //       (e as Error).message,
-  //     );
-  //     throw e;
-  //   }
-  // }
-
-  // public async capturePlanet(locationId: LocationId) {
-  //   try {
-  //     const planet = this.entityStore.getPlanetWithId(locationId);
-
-  //     if (!planet) {
-  //       throw new Error("planet is not loaded");
-  //     }
-
-  //     if (planet.destroyed || planet.frozen) {
-  //       throw new Error("you can't capture destroyed/frozen planets");
-  //     }
-
-  //     if (planet.capturer !== EMPTY_ADDRESS) {
-  //       throw new Error(
-  //         "you can't capture planets that have already been captured",
-  //       );
-  //     }
-
-  //     if (planet.owner !== this.account) {
-  //       throw new Error("you can only capture planets you own");
-  //     }
-
-  //     if (planet.energy < planet.energyCap * 0.8) {
-  //       throw new Error("the planet needs >80% energy before capturing");
-  //     }
-
-  //     if (
-  //       !planet.invadeStartBlock ||
-  //       this.ethConnection.getCurrentBlockNumber() <
-  //         planet.invadeStartBlock +
-  //           this.contractConstants.CAPTURE_ZONE_HOLD_BLOCKS_REQUIRED
-  //     ) {
-  //       throw new Error(
-  //         `you need to hold a planet for ${this.contractConstants.CAPTURE_ZONE_HOLD_BLOCKS_REQUIRED} blocks before capturing`,
-  //       );
-  //     }
-
-  //     localStorage.setItem(
-  //       `${this.ethConnection.getAddress()?.toLowerCase()}-capturePlanet`,
-  //       locationId,
-  //     );
-
-  //     const txIntent: UnconfirmedCapturePlanet = {
-  //       methodName: "capturePlanet",
-  //       contract: this.contractsAPI.contract,
-  //       locationId,
-  //       args: Promise.resolve([locationIdToDecStr(locationId)]),
-  //     };
-
-  //     const tx = await this.contractsAPI.submitTransaction(txIntent);
-  //     return tx;
-  //   } catch (e) {
-  //     this.getNotificationsManager().txInitError(
-  //       "capturePlanet",
-  //       (e as Error).message,
-  //     );
-  //     throw e;
-  //   }
-  // }
 
   /**
    * Attempts to join the game. Should not be called once you've already joined.
@@ -3555,12 +1910,6 @@ export class GameManager extends EventEmitter {
       // }
 
       const planet = await this.findRandomHomePlanet(_selectedCoords);
-
-      console.log(
-        "home coords:",
-        planet.location.coords.x,
-        planet.location.coords.y,
-      );
 
       this.homeLocation = planet.location;
       this.terminal.current?.println("");
@@ -3633,7 +1982,7 @@ export class GameManager extends EventEmitter {
       while (true) {
         try {
           const entryFee = 0; //await this.contractsAPI.getEntryFee();
-          // console.log("entry fee: ", entryFee.toString());
+
           localStorage.setItem(
             `${this.ethConnection.getAddress()?.toLowerCase()}-entryFee`,
             entryFee.toString(),
@@ -3695,67 +2044,6 @@ export class GameManager extends EventEmitter {
     }
   }
   // mytodo: some player can't get spaceships, the homeLocation.hash is not right
-  // private async getSpaceships() {
-  //   if (!this.account) {
-  //     return;
-  //   }
-  //   if (
-  //     !Object.values(this.contractConstants.SPACESHIPS).some((a) => a === true)
-  //   ) {
-  //     console.log("all spaceships disabled, not calling the tx");
-  //     return;
-  //   }
-
-  //   const player = await this.contractsAPI.getPlayerById(this.account);
-  //   if (!player) {
-  //     return;
-  //   }
-  //   if (player?.claimedShips) {
-  //     return;
-  //   }
-
-  //   if (this.getGameObjects().isGettingSpaceships()) {
-  //     return;
-  //   }
-
-  //   const homePlanetLocationId = "0x" + player.homePlanetId;
-
-  //   console.log("fix: getSpaceships");
-  //   console.log("  homeLocation.hash :", "0x" + this.homeLocation?.hash);
-  //   console.log("player.homePlanetId :", homePlanetLocationId);
-
-  //   const tx = await this.contractsAPI.submitTransaction({
-  //     methodName: "giveSpaceShips",
-  //     contract: this.contractsAPI.contract,
-  //     args: Promise.resolve([homePlanetLocationId]),
-  //   });
-  //   await tx.confirmedPromise;
-  //   this.hardRefreshPlanet(player.homePlanetId);
-  // }
-
-  // private async getSpaceships() {
-  //   if (!this.account || !this.homeLocation?.hash) return;
-  //   if (!Object.values(this.contractConstants.SPACESHIPS).some((a) => a === true)) {
-  //     console.log('all spaceships disabled, not calling the tx');
-  //     return;
-  //   }
-
-  //   const player = await this.contractsAPI.getPlayerById(this.account);
-  //   if (player?.claimedShips) return;
-
-  //   if (this.getGameObjects().isGettingSpaceships()) return;
-
-  //   console.log('function: getSpaceships');
-  //   console.log('0x' + this.homeLocation?.hash);
-
-  //   const tx = await this.contractsAPI.submitTransaction({
-  //     methodName: 'giveSpaceShips',
-  //     contract: this.contractsAPI.contract,
-  //     args: Promise.resolve(['0x' + this.homeLocation?.hash]),
-  //   });
-  //   await tx.confirmedPromise;
-  //   this.hardRefreshPlanet(this.homeLocation?.hash);
-  // }
 
   // this is slow, do not call in i.e. render/draw loop
   /**
@@ -3805,52 +2093,10 @@ export class GameManager extends EventEmitter {
 
       const x: number = _selectedCoords.x;
       const y: number = _selectedCoords.y;
-      const d: number = Math.sqrt(x ** 2 + y ** 2);
-      // const p: number = this.spaceTypePerlin({ x, y }, false);
-
-      // if this.contractConstants.SPAWN_RIM_AREA is non-zero, then players must spawn in that
-      // area, distributed evenly in the inner perimeter of the world
-      // let spawnInnerRadius = Math.sqrt(
-      //   Math.max(Math.PI * this.worldRadius ** 2 - this.contractConstants.SPAWN_RIM_AREA, 0) /
-      //     Math.PI
-      // );
-
-      // if (this.contractConstants.SPAWN_RIM_AREA === 0) {
-      //   spawnInnerRadius = 0;
-      // }
-
       // 家只在倒数第二区：75000 到 87500。最后一档边界是这圈的外沿，再往外不是家。
       const borders = this.contractConstants.MAX_LEVEL_DIST;
       const spawnInner = borders[borders.length - 2];
       const spawnOuter = borders[borders.length - 1];
-      const checkCoords = () => {
-        console.log(d);
-        console.log("[" + spawnInner + "," + spawnOuter + ")");
-        return d >= spawnInner && d < spawnOuter;
-      };
-
-      //NOTE: check coords
-      console.log(checkCoords());
-
-      // do {
-      //   // sample from square
-      //   x = Math.random() * this.worldRadius * 2 - this.worldRadius;
-      //   y = Math.random() * this.worldRadius * 2 - this.worldRadius;
-      //   d = Math.sqrt(x ** 2 + y ** 2);
-      //   p = this.spaceTypePerlin({ x, y }, false);
-      // } while (
-      //   p >= initPerlinMax || // keep searching if above or equal to the max
-      //   p < initPerlinMin || // keep searching if below the minimum
-      //   d >= this.worldRadius || // can't be out of bound
-      //   d <= spawnInnerRadius // can't be inside spawn area ring
-      // );
-
-      // when setting up a new account in development mode, you can tell
-      // the game where to start searching for planets using this query
-      // string parameter. for example:
-      //
-      // ?searchCenter=2866,5627
-      //
 
       const pattern: MiningPattern = new SpiralPattern(
         { x, y },
@@ -3964,8 +2210,6 @@ export class GameManager extends EventEmitter {
             );
 
             const planet = this.getPlanetWithId(homePlanetLocation.hash);
-            console.log("possible home planet");
-            console.log(planet);
 
             if (
               spaceType === SpaceType.NEBULA && //only NEBULA
@@ -4310,7 +2554,6 @@ export class GameManager extends EventEmitter {
     locationId: LocationId,
     artifactId: ArtifactId,
   ): Promise<Transaction<UnconfirmedWithdrawArtifact>> {
-    console.log("withdrawArtifact", locationId, artifactId);
     const planet = this.entityStore.getPlanetWithId(locationId);
     try {
       if (!planet) {
@@ -4584,13 +2827,6 @@ export class GameManager extends EventEmitter {
         artifactId,
       );
 
-      console.log(
-        "activateArtifact",
-        locationId,
-        artifactId,
-        linkTo ? locationIdToHexStr(linkTo) : "",
-      );
-
       const artifact = this.getArtifactWithId(artifactId);
       if (!artifact) {
         throw new Error("artifact not found");
@@ -4785,154 +3021,6 @@ export class GameManager extends EventEmitter {
       throw e;
     }
   }
-
-  // public async buyArtifact(
-  //   locationId: LocationId,
-  //   rarity: ArtifactRarity,
-  //   biome: Biome,
-  //   type: ArtifactType,
-  //   bypassChecks = false,
-  // ): Promise<Transaction<UnconfirmedBuyArtifact>> {
-  //   try {
-  //     if (!bypassChecks) {
-  //       const planet = this.entityStore.getPlanetWithId(locationId);
-  //       if (!planet) {
-  //         throw new Error("tried to buy artifact on an unknown planet");
-  //       }
-  //     }
-
-  //     const halfPrice = this.getHalfPrice();
-
-  //     localStorage.setItem(
-  //       `${this.ethConnection.getAddress()?.toLowerCase()}-buyArtifactOnPlanet`,
-  //       locationId,
-  //     );
-
-  //     localStorage.setItem(
-  //       `${this.ethConnection.getAddress()?.toLowerCase()}-buyArtifactType`,
-  //       Number(type).toString(),
-  //     );
-
-  //     localStorage.setItem(
-  //       `${this.ethConnection.getAddress()?.toLowerCase()}-buyArtifactRarity`,
-  //       Number(rarity).toString(),
-  //     );
-
-  //     localStorage.setItem(
-  //       `${this.ethConnection.getAddress()?.toLowerCase()}-halfPrice`,
-  //       halfPrice.toString(),
-  //     );
-
-  //     // localStorage.setItem(`${this.ethConnection.getAddress()?.toLowerCase()}-buyArtifact`, artifactId);
-
-  //     // eslint-disable-next-line no-inner-declarations
-  //     function random256Id() {
-  //       const alphabet = "0123456789ABCDEF".split("");
-  //       let result = "0x";
-  //       for (let i = 0; i < 256 / 4; i++) {
-  //         result += alphabet[Math.floor(Math.random() * alphabet.length)];
-  //       }
-  //       result = result.toLowerCase();
-  //       return result;
-  //     }
-
-  //     // eslint-disable-next-line no-inner-declarations
-  //     function isTypeOK() {
-  //       const val = Number(type);
-  //       if (val === Number(ArtifactType.Wormhole)) {
-  //         return true;
-  //       }
-  //       if (val === Number(ArtifactType.PlanetaryShield)) {
-  //         return true;
-  //       }
-  //       if (val === Number(ArtifactType.BloomFilter)) {
-  //         return true;
-  //       }
-  //       if (val === Number(ArtifactType.FireLink)) {
-  //         return true;
-  //       }
-  //       if (val === Number(ArtifactType.StellarShield)) {
-  //         return true;
-  //       }
-  //       if (val === Number(ArtifactType.Avatar)) {
-  //         return true;
-  //       }
-
-  //       return false;
-  //     }
-
-  //     // eslint-disable-next-line no-inner-declarations
-  //     function price() {
-  //       return 50;
-  //       const rarityVal = parseInt(rarity.toString());
-  //       const typeVal = parseInt(type.toString());
-
-  //       if (rarityVal === 0 || rarityVal >= 5) {
-  //         return 0;
-  //       }
-  //       if (isTypeOK() === false) {
-  //         return 0;
-  //       }
-  //       if (
-  //         typeVal === Number(ArtifactType.Wormhole) ||
-  //         typeVal === Number(ArtifactType.PlanetaryShield) ||
-  //         typeVal === Number(ArtifactType.BloomFilter) ||
-  //         typeVal === Number(ArtifactType.FireLink)
-  //       ) {
-  //         return 2 ** (parseInt(rarity.toString()) - 1);
-  //       } else if (typeVal === Number(ArtifactType.Avatar)) {
-  //         return 1;
-  //       } else if (typeVal === Number(ArtifactType.StellarShield)) {
-  //         return 8;
-  //       } else {
-  //         return 0;
-  //       }
-  //     }
-
-  //     //NOTE: this will not be the true artifactId
-  //     const artifactId: ArtifactId = random256Id() as ArtifactId;
-
-  //     const args = Promise.resolve([
-  //       {
-  //         tokenId: artifactId,
-  //         discoverer: this.account,
-  //         planetId: locationIdToDecStr(locationId),
-  //         rarity,
-  //         biome,
-  //         artifactType: type,
-  //         owner: this.account,
-  //         controller: "0x0000000000000000000000000000000000000000",
-  //         imageType: 0,
-  //       },
-  //     ]);
-
-  //     const txIntent: UnconfirmedBuyArtifact = {
-  //       methodName: "buyArtifact",
-  //       contract: this.contractsAPI.contract,
-  //       args: args,
-  //       locationId,
-  //       artifactId,
-  //     };
-
-  //     // Always await the submitTransaction so we can catch rejections
-
-  //     const tx = await this.contractsAPI.submitTransaction(txIntent, {
-  //       // NOTE: when change gasLimit, need change the value in TxConfirmPopup.tsx
-  //       gasLimit: 2000000,
-  //       value: halfPrice
-  //         ? bigInt(500_000_000_000_000).toString()
-  //         : bigInt(1_000_000_000_000_000).toString(), //0.001eth
-  //     });
-
-  //     return tx;
-  //   } catch (e) {
-  //     this.getNotificationsManager().txInitError(
-  //       "buyArtifact",
-  //       (e as Error).message,
-  //     );
-  //     throw e;
-  //   }
-  // }
 
   public async withdrawSilver(
     locationId: LocationId,
@@ -5221,7 +3309,9 @@ export class GameManager extends EventEmitter {
         locatablePlanet.location.coords.x,
         locatablePlanet.location.coords.y,
       );
-      const provenBiome = this.hashConfig.bls ? Number(proof[3][1]) : (biomeBase ?? 0);
+      const provenBiome = this.hashConfig.bls
+        ? Number(proof[3][1])
+        : (biomeBase ?? 0);
 
       const txIntent: UnconfirmedAddJunk = {
         delegator: delegator,
@@ -5377,29 +3467,11 @@ export class GameManager extends EventEmitter {
     return fee;
   }
 
-  public getFeeAnalysis() {
-    const players = this.getAllPlayers();
-    let sum = 0n;
-    for (let i = 0; i < players.length; i++) {
-      const player = players[i];
-      const fee = this.getBuyJunkFeeByAddr(player.address);
-      sum += fee;
-
-      const showFee = utils.formatEther(fee.toString());
-
-      console.log(player.address, showFee);
-    }
-
-    const showSum = utils.formatEther(sum.toString());
-    console.log("sum:", showSum);
-  }
-
   public async buyJunk(
     inputAmount: number,
   ): Promise<Transaction<UnconfirmedBuyJunk>> {
     const amount = Math.round(inputAmount / 1000);
 
-    console.log("buy junk amount:", amount);
     try {
       if (!this.account) {
         throw new Error("no account");
@@ -5438,8 +3510,6 @@ export class GameManager extends EventEmitter {
       );
 
       // PUNK Test
-      console.log("fee", transactionFee);
-      console.log("fee (ETH):", utils.formatEther(transactionFee));
 
       const delegator = this.getAccount();
 
@@ -5471,7 +3541,11 @@ export class GameManager extends EventEmitter {
   }
 
   public getSilverPurchaseDeadline(): number {
-    return Math.floor((Date.now() + this.components.getChainClockOffsetMs()) / 1000) + 300;
+    return (
+      Math.floor(
+        (Date.now() + this.components.getChainClockOffsetMs()) / 1000,
+      ) + 300
+    );
   }
 
   public async buySilver(
@@ -5517,9 +3591,17 @@ export class GameManager extends EventEmitter {
       const frontier =
         getComponentValue(this.components.SilverFrontier, singletonEntity)
           ?.level ?? 0;
-      const bps = getComponentValue(this.components.SilverPrice, singletonEntity)?.silverPriceBps;
+      const bps = getComponentValue(
+        this.components.SilverPrice,
+        singletonEntity,
+      )?.silverPriceBps;
       if (!bps) throw Error("Silver pricing unavailable");
-      const quote = quoteSilverPurchase(planet.planetLevel, tier, frontier, bps);
+      const quote = quoteSilverPurchase(
+        planet.planetLevel,
+        tier,
+        frontier,
+        bps,
+      );
       if (!quote || quote.priceWei === 0n) {
         throw new Error("invalid silver purchase tier");
       }
@@ -5556,7 +3638,12 @@ export class GameManager extends EventEmitter {
         delegator,
         methodName: "df__buySilver",
         contract: this.contractsAPI.contract,
-        args: Promise.resolve([locationIdToDecStr(locationId), tier, tokenPrice, this.getSilverPurchaseDeadline()]),
+        args: Promise.resolve([
+          locationIdToDecStr(locationId),
+          tier,
+          tokenPrice,
+          this.getSilverPurchaseDeadline(),
+        ]),
         locationId,
         tier,
         tokenPrice,
@@ -5697,132 +3784,6 @@ export class GameManager extends EventEmitter {
   }
 
   /**
-   * If you are the owner of this planet, you can set an 'emoji' to hover above the planet.
-   * `emojiStr` must be a string that contains a single emoji, otherwise this function will throw an
-   * error.
-   *
-   * The emoji is stored off-chain in a postgres database. We verify planet ownership via a contract
-   * call from the webserver, and by verifying that the request to add (or remove) an emoji from a
-   * planet was signed by the owner.
-   */
-  // public async setPlanetEmoji(locationId: LocationId, emojiStr: string) {
-  //   const res = await this.submitPlanetMessage(
-  //     locationId,
-  //     PlanetMessageType.EmojiFlag,
-  //     {
-  //       emoji: emojiStr,
-  //     },
-  //   );
-  //   return res;
-  // }
-
-  /**
-   * If you are the owner of this planet, you can delete the emoji that is hovering above the
-   * planet.
-   */
-  // public async clearEmoji(locationId: LocationId) {
-  //   if (this.account === undefined) {
-  //     throw new Error("can't clear emoji: not logged in");
-  //   }
-
-  //   if (this.getPlanetWithId(locationId)?.unconfirmedClearEmoji) {
-  //     throw new Error(
-  //       `can't clear emoji: alreading clearing emoji from ${locationId}`,
-  //     );
-  //   }
-
-  //   this.getGameObjects().updatePlanet(locationId, (p) => {
-  //     p.unconfirmedClearEmoji = true;
-  //   });
-
-  //   const request = await this.ethConnection.signMessageObject({
-  //     locationId,
-  //     ids: this.getPlanetWithId(locationId)?.messages?.map((m) => m.id) || [],
-  //   });
-
-  //   try {
-  //     await deleteMessages(request);
-  //   } catch (e) {
-  //     throw e as Error;
-  //   } finally {
-  //     this.getGameObjects().updatePlanet(locationId, (p) => {
-  //       p.needsServerRefresh = true;
-  //       p.unconfirmedClearEmoji = false;
-  //     });
-  //   }
-
-  //   await this.refreshServerPlanetStates([locationId]);
-  // }
-
-  // public async submitDisconnectTwitter(twitter: string) {
-  //   await disconnectTwitter(
-  //     await this.ethConnection.signMessageObject({ twitter }),
-  //   );
-  //   await this.refreshTwitters();
-  // }
-
-  /**
-   * The planet emoji feature is built on top of a more general 'Planet Message' system, which
-   * allows players to upload pieces of data called 'Message's to planets that they own. Emojis are
-   * just one type of message. Their implementation leaves the door open to more off-chain data.
-   */
-  // private async submitPlanetMessage(
-  //   locationId: LocationId,
-  //   type: PlanetMessageType,
-  //   body: unknown,
-  // ) {
-  //   if (this.account === undefined) {
-  //     throw new Error("can't submit planet message not logged in");
-  //   }
-
-  //   if (this.getPlanetWithId(locationId)?.unconfirmedAddEmoji) {
-  //     throw new Error(
-  //       `can't submit planet message: already submitting for planet ${locationId}`,
-  //     );
-  //   }
-
-  //   this.getGameObjects().updatePlanet(locationId, (p) => {
-  //     p.unconfirmedAddEmoji = true;
-  //   });
-
-  //   const request = await this.ethConnection.signMessageObject({
-  //     locationId,
-  //     sender: this.account,
-  //     type,
-  //     body,
-  //   });
-
-  //   try {
-  //     await addMessage(request);
-  //   } catch (e) {
-  //     throw e as Error;
-  //   } finally {
-  //     this.getGameObjects().updatePlanet(locationId, (p) => {
-  //       p.unconfirmedAddEmoji = false;
-  //       p.needsServerRefresh = true;
-  //     });
-  //   }
-
-  //   await this.refreshServerPlanetStates([locationId]);
-  // }
-
-  /**
-   * Checks that a message signed by {@link GameManager#signMessage} was signed by the address that
-   * it claims it was signed by.
-   */
-  // private async verifyMessage(
-  //   message: SignedMessage<unknown>,
-  // ): Promise<boolean> {
-  //   const preSigned = JSON.stringify(messag(e as Error).message);
-
-  //   return verifySignature(
-  //     preSigned,
-  //     message.signature as string,
-  //     message.sender,
-  //   );
-  // }
-
-  /**
    * Submits a transaction to the blockchain to move the given amount of resources from
    * the given planet to the given planet.
    */
@@ -5858,7 +3819,6 @@ export class GameManager extends EventEmitter {
         if (!mats || mats.length === 0)
           return "0x00000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000000000";
 
-        console.log("mats", mats);
         const norm = mats.map((m) => ({
           resourceId: Number(m.materialId) & 0xff, // uint8
           amount: BigInt(m.materialAmount) & ((1n << 256n) - 1n), // uint256
@@ -5989,8 +3949,6 @@ export class GameManager extends EventEmitter {
         if (artifactMoved) {
           args[6] = artifactIdToDecStr(artifactMoved);
         }
-        console.log("move args");
-        console.log(args);
         return args;
       };
 
@@ -6028,7 +3986,6 @@ export class GameManager extends EventEmitter {
       }
 
       const transactionFee = this.getTransactionFee();
-      console.log("args tx", txIntent);
       // debugger;
       // Always await the submitTransaction so we can catch rejections
       const tx = await this.contractsAPI.submitTransaction(txIntent, {
@@ -6136,350 +4093,6 @@ export class GameManager extends EventEmitter {
       throw e;
     }
   }
-
-  /**
-   * Submits a transaction to the blockchain to buy a hat for the given planet. You must own the
-   * planet. Warning costs real token. Hats are permanently locked to a planet. They are purely
-   * cosmetic and a great way to BM your opponents or just look your best. Just like in the real
-   * world, more money means more hat.
-   */
-  // public async buySkin(
-  //   planetId: LocationId,
-  //   hatType: number,
-  //   _bypassChecks = false,
-  // ): Promise<Transaction<UnconfirmedBuyHat>> {
-  //   const planetLoc = this.entityStore.getLocationOfPlanet(planetId);
-  //   const planet = this.entityStore.getPlanetWithLocation(planetLoc);
-  //   const halfPrice = this.getHalfPrice();
-
-  //   try {
-  //     if (!planetLoc) {
-  //       console.error("planet not found");
-  //       throw new Error("[TX ERROR] Planet not found");
-  //     }
-  //     if (!planet) {
-  //       console.error("planet not found");
-  //       throw new Error("[TX ERROR] Planet not found");
-  //     }
-
-  //     if (hatType === HatType.Unknown) {
-  //       console.error("hatTpye === 0");
-  //       throw new Error("[TX ERROR] hatType Error");
-  //     }
-
-  //     // price requirements
-  //     const balanceEth = this.getMyBalanceEth();
-  //     let hatCostEth = planet.hatLevel === 0 ? 0.002 : 0;
-  //     if (halfPrice) {
-  //       hatCostEth *= 0.5;
-  //     }
-
-  //     if (balanceEth < hatCostEth) {
-  //       throw new Error("you don't have enough ETH");
-  //     }
-
-  //     localStorage.setItem(
-  //       `${this.ethConnection.getAddress()?.toLowerCase()}-hatPlanet`,
-  //       planetId,
-  //     );
-  //     localStorage.setItem(
-  //       `${this.ethConnection.getAddress()?.toLowerCase()}-hatLevel`,
-  //       planet.hatLevel.toString(),
-  //     );
-
-  //     localStorage.setItem(
-  //       `${this.ethConnection.getAddress()?.toLowerCase()}-hatType`,
-  //       planet.hatType.toString(),
-  //     );
-
-  //     localStorage.setItem(
-  //       `${this.ethConnection.getAddress()?.toLowerCase()}-halfPrice`,
-  //       halfPrice.toString(),
-  //     );
-
-  //     localStorage.setItem(
-  //       `${this.ethConnection.getAddress()?.toLowerCase()}-hatCostEth`,
-  //       hatCostEth.toString(),
-  //     );
-
-  //     const txIntent: UnconfirmedBuyHat = {
-  //       methodName: "buySkin",
-  //       contract: this.contractsAPI.contract,
-  //       args: Promise.resolve([locationIdToDecStr(planetId), hatType]),
-  //       locationId: planetId,
-  //       hatType: hatType,
-  //     };
-
-  //     // Always await the submitTransaction so we can catch rejections
-
-  //     const tx = await this.contractsAPI.submitTransaction(txIntent, {
-  //       value:
-  //         planet.hatLevel === 0
-  //           ? halfPrice
-  //             ? bigInt(1_000_000_000_000_000).toString()
-  //             : bigInt(2_000_000_000_000_000).toString()
-  //           : "0", //0.001eth
-  //     });
-
-  //     return tx;
-  //   } catch (e) {
-  //     this.getNotificationsManager().txInitError(
-  //       "buySkin",
-  //       (e as Error).message,
-  //     );
-  //     throw e;
-  //   }
-  // }
-  /**
-   * Submits a transaction to the blockchain to buy a planet.
-   * Warning costs real token.
-   */
-  // public async buyPlanet(
-  //   planetId: LocationId,
-  // ): Promise<Transaction<UnconfirmedBuyPlanet>> {
-  //   try {
-  //     if (!this.account) {
-  //       throw new Error("no account set");
-  //     }
-  //     // if (this.checkGameHasEnded()) {
-  //     //   throw new Error('game has ended');
-  //     // }
-
-  //     const planet = this.entityStore.getPlanetWithId(planetId);
-
-  //     // planet requirements
-  //     if (!planet) {
-  //       throw new Error("you can't buy a planet you haven't discovered");
-  //     }
-
-  //     if (!isLocatable(planet)) {
-  //       throw new Error(
-  //         "you can't buy a planet whose coordinates you don't know",
-  //       );
-  //     }
-
-  //     if (planet.destroyed || planet.frozen) {
-  //       throw new Error("you can't buy destroyed/frozen planets");
-  //     }
-
-  //     if (planet.planetLevel !== 0) {
-  //       throw new Error("only level 0");
-  //     }
-
-  //     if (planet.owner !== EMPTY_ADDRESS) {
-  //       throw new Error("you can only buy planet without owner");
-  //     }
-
-  //     const x: number = planet.location.coords.x;
-  //     const y: number = planet.location.coords.y;
-  //     const radius: number = Math.sqrt(x ** 2 + y ** 2);
-
-  //     const MAX_LEVEL_DIST = this.contractConstants.MAX_LEVEL_DIST;
-  //     if (!(radius > MAX_LEVEL_DIST[1])) {
-  //       throw new Error("Player can only spawn at the edge of universe");
-  //     }
-  //     const spaceType = this.spaceTypeFromPerlin(
-  //       planet.perlin,
-  //       Math.floor(Math.sqrt(x * x + y * y)),
-  //     );
-
-  //     if (spaceType !== SpaceType.NEBULA) {
-  //       throw new Error("Only NEBULA");
-  //     }
-
-  //     // const INIT_PERLIN_MIN = this.contractConstants.INIT_PERLIN_MIN;
-
-  //     // if (planet.perlin >= INIT_PERLIN_MIN) {
-  //     //   throw new Error('Init not allowed in perlin value less than INIT_PERLIN_MIN');
-  //     // }
-
-  //     //player requirements
-  //     const player = this.players.get(this.account);
-  //     if (!player) {
-  //       throw new Error("no player");
-  //     }
-  //     const MAX_BUY_PLANET_AMOUNT = 6;
-  //     if (player.buyPlanetAmount >= MAX_BUY_PLANET_AMOUNT) {
-  //       throw new Error("buy planet amount limit");
-  //     }
-
-  //     // price requirements
-  //     const balanceEth = this.getMyBalanceEth();
-  //     const halfPrice = this.getHalfPrice();
-  //     const planetCostEth = halfPrice
-  //       ? 0.5 * 0.003 * 2 ** player.buyPlanetAmount
-  //       : 0.003 * 2 ** player.buyPlanetAmount;
-  //     if (balanceEth < planetCostEth) {
-  //       throw new Error("you don't have enough ETH");
-  //     }
-
-  //     if (planet.transactions?.hasTransaction(isUnconfirmedBuyPlanetTx)) {
-  //       // transaction requirements
-  //       throw new Error("you're already buying this planet");
-  //     }
-  //     if (
-  //       this.entityStore.transactions.hasTransaction(isUnconfirmedBuyPlanetTx)
-  //     ) {
-  //       throw new Error("you're already buying this planet");
-  //     }
-
-  //     const getArgs = async () => {
-  //       const args = await this.snarkHelper.getInitArgs(
-  //         planet.location.coords.x,
-  //         planet.location.coords.y,
-  //         Math.floor(
-  //           Math.sqrt(
-  //             planet.location.coords.x ** 2 + planet.location.coords.y ** 2,
-  //           ),
-  //         ) + 1,
-  //       );
-
-  //       return args;
-  //     };
-
-  //     const txIntent: UnconfirmedBuyPlanet = {
-  //       methodName: "buyPlanet",
-  //       contract: this.contractsAPI.contract,
-  //       locationId: planet.location.hash,
-  //       location: planet.location,
-  //       args: getArgs(),
-  //     };
-
-  //     localStorage.setItem(
-  //       `${this.ethConnection.getAddress()?.toLowerCase()}-buyPlanet`,
-  //       planetId,
-  //     );
-
-  //     // localStorage.setItem(
-  //     //   `${this.ethConnection.getAddress()?.toLowerCase()}-buyPlanetAmountBefore`,
-  //     //   player.buyPlanetAmount.toString()
-  //     // );
-
-  //     localStorage.setItem(
-  //       `${this.ethConnection.getAddress()?.toLowerCase()}-halfPrice`,
-  //       halfPrice.toString(),
-  //     );
-
-  //     localStorage.setItem(
-  //       `${this.getAccount()?.toLocaleLowerCase()}-planetCostEth`,
-  //       planetCostEth.toString(),
-  //     );
-
-  //     const fee_delete = 2 ** player.buyPlanetAmount;
-
-  //     // 0.003 *(2**(num-1)) eth
-  //     let fee = bigInt(3_000_000_000_000_000).multiply(fee_delete);
-  //     if (halfPrice) {
-  //       fee = bigInt(1_500_000_000_000_000).multiply(fee_delete);
-  //     }
-
-  //     const tx = await this.contractsAPI.submitTransaction(txIntent, {
-  //       value: fee.toString(),
-  //     });
-
-  //     return tx;
-  //   } catch (e) {
-  //     this.getNotificationsManager().txInitError(
-  //       "buyPlanet",
-  //       (e as Error).message,
-  //     );
-  //     throw e;
-  //   }
-  // }
-
-  // public async buySpaceship(
-  //   planetId: LocationId,
-  // ): Promise<Transaction<UnconfirmedBuySpaceship>> {
-  //   try {
-  //     if (!this.account) {
-  //       throw new Error("no account set");
-  //     }
-  //     // if (this.checkGameHasEnded()) {
-  //     //   throw new Error('game has ended');
-  //     // }
-
-  //     const planet = this.entityStore.getPlanetWithId(planetId);
-
-  //     // planet requirements
-  //     if (!planet) {
-  //       throw new Error("you should know this planet");
-  //     }
-
-  //     if (!isLocatable(planet)) {
-  //       throw new Error("planet is not Locatable");
-  //     }
-
-  //     if (planet.destroyed || planet.frozen) {
-  //       throw new Error("planet destoryed / frozen");
-  //     }
-
-  //     //player requirements
-  //     const player = this.players.get(this.account);
-  //     if (!player) {
-  //       throw new Error("no player");
-  //     }
-
-  //     const halfPrice = this.getHalfPrice();
-  //     // price requirements
-  //     const balanceEth = this.getMyBalanceEth();
-  //     const spaceshipCostEth = halfPrice ? 0.0005 : 0.001;
-  //     if (balanceEth < spaceshipCostEth) {
-  //       throw new Error("you don't have enough ETH");
-  //     }
-
-  //     if (player.buySpaceshipAmount >= 3) {
-  //       throw new Error(" you can only buy 3 spaceships");
-  //     }
-
-  //     // transaction requirements
-  //     if (planet.transactions?.hasTransaction(isUnconfirmedBuySpaceshipTx)) {
-  //       throw new Error("you're already buying this planet");
-  //     }
-  //     if (
-  //       this.entityStore.transactions.hasTransaction(
-  //         isUnconfirmedBuySpaceshipTx,
-  //       )
-  //     ) {
-  //       throw new Error("you're already buying this planet");
-  //     }
-
-  //     const spaceshipType = ArtifactType.ShipWhale;
-
-  //     const txIntent: UnconfirmedBuySpaceship = {
-  //       methodName: "buySpaceship",
-  //       contract: this.contractsAPI.contract,
-  //       locationId: planet.location.hash,
-  //       location: planet.location,
-  //       args: Promise.resolve([locationIdToDecStr(planetId), spaceshipType]),
-  //     };
-
-  //     let fee = bigInt(1_000_000_000_000_000).toString(); //0.001 eth
-  //     if (halfPrice) {
-  //       fee = bigInt(500_000_000_000_000).toString();
-  //     }
-
-  //     localStorage.setItem(
-  //       `${this.ethConnection.getAddress()?.toLowerCase()}-buySpaceshipOnPlanetId`,
-  //       planetId,
-  //     );
-  //     localStorage.setItem(
-  //       `${this.ethConnection.getAddress()?.toLowerCase()}-halfPrice`,
-  //       halfPrice.toString(),
-  //     );
-
-  //     const tx = await this.contractsAPI.submitTransaction(txIntent, {
-  //       value: fee, //0.001 eth
-  //     });
-
-  //     return tx;
-  //   } catch (e) {
-  //     this.getNotificationsManager().txInitError(
-  //       "buySpaceship",
-  //       (e as Error).message,
-  //     );
-  //     throw e;
-  //   }
-  // }
 
   public async donate(amount: number): Promise<Transaction<UnconfirmedDonate>> {
     try {
@@ -6591,36 +4204,6 @@ export class GameManager extends EventEmitter {
   // /**
   //  * Receive XDAI for the claiming player based on their score rank at the end of the round.
   //  */
-  // async claimRoundEndReward(bypassChecks = false): Promise<Transaction<UnconfirmedClaimReward>> {
-  //   try {
-  //     if (!bypassChecks) {
-  //       if (!this.checkGameHasEnded()) {
-  //         throw new Error('game has not ended');
-  //       }
-  //     }
-
-  //     const allPlayers = await this.contractsAPI.getPlayers();
-  //     const sortedPlayers = Array.from(allPlayers.values()).sort((a, b) => b.score - a.score);
-  //     const sortedPlayerAddresses = sortedPlayers.map((p) => p.address);
-  //     const sortedScores = sortedPlayers.map((p) => p.score);
-
-  //     const txIntent: UnconfirmedClaimReward = {
-  //       methodName: 'claimReward',
-  //       contract: this.contractsAPI.contract,
-  //       args: Promise.resolve([sortedPlayerAddresses, sortedScores]),
-  //       sortedPlayerAddresses,
-  //       sortedScores,
-  //     };
-
-  //     // Always await the submitTransaction so we can catch rejections
-  //     const tx = await this.contractsAPI.submitTransaction(txIntent);
-
-  //     return tx;
-  //   } catch (e) {
-  //     this.getNotificationsManager().txInitError('claimReward', (e as Error).message);
-  //     throw e;
-  //   }
-  // }
 
   /**
    * Makes this game manager aware of a new chunk - which includes its location, size,
@@ -6778,14 +4361,6 @@ export class GameManager extends EventEmitter {
 
     return this;
   }
-
-  // listenForNewBlock() {
-  //   this.getEthConnection().blockNumber$.subscribe((blockNumber) => {
-  //     if (this.captureZoneGenerator) {
-  //       this.captureZoneGenerator.generate(blockNumber);
-  //     }
-  //   });
-  // }
 
   /**
    * To add multiple chunks at once, use this function rather than `addNewChunk`, in order
@@ -7235,19 +4810,6 @@ export class GameManager extends EventEmitter {
     return UIEmitter.getInstance();
   }
 
-  // public getCaptureZoneGenerator() {
-  //   return this.captureZoneGenerator;
-  // }
-
-  /**
-   * Emits when new capture zones are generated.
-   */
-  // public get captureZoneGeneratedEmitter():
-  //   | Monomitter<CaptureZonesGeneratedEvent>
-  //   | undefined {
-  //   return this.captureZoneGenerator?.generated$;
-  // }
-
   public getNotificationsManager() {
     return NotificationManager.getInstance();
   }
@@ -7598,14 +5160,6 @@ export class GameManager extends EventEmitter {
     }
   }
 
-  // public getHalfPrice(): boolean {
-  //   return this.halfPrice;
-  // }
-
-  // public getHalfPrice$(): Monomitter<boolean> {
-  //   return this.halfPrice$;
-  // }
-
   // Guild Stuff
 
   public getGuild(guildId?: GuildId): Guild | undefined {
@@ -7851,12 +5405,6 @@ export class GameManager extends EventEmitter {
         `${this.ethConnection.getAddress()?.toLowerCase()}-createGuild-fee`,
         unionCreationFeeETH.toString(),
       );
-
-      console.log(
-        `${this.ethConnection.getAddress()?.toLowerCase()}-createGuild-unionName`,
-      );
-      console.log(guildName);
-      console.log(unionCreationFeeETH);
 
       const delegator = this.getAccount();
       if (!delegator) {
@@ -8355,9 +5903,5 @@ export class GameManager extends EventEmitter {
       );
       throw e;
     }
-  }
-  public printSpawnPlanet() {
-    const { SpawnPlanet } = this.components;
-    console.log(SpawnPlanet);
   }
 }

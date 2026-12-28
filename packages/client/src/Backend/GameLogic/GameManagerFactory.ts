@@ -1,26 +1,11 @@
-import {
-  getRange,
-  isActivated,
-  isLocatable,
-  isSpaceShip,
-  timeUntilNextBroadcastAvailable,
-} from "@df/gamelogic";
+import { isLocatable } from "@df/gamelogic";
 import type { EthConnection } from "@df/network";
+import { ThrottledConcurrentQueue } from "@df/network";
 import {
-  createContract,
-  ThrottledConcurrentQueue,
-  verifySignature,
-  weiToEth,
-} from "@df/network";
-import {
-  address,
-  addressToHex,
-  artifactIdToDecStr,
   isUnconfirmedAcceptInvitationTx,
   isUnconfirmedActivateArtifactTx,
   isUnconfirmedApplyToGuildTx,
   isUnconfirmedApproveApplicationTx,
-  isUnconfirmedBlueTx,
   isUnconfirmedBurnTx,
   isUnconfirmedBuyArtifactTx,
   isUnconfirmedBuyHatTx,
@@ -34,12 +19,10 @@ import {
   isUnconfirmedDeactivateArtifactTx,
   isUnconfirmedDepositArtifactTx,
   isUnconfirmedDisbandGuildTx,
-  isUnconfirmedDonateTx,
   isUnconfirmedFindArtifactTx,
   isUnconfirmedInitTx,
   isUnconfirmedInvadePlanetTx,
   isUnconfirmedInviteToGuildTx,
-  isUnconfirmedKardashevTx,
   isUnconfirmedKickMemberTx,
   isUnconfirmedLeaveGuildTx,
   isUnconfirmedMoveTx,
@@ -55,33 +38,16 @@ import {
   isUnconfirmedUpgradeTx,
   isUnconfirmedWithdrawArtifactTx,
   isUnconfirmedWithdrawSilverTx,
-  locationIdFromBigInt,
-  locationIdToDecStr,
 } from "@df/serde";
 import type { EthAddress, GuildId, VoyageId } from "@df/types";
 import type {
-  Artifact,
   ArtifactId,
   LocationId,
   Transaction,
   WorldLocation,
 } from "@df/types";
 import type { Chunk } from "@df/types";
-import {
-  ArtifactRarity,
-  ArtifactType,
-  HatType,
-  PlanetMessageType,
-  PlanetType,
-  Setting,
-  SpaceType,
-} from "@df/types";
-import { getComponentValue } from "@latticexyz/recs";
-import {
-  decodeEntity,
-  encodeEntity,
-  singletonEntity,
-} from "@latticexyz/store-sync/recs";
+import { Setting } from "@df/types";
 import type { ClientComponents } from "@mud/createClientComponents";
 import { getNetworkConfig } from "@mud/getNetworkConfig";
 import delay from "delay";
@@ -382,8 +348,6 @@ export class GameManagerFactory {
       // })
       .on(ContractsAPIEvent.PlanetUpdate, async (planetId: LocationId) => {
         // PUNK
-        // console.log("handle ContractsAPI.PlanetUpdate");
-        // console.log(planetId);
 
         // don't reload planets that you don't have in your map. once a planet
         // is in your map it will be loaded from the contract.
@@ -398,10 +362,6 @@ export class GameManagerFactory {
         ContractsAPIEvent.ArrivalQueued,
         async (_arrivalId: VoyageId, fromId: LocationId, toId: LocationId) => {
           // PUNK
-          // console.log("handle ContractsAPIEvent.ArrivalQueued");
-          // console.log("arrivalId", _arrivalId);
-          // console.log("fromId", fromId);
-          // console.log("toId", toId);
 
           // only reload planets if the toPlanet is in the map
           const localToPlanet = gameManager.entityStore.getPlanetWithId(toId);
@@ -424,7 +384,6 @@ export class GameManagerFactory {
         async (planetId: LocationId, _revealer: EthAddress) => {
           // TODO: hook notifs or emit event to UI if you want
 
-          // console.log('[testInfo]: ContractsAPIEvent.LocationClaimed');
           await gameManager.hardRefreshPlanet(planetId);
           gameManager.emit(GameManagerEvent.PlanetUpdate);
         },
@@ -596,7 +555,6 @@ export class GameManagerFactory {
           //     }
           //   }
         } else if (isUnconfirmedDeactivateArtifactTx(tx)) {
-          // console.log(tx);
           if (tx.intent.linkTo) {
             await Promise.all([
               gameManager.bulkHardRefreshPlanets([

@@ -53,14 +53,12 @@ import {
   isUnconfirmedWithdrawSilver,
   isUnconfirmedWithdrawSilverTx,
   locationIdFromHexStr,
-  locationIdToHexStr,
 } from "@df/serde";
 import type {
   Abstract,
   ArrivalWithTimer,
   Artifact,
   ArtifactId,
-  BurnedLocation,
   Chunk,
   EthAddress,
   Link,
@@ -1260,22 +1258,6 @@ export class GameObjects {
     return this.revealedLocations;
   }
 
-  // public getClaimedLocations(): Map<LocationId, ClaimedLocation> {
-  //   return this.claimedLocations;
-  // }
-
-  // public setClaimedLocation(claimedLocation: ClaimedLocation) {
-  //   this.claimedLocations.set(claimedLocation.hash, claimedLocation);
-  // }
-
-  // public getBurnedLocations(): Map<LocationId, BurnedLocation> {
-  //   return this.burnedLocations;
-  // }
-
-  // public setBurnedLocation(burnedLocation: BurnedLocation) {
-  //   this.burnedLocations.set(burnedLocation.hash, burnedLocation);
-  // }
-
   public getPinkZones(): Map<ArtifactId, PinkZone> {
     return this.pinkZones;
   }
@@ -1319,13 +1301,6 @@ export class GameObjects {
     this.aiZones = aizones;
   }
 
-  // public getKardashevLocations(): Map<LocationId, KardashevLocation> {
-  //   return this.kardashevLocations;
-  // }
-  // public setKardashevLocation(kardashevLocation: KardashevLocation) {
-  //   this.kardashevLocations.set(kardashevLocation.hash, kardashevLocation);
-  // }
-
   /**
    * Gets all the planets with the given ids, giltering out the ones that we don't have.
    */
@@ -1348,7 +1323,10 @@ export class GameObjects {
     updateIfStale = true,
   ): LocatablePlanet[] {
     const locationIds = this.layeredMap.getPlanetsInCircle(coords, radius);
-    return this.getPlanetsWithIds(locationIds, updateIfStale) as LocatablePlanet[];
+    return this.getPlanetsWithIds(
+      locationIds,
+      updateIfStale,
+    ) as LocatablePlanet[];
   }
 
   /**

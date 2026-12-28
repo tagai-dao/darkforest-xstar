@@ -1,31 +1,19 @@
-import { getActivatedArtifact, isActivated } from "@df/gamelogic";
+import { getActivatedArtifact } from "@df/gamelogic";
 import type {
   Artifact,
   ArtifactId,
   EthAddress,
-  Guild,
-  GuildId,
-  // Leaderboard,
   LocationId,
   Planet,
   Player,
-  Transaction,
-  TransactionId,
 } from "@df/types";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
-import { ContractsAPIEvent } from "../../_types/darkforest/api/ContractsAPITypes";
 import type { GameUIManager } from "../../Backend/GameLogic/GameUIManager";
-// import { loadLeaderboard } from "../../Backend/Network/LeaderboardApi";
+
 import { Wrapper } from "../../Backend/Utils/Wrapper";
-import type { ModalHandle } from "../Views/ModalPane";
 import { createDefinedContext } from "./createDefinedContext";
-import {
-  useEmitterSubscribe,
-  useEmitterValue,
-  useWrappedEmitter,
-} from "./EmitterHooks";
-// import { usePoll } from "./Hooks";
+import { useEmitterSubscribe, useWrappedEmitter } from "./EmitterHooks";
 
 export const { useDefinedContext: useUIManager, provider: UIManagerProvider } =
   createDefinedContext<GameUIManager>();
@@ -85,13 +73,6 @@ export function useSelectedPlanet(
   return usePlanet(uiManager, selectedPlanetId.value);
 }
 
-export function useSelectedPlanetId(
-  uiManager: GameUIManager,
-  defaultId?: LocationId,
-) {
-  return useWrappedEmitter<LocationId>(uiManager.selectedPlanetId$, defaultId);
-}
-
 export function usePlanet(
   uiManager: GameUIManager,
   locationId: LocationId | undefined,
@@ -127,45 +108,12 @@ export function useHoverPlanet(
   return useWrappedEmitter<Planet>(uiManager.hoverPlanet$, undefined);
 }
 
-export function useHoverArtifact(
-  uiManager: GameUIManager,
-): Wrapper<Artifact | undefined> {
-  return useWrappedEmitter<Artifact>(uiManager.hoverArtifact$, undefined);
-}
-
 export function useHoverArtifactId(
   uiManager: GameUIManager,
 ): Wrapper<ArtifactId | undefined> {
   return useWrappedEmitter<ArtifactId>(uiManager.hoverArtifactId$, undefined);
 }
 
-export function useMyArtifactsList(uiManager: GameUIManager) {
-  const [myArtifacts, setMyArtifacts] = useState(uiManager.getMyArtifacts());
-  useEmitterSubscribe(
-    uiManager.getArtifactUpdated$(),
-    () => {
-      setMyArtifacts(uiManager.getMyArtifacts());
-    },
-    [uiManager, setMyArtifacts],
-  );
-  return myArtifacts;
-}
-
-export function useMyArtifactsNotBroken(uiManager: GameUIManager) {
-  const [myArtifacts, setMyArtifacts] = useState(
-    uiManager.getMyArtifactsNotBroken(),
-  );
-  useEmitterSubscribe(
-    uiManager.getArtifactUpdated$(),
-    () => {
-      setMyArtifacts(uiManager.getMyArtifactsNotBroken());
-    },
-    [uiManager, setMyArtifacts],
-  );
-  return myArtifacts;
-}
-
-// note that this is going to throw an error if the pointer to `artifacts` changes but not to `planet`
 export function usePlanetArtifacts(
   planet: Wrapper<Planet | undefined>,
   uiManager: GameUIManager,
@@ -181,35 +129,12 @@ export function usePlanetArtifacts(
   return artifacts.filter((a) => !!a) as Artifact[];
 }
 
-export function usePlanetInactiveArtifacts(
-  planet: Wrapper<Planet | undefined>,
-  uiManager: GameUIManager,
-): Artifact[] {
-  const artifacts = usePlanetArtifacts(planet, uiManager);
-  const filtered = useMemo(
-    () => artifacts.filter((a) => !isActivated(a)),
-    [artifacts],
-  );
-
-  return filtered;
-}
-
 export function useActiveArtifact(
   planet: Wrapper<Planet | undefined>,
   uiManager: GameUIManager,
 ): Artifact | undefined {
   const artifacts = usePlanetArtifacts(planet, uiManager);
   return getActivatedArtifact(artifacts);
-}
-
-/**
- * Create a subscription to the currently selected artifact.
- * @param uiManager instance of GameUIManager
- */
-export function useSelectedArtifact(
-  uiManager: GameUIManager,
-): Wrapper<Artifact | undefined> {
-  return useWrappedEmitter<Artifact>(uiManager.hoverArtifact$, undefined);
 }
 
 export function useArtifact(uiManager: GameUIManager, artifactId: ArtifactId) {
@@ -232,159 +157,4 @@ export function useArtifact(uiManager: GameUIManager, artifactId: ArtifactId) {
   }, [uiManager, artifactId]);
 
   return artifact;
-}
-
-// TODO cache this globally
-
-/** Loads the leaderboard */
-// export function useLeaderboard(poll: number | undefined = undefined): {
-//   leaderboard: Leaderboard | undefined;
-//   error: Error | undefined;
-// } {
-//   const [leaderboard, setLeaderboard] = useState<Leaderboard | undefined>();
-//   const [error, setError] = useState<Error | undefined>();
-
-//   const load = useCallback(async function load() {
-//     try {
-//       setLeaderboard(await loadLeaderboard());
-//     } catch (e) {
-//       console.log("error loading leaderboard", e);
-//       setError(e);
-//     }
-//   }, []);
-
-//   usePoll(load, poll, true);
-
-//   return { leaderboard, error };
-// }
-
-export function usePopAllOnSelectedPlanetChanged(
-  modal: ModalHandle,
-  startingId: LocationId | undefined,
-) {
-  const selected = useSelectedPlanetId(useUIManager(), startingId).value;
-
-  useEffect(() => {
-    if (selected !== startingId) {
-      modal.popAll();
-    }
-  }, [selected, modal, startingId]);
-}
-
-export type TransactionRecord = Record<TransactionId, Transaction>;
-
-/**
- * Creates subscriptions to all contract transaction events to keep an up to date
- * list of all transactions and their states.
- */
-export function useTransactionLog() {
-  const uiManager = useUIManager();
-  const [transactions, setTransactions] = useState<Wrapper<TransactionRecord>>(
-    new Wrapper({}),
-  );
-
-  /**
-   * Update the matching transaction in the {@link TransactionRecord}
-   * with data from the contract lifecycle events. A {@link Wrapper}
-   * around the {@link TransactionRecord} needs to be used to avoid
-   * force a React state change and re-render.
-   */
-  const updateTransaction = useCallback((tx: Transaction) => {
-    setTransactions((txs) => {
-      const txWrapper = new Wrapper(txs.value);
-      txWrapper.value[tx.id] = {
-        ...tx,
-      };
-      return txWrapper;
-    });
-  }, []);
-
-  useEffect(() => {
-    const gameManager = uiManager.getGameManager();
-    const contractEventEmitter = gameManager.getContractAPI();
-
-    contractEventEmitter.on(ContractsAPIEvent.TxQueued, updateTransaction);
-    contractEventEmitter.on(ContractsAPIEvent.TxPrioritized, updateTransaction);
-    contractEventEmitter.on(ContractsAPIEvent.TxProcessing, updateTransaction);
-    contractEventEmitter.on(ContractsAPIEvent.TxSubmitted, updateTransaction);
-    contractEventEmitter.on(ContractsAPIEvent.TxConfirmed, updateTransaction);
-    contractEventEmitter.on(ContractsAPIEvent.TxErrored, updateTransaction);
-    contractEventEmitter.on(ContractsAPIEvent.TxCancelled, updateTransaction);
-
-    return () => {
-      contractEventEmitter.off(ContractsAPIEvent.TxQueued, updateTransaction);
-      contractEventEmitter.off(
-        ContractsAPIEvent.TxPrioritized,
-        updateTransaction,
-      );
-      contractEventEmitter.off(
-        ContractsAPIEvent.TxProcessing,
-        updateTransaction,
-      );
-      contractEventEmitter.off(
-        ContractsAPIEvent.TxSubmitted,
-        updateTransaction,
-      );
-      contractEventEmitter.off(
-        ContractsAPIEvent.TxConfirmed,
-        updateTransaction,
-      );
-      contractEventEmitter.off(ContractsAPIEvent.TxErrored, updateTransaction);
-      contractEventEmitter.off(
-        ContractsAPIEvent.TxCancelled,
-        updateTransaction,
-      );
-    };
-  }, [uiManager, updateTransaction]);
-
-  return transactions;
-}
-
-export function usePaused() {
-  const ui = useUIManager();
-  return useEmitterValue(ui.getPaused$(), ui.getPaused());
-}
-
-// export function useHalfPrice() {
-//   const ui = useUIManager();
-//   return useEmitterValue(ui.getHalfPrice$(), ui.getHalfPrice());
-// }
-
-/**
- * Hook which gets you the guild
- */
-export function useGuild(
-  uiManager: GameUIManager,
-  guildId: GuildId,
-): Wrapper<Guild | undefined> {
-  console.log(guildId);
-  const [guild, setGuild] = useState<Wrapper<Guild | undefined>>(
-    () => new Wrapper(uiManager.getGameManager().getGuild(guildId)),
-  );
-
-  useEmitterSubscribe(
-    uiManager.getGameManager().guildsUpdated$,
-    () => {
-      setGuild(new Wrapper(uiManager.getGameManager().getGuild(guildId)));
-    },
-    [uiManager, setGuild],
-  );
-  return guild;
-}
-
-/**
- * Hook which gets you the unions
- */
-export function useGuilds(uiManager: GameUIManager): Wrapper<Guild[]> {
-  const [guilds, setGuilds] = useState<Wrapper<Guild[]>>(
-    () => new Wrapper(uiManager.getGameManager().getAllGuilds()),
-  );
-  useEmitterSubscribe(
-    uiManager.getGameManager().guildsUpdated$,
-    () => {
-      setGuilds(new Wrapper(uiManager.getGameManager().getAllGuilds()));
-    },
-    [uiManager, setGuilds],
-  );
-  return guilds;
 }

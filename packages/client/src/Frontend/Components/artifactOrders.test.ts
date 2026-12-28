@@ -1,7 +1,12 @@
 import { zeroAddress } from "viem";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { artifactOrder, positionOf, settledRows } from "./artifactOrders";
+
+vi.mock("@backend/BrowserWallet/tagai", () => ({
+  localGame: false,
+  identity: () => undefined,
+}));
 
 const account = "0x0000000000000000000000000000000000000001";
 const world = "0x0000000000000000000000000000000000000002";

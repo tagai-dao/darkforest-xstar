@@ -1,19 +1,7 @@
 import { EMPTY_ADDRESS } from "@df/constants";
-import {
-  artifactCooldownHoursMap,
-  dateMintedAt,
-  hasStatBoost,
-  isActivated,
-  isSpaceShip,
-} from "@df/gamelogic";
-import { artifactName, getPlanetName, getPlanetNameHash } from "@df/procedural";
-import type {
-  Artifact,
-  ArtifactId,
-  EthAddress,
-  LocationId,
-  Upgrade,
-} from "@df/types";
+import { artifactCooldownHoursMap, isSpaceShip } from "@df/gamelogic";
+import { artifactName, getPlanetName } from "@df/procedural";
+import type { Artifact, ArtifactId, EthAddress, Upgrade } from "@df/types";
 import {
   ArtifactRarityNames,
   ArtifactStatusNames,
@@ -25,7 +13,6 @@ import { useState } from "react";
 import TimeAgo from "react-timeago";
 import styled from "styled-components";
 
-import type { ContractConstants } from "../../_types/darkforest/api/ContractsAPITypes";
 import type { StatIdx } from "../../_types/global/GlobalTypes";
 import { getUpgradeStat } from "../../Backend/Utils/Utils";
 import { ArtifactImage } from "../Components/ArtifactImage";
@@ -38,24 +25,13 @@ import {
 import { ArtifactBiomeLabelAnim } from "../Components/Labels/BiomeLabels";
 import { AccountLabel } from "../Components/Labels/Labels";
 import { ReadMore } from "../Components/ReadMore";
-import { Green, Red, Sub, Text, Text2, White } from "../Components/Text";
+import { Green, Red, Text, Text2, White } from "../Components/Text";
 import { TextPreview } from "../Components/TextPreview";
-import { formatDuration, TimeUntil } from "../Components/TimeUntil";
+import { formatDuration } from "../Components/TimeUntil";
 import dfstyles from "../Styles/dfstyles";
-import { useAccount, useArtifact, useUIManager } from "../Utils/AppHooks";
-import type { ModalHandle } from "../Views/ModalPane";
-import { ArtifactActions } from "./ManagePlanetArtifacts/ArtifactActions";
+import { useArtifact, useUIManager } from "../Utils/AppHooks";
 import { ArtifactChangeImageType } from "./ManagePlanetArtifacts/ArtifactChangeImageType";
 import { TooltipTrigger } from "./Tooltip";
-
-const ArtifactStatusText = {
-  0: "DEFAULT",
-  1: "COOLDOWN",
-  2: "CHARGING",
-  3: "READY",
-  4: "ACTIVE",
-  5: "BROKEN",
-} as const;
 
 const StatsContainer = styled.div`
   flex-grow: 1;
@@ -165,51 +141,20 @@ const ArtifactNameSubtitle = styled.div`
   margin-bottom: 8px;
 `;
 
-export function ArtifactDetailsHelpContent() {
-  return (
-    <div>
-      <p>
-        In this pane, you can see specific information about a particular
-        artifact. You can also initiate a conversation with the artifact! Try
-        talking to your artifacts. Make some new friends (^:
-      </p>
-    </div>
-  );
-}
-
 export function ArtifactDetailsBody({
   artifactId,
-  contractConstants,
-  depositOn,
-  noActions,
 }: {
   artifactId: ArtifactId;
-  contractConstants: ContractConstants;
-  modal?: ModalHandle;
-  depositOn?: LocationId;
-  noActions?: boolean;
 }) {
   const uiManager = useUIManager();
-  const myAccount = useAccount(uiManager);
   const artifactWrapper = useArtifact(uiManager, artifactId);
   const artifact = artifactWrapper.value;
-
-  // const currentBlockNumber = useEmitterValue(uiManager.getEthConnection().blockNumber$, undefined);
 
   if (!artifact) {
     return null;
   }
 
-  // const activateArtifactCooldownPassed =
-  //   uiManager.getNextActivateArtifactAvailableTimestamp() <= Date.now();
-
-  // console.log(ArtifactType);
-
   const account = (addr: EthAddress) => {
-    // const twitter = uiManager?.getTwitter(addr);
-    // if (twitter) {
-    //   return "@" + twitter;
-    // }
     return <TextPreview text={addr} />;
   };
 
@@ -220,14 +165,6 @@ export function ArtifactDetailsBody({
     return account(artifact.currentOwner);
   };
 
-  const discoverer = () => {
-    if (!artifact) {
-      return "";
-    }
-    return account(artifact.discoverer);
-  };
-
-  // TODO make this common with playerartifactspane
   const planetArtifactName = (a: Artifact): string | undefined => {
     const onPlanet = uiManager?.getArtifactPlanet(a);
     if (!onPlanet) {
@@ -241,41 +178,6 @@ export function ArtifactDetailsBody({
       uiManager?.setSelectedId(artifact.onPlanetId);
     }
   };
-
-  // let readyInStr = undefined;
-
-  // if (
-  //   (artifact.artifactType === ArtifactType.PhotoidCannon ||
-  //     artifact.artifactType === ArtifactType.Bomb) &&
-  //   isActivated(artifact)
-  // ) {
-  //   readyInStr = (
-  //     <TimeUntil
-  //       timestamp={uiManager.convertTickToMs(
-  //         artifact.chargeTick + artifact.charge,
-  //       )}
-  //       ifPassed={"now!"}
-  //     />
-  //   );
-  // }
-
-  // // about activate artifact block limit pane
-  // //myTodo: 2 min 1 artifact
-  // const deltaTime = 2;
-
-  // const maxAmount = currentBlockNumber
-  //   ? Math.floor(
-  //       ((currentBlockNumber - uiManager.contractConstants.GAME_START_BLOCK) * 2.0) /
-  //         (60 * deltaTime)
-  //     )
-  //   : 0;
-
-  // const activateArtifactAmountInContract = myAccount
-  //   ? uiManager.getPlayerActivateArtifactAmount(myAccount)
-  //   : 0;
-  // const activateArtifactAmount = activateArtifactAmountInContract
-  //   ? activateArtifactAmountInContract
-  //   : 0;
 
   return (
     <div className="artifact-details-pane-body">
@@ -362,23 +264,6 @@ export function ArtifactDetailsBody({
           )}
         </div>
 
-        {/* {!isSpaceShip(artifact.artifactType) && (
-          <>
-            <div className="row">
-              <span>Minted At</span>
-              <span>{dateMintedAt(artifact)}</span>
-            </div>
-            <div className="row">
-              <span>Discovered On</span>
-              <span>{getPlanetNameHash(artifact.planetDiscoveredOn)}</span>
-            </div>
-            <div className="row">
-              <span>Discovered By</span>
-              <span>{discoverer()}</span>
-            </div>
-          </>
-        )} */}
-
         {artifact.controller === EMPTY_ADDRESS && (
           <div className="row">
             <span>Owner</span>
@@ -403,81 +288,9 @@ export function ArtifactDetailsBody({
             </span>
           </div>
         )}
-        {/* no need for ready in str anymore since we display the time left in the artifact actions */}
-        {/* {readyInStr && (
-          <div className="row">
-            <span>Ready In</span>
-            <span>{readyInStr}</span>
-          </div>
-        )} */}
-
-        <ArtifactChangeImageType
-          artifactId={artifactWrapper.value?.id}
-          depositOn={depositOn}
-        />
-
-        {/* {artifact.artifactType !== ArtifactType.Avatar &&
-          false === isSpaceShip(artifact.artifactType) && (
-            <div>
-              <div>block number: {currentBlockNumber}</div>
-              <div> activate artifact amount: {activateArtifactAmount}</div>
-              <div> max artifact amount: {maxAmount} </div>
-            </div>
-          )} */}
-
-        {/* {!isSpaceShip(artifact.artifactType) && (
-          <div>
-            <br />
-            You can only activate artifact once every{' '}
-            <White>
-              {formatDuration(uiManager.contractConstants.ACTIVATE_ARTIFACT_COOLDOWN * 1000)}
-            </White>
-            .
-            <br />
-          </div>
-        )} */}
-
-        {/* {!isSpaceShip(artifact.artifactType) && !activateArtifactCooldownPassed && (
-          <p>
-            <Blue>INFO:</Blue> You must wait{' '}
-            <TimeUntil
-              timestamp={uiManager.getNextActivateArtifactAvailableTimestamp()}
-              ifPassed={'now!'}
-            />{' '}
-            to activate artifact.
-          </p>
-        )} */}
-
-        {!noActions && (
-          <ArtifactActions
-            artifactId={artifactWrapper.value?.id}
-            depositOn={depositOn}
-          />
-        )}
+        <ArtifactChangeImageType artifactId={artifact.id} />
       </StyledArtifactDetailsBody>
     </div>
-  );
-}
-
-export function ArtifactDetailsPane({
-  modal,
-  artifactId,
-  depositOn,
-}: {
-  modal: ModalHandle;
-  artifactId: ArtifactId;
-  depositOn?: LocationId;
-}) {
-  const uiManager = useUIManager();
-  const contractConstants = uiManager.contractConstants;
-
-  return (
-    <ArtifactDetailsBody
-      modal={modal}
-      artifactId={artifactId}
-      contractConstants={contractConstants}
-      depositOn={depositOn}
-    />
   );
 }
 
@@ -723,15 +536,6 @@ function ArtifactDescription({
             will disappear and your planet&apos;s stats are reverted--so use it
             wisely!
           </div>
-
-          {/* <Text2>
-            Planet with activated planetary shield can defend against black domain's attack when
-            planetary shield's rarity {'>='} block domain rarity.{' '}
-          </Text2> */}
-          {/* <Text>
-            Planet with activated planetary shield can defend against ice link's attack when
-            planetary shield's rarity {'>='} ice link's rarity.
-          </Text> */}
         </Text>
       );
       break;
@@ -752,10 +556,6 @@ function ArtifactDescription({
           <div>
             <Green>ACTIVATION: </Green>This artifact is consumed on activation.
           </div>
-
-          {/* <Text2>The target planet must be owned by others. </Text2> */}
-          {/* <Text>The target planet level must {'>='} source planet level. </Text> */}
-          {/* <Text>Block domain can be defended by planerary shield. </Text> */}
         </Text>
       );
       break;
@@ -778,10 +578,7 @@ function ArtifactDescription({
             will disappear and your planet&apos;s stats are reverted--so use it
             wisely!
           </div>
-          {/* <Text2>
-            Because this one is <White>{rarityName}</White>, it can activate on planets up to level{' '}
-            <White>{maxLevelPhotoidCannon}</White>.
-          </Text2> */}
+
           <div>
             <Green>NOTE: </Green>If target planet with active Stellar Shield,
             Photoid Canon rarity need {">="} Stellar Sheild rarity.
@@ -824,10 +621,6 @@ function ArtifactDescription({
           <div>
             <Green>ACTIVATION: </Green>This artifact is consumed on activation.
           </div>
-          {/* When activated refills your planet's energy to their respective maximum values. How it
-          does this, we do not know. Because this one is <White>{rarityName}</White>, it works on
-          planets up to level <White>{maxLevelBloomFilter}</White>. This artifact is consumed on
-          activation. */}
         </Text>
       );
       break;
@@ -946,17 +739,6 @@ function ArtifactDescription({
             <Green>DEACTIVATION: </Green>This artifact will not disappear after
             deactivation.
           </div>
-
-          {/* <Text>
-                If stellar shield is activated on the target planet, it can resist a photoid cannon's
-                quick move attack.
-              </Text>
-
-              <Text>
-                Because this one is <White>{rarityName}</White>, it can be activated on planets up to
-                level <White>{maxLevelStellarShield}</White>.
-              </Text>
-              <Text> Stellar Shield will not disappear after deactivation.</Text> */}
         </Text>
       );
       break;
@@ -973,17 +755,6 @@ function ArtifactDescription({
             <Green>DEACTIVATION: </Green>This artifact will not disappear after
             deactivation.
           </div>
-
-          {/* <Text>
-                  If stellar shield is activated on the target planet, it can resist a photoid cannon's
-                  quick move attack.
-                </Text>
-
-                <Text>
-                  Because this one is <White>{rarityName}</White>, it can be activated on planets up to
-                  level <White>{maxLevelStellarShield}</White>.
-                </Text>
-                <Text> Stellar Shield will not disappear after deactivation.</Text> */}
         </Text>
       );
       break;

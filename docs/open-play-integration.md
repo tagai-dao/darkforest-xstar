@@ -4,8 +4,7 @@
 
 ## 本地工具边界
 
-- 旧版定点出兵、补给脚本位于 packages/client/scripts 下的 target-assault、relay-supply 和 reinforce-90263.mjs。它们针对历史测试局的固定坐标和地址，不是当前赛季或主网入口。目录由 DF_LOCAL_SAVE_DIR 指定，使用测试密钥文件的脚本另需 DF_LOCAL_KEY_FILE。不要使用真实钱包。
-- fast-mine/run.ts 和 merge-board.mjs 是针对旧地图参数的历史工具。新赛季使用已发布 Skill 的 explore.mjs 和 board-writer.mjs。不要混写两种地图。
+- 当前赛季的探索和地图写入使用已发布 Skill 的 explore.mjs 和 board-writer.mjs。BSC 分叉测试仍使用 fast-mine/build.mjs 构建测试工具。
 - contracts/experiments/move-bls 保留本地基准实验。正式赛季的电路文档见 circuits/bls/README.md。历史测试参数不能用于生产。
 - 录屏、临时产物、链快照、个人配置和独立仓库不属于 DF 源代码。
 

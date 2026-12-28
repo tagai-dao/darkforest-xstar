@@ -1,7 +1,6 @@
-import { EMPTY_LOCATION_ID, TOKEN_NAME } from "@df/constants";
+import { TOKEN_NAME } from "@df/constants";
 import type { EthConnection } from "@df/network";
 import {
-  aggregateBulkGetter,
   ContractCaller,
   ethToWei,
   // TxCollection,
@@ -14,7 +13,6 @@ import {
   artifactIdFromEthersBN,
   artifactIdFromHexStr,
   hexToEthAddress,
-  locationIdFromDecStr,
   // artifactIdToDecStr,
   // decodeArrival,
   // decodeArtifact,
@@ -29,7 +27,6 @@ import {
   // decodeUpgradeBranches,
   locationIdFromEthersBN,
   locationIdFromHexStr,
-  locationIdToDecStr,
   locationIdToHexStr,
 } from "@df/serde";
 import type {
@@ -37,11 +34,8 @@ import type {
   ArtifactId,
   ArtifactType,
   AutoGasSetting,
-  BurnedCoords,
-  ClaimedCoords,
   DiagnosticUpdater,
   EthAddress,
-  KardashevCoords,
   LocatablePlanet,
   LocationId,
   Planet,
@@ -59,11 +53,9 @@ import type {
 } from "@df/types";
 import type { GuildId } from "@df/types";
 import { Setting } from "@df/types";
-import { hexToResource } from "@latticexyz/common";
 import {
   type Entity,
   getComponentValue,
-  getComponentValueStrict,
   Has,
   runQuery,
 } from "@latticexyz/recs";
@@ -74,10 +66,16 @@ import {
 } from "@latticexyz/store-sync/recs";
 import type { ClientComponents } from "@mud/createClientComponents";
 import type { ContractFunction, Event, providers } from "ethers";
-import { BigNumber as EthersBN, Contract } from "ethers";
+import { BigNumber as EthersBN } from "ethers";
 import { EventEmitter } from "events";
 import type { Subscription } from "rxjs";
-import { createPublicClient, custom, getAddress, type Hex, type PublicClient } from "viem";
+import {
+  createPublicClient,
+  custom,
+  getAddress,
+  type Hex,
+  type PublicClient,
+} from "viem";
 import { getChain } from "@mud/getNetworkConfig";
 import { readCollection } from "./artifactReads";
 
@@ -319,8 +317,6 @@ export class ContractsAPI extends EventEmitter {
     // NOTE: remove /event
     // eventLogger.logEvent(EventType.Transaction, txDiagnosticInfo);
     // PUNK
-    // console.log("-- afterTransaction --");
-    // console.log(txDiagnosticInfo);
   }
 
   public destroy(): void {
@@ -495,8 +491,6 @@ export class ContractsAPI extends EventEmitter {
         const entity = update.entity;
 
         // PUNK
-        // console.log("set planet emoji subscription");
-        // console.log(locationIdFromHexStr(entity.toString()));
 
         this.emit(
           ContractsAPIEvent.PlanetUpdate,
@@ -1116,8 +1110,15 @@ export class ContractsAPI extends EventEmitter {
   }
 
   public isBlsSeason(): boolean {
-    const config = getComponentValue(this.components.SeasonProofConfig, singletonEntity);
-    return !!config?.verifier && config.verifier.toLowerCase() !== "0x0000000000000000000000000000000000000000";
+    const config = getComponentValue(
+      this.components.SeasonProofConfig,
+      singletonEntity,
+    );
+    return (
+      !!config?.verifier &&
+      config.verifier.toLowerCase() !==
+        "0x0000000000000000000000000000000000000000"
+    );
   }
 
   public getContractAddress(): EthAddress {
@@ -1182,7 +1183,7 @@ export class ContractsAPI extends EventEmitter {
     const namespaceId =
       "0x6e73646600000000000000000000000000000000000000000000000000000000";
     // const resource = hexToResource(namespaceId);
-    // console.log(resource);
+
     const result = getComponentValue(
       NamespaceOwner,
       namespaceId.toString() as Entity,
@@ -1650,14 +1651,6 @@ export class ContractsAPI extends EventEmitter {
   }
 
   //TODO fix getArrival
-  // public async getArrival(
-  //   arrivalId: number,
-  // ): Promise<QueuedArrival | undefined> {
-  //   const rawArrival = await this.makeCall(this.contract.planetArrivals, [
-  //     arrivalId,
-  //   ]);
-  //   return decodeArrival(rawArrival);
-  // }
 
   public getArrivalsForPlanet(planetId: LocationId): QueuedArrival[] {
     return this.moveUtils.getArrivalsForPlanet(planetId);
@@ -1702,8 +1695,7 @@ export class ContractsAPI extends EventEmitter {
     planetId: LocationId,
   ): RevealedCoords | undefined {
     const { RevealedPlanet } = this.components;
-    // console.log("revlead coords by Id if exists");
-    // console.log(locationIdToHexStr(planetId));
+
     const revealedPlanetId = encodeEntity(RevealedPlanet.metadata.keySchema, {
       id: locationIdToHexStr(planetId) as Hex,
     });
@@ -1808,7 +1800,9 @@ export class ContractsAPI extends EventEmitter {
     const { chainId } = await provider.getNetwork();
     return createPublicClient({
       chain: getChain(chainId),
-      transport: custom({ request: ({ method, params }) => provider.send(method, params ?? []) }),
+      transport: custom({
+        request: ({ method, params }) => provider.send(method, params ?? []),
+      }),
     });
   }
 
@@ -1820,7 +1814,11 @@ export class ContractsAPI extends EventEmitter {
     if (!nftAddress) {
       return new Map();
     }
-    const inventory = await readCollection(await this.artifactClient(), getAddress(nftAddress.addr), getAddress(walletAddress));
+    const inventory = await readCollection(
+      await this.artifactClient(),
+      getAddress(nftAddress.addr),
+      getAddress(walletAddress),
+    );
     const results: Map<ArtifactId, Artifact> = new Map();
     for (const artifactData of inventory) {
       const artifactId = artifactData.id;
@@ -1879,348 +1877,8 @@ export class ContractsAPI extends EventEmitter {
     return artifacts;
   }
 
-  // public async getEntryFee(): Promise<EthersBN> {
-  //   const res = await this.makeCall<EthersBN>(this.contract.getEntryFee);
-  //   return res;
-  // }
-
-  /**
-   * If this player has a claimed planet, their score is the distance between the claimed planet and
-   * the center. If this player does not have a claimed planet, then the score is undefined.
-   */
-  // async getScoreV3(
-  //   address: EthAddress | undefined,
-  // ): Promise<number | undefined> {
-  //   if (address === undefined) {
-  //     return undefined;
-  //   }
-
-  //   const score = await this.makeCall<EthersBN>(this.contract.getScore, [
-  //     address,
-  //   ]);
-
-  //   if (
-  //     score.eq(
-  //       EthersBN.from(
-  //         "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-  //       ),
-  //     )
-  //   ) {
-  //     return undefined;
-  //   }
-  //   return score.toNumber();
-  // }
   // timestamp since epoch (in seconds)
-  // public async getTokenMintEndTimestamp(): Promise<number> {
-  //   const timestamp = (
-  //     await this.makeCall<EthersBN>(this.contract.TOKEN_MINT_END_TIMESTAMP)
-  //   ).toNumber();
-  //   return timestamp;
-  // }
   //
-  // public async getIsHalfPrice(): Promise<boolean> {
-  //   return this.makeCall(this.contract.halfPrice);
-  // }
-
-  // public async getClaimedCoordsByIdIfExists(
-  //   planetId: LocationId,
-  // ): Promise<ClaimedCoords | undefined> {
-  //   const decStrId = locationIdToDecStr(planetId);
-  //   const rawClaimedCoords = await this.makeCall(this.contract.claimedCoords, [
-  //     decStrId,
-  //   ]);
-  //   const ret = decodeClaimedCoords(rawClaimedCoords);
-  //   if (ret.hash === EMPTY_LOCATION_ID) {
-  //     return undefined;
-  //   }
-  //   return ret;
-  // }
-
-  // public async getClaimedPlanetsCoords(
-  //   startingAt: number,
-  //   onProgressIds?: (fractionCompleted: number) => void,
-  //   onProgressCoords?: (fractionCompleted: number) => void,
-  // ): Promise<ClaimedCoords[]> {
-  //   const nClaimedPlanets: number = (
-  //     await this.makeCall<EthersBN>(this.contract.getNClaimedPlanets)
-  //   ).toNumber();
-
-  //   const rawClaimedPlanetIds = await aggregateBulkGetter<EthersBN>(
-  //     nClaimedPlanets - startingAt,
-  //     500,
-  //     async (start, end) =>
-  //       await this.makeCall(this.contract.bulkGetClaimedPlanetIds, [
-  //         start + startingAt,
-  //         end + startingAt,
-  //       ]),
-  //     onProgressIds,
-  //   );
-
-  //   const rawClaimedCoords = await aggregateBulkGetter(
-  //     rawClaimedPlanetIds.length,
-  //     500,
-  //     async (start, end) =>
-  //       await this.makeCall(this.contract.bulkGetClaimedCoordsByIds, [
-  //         rawClaimedPlanetIds.slice(start, end),
-  //       ]),
-  //     onProgressCoords,
-  //   );
-
-  //   return rawClaimedCoords.map(decodeClaimedCoords);
-  // }
-
-  // public async getBurnedCoordsByIdIfExists(
-  //   planetId: LocationId,
-  // ): Promise<BurnedCoords | undefined> {
-  //   const decStrId = locationIdToDecStr(planetId);
-  //   const rawBurnedCoords = await this.makeCall(this.contract.burnedCoords, [
-  //     decStrId,
-  //   ]);
-  //   const ret = decodeBurnedCoords(rawBurnedCoords);
-  //   if (ret.hash === EMPTY_LOCATION_ID) {
-  //     return undefined;
-  //   }
-  //   return ret;
-  // }
-
-  // public async getBurnedPlanetsCoords(
-  //   startingAt: number,
-  //   onProgressIds?: (fractionCompleted: number) => void,
-  //   onProgressCoords?: (fractionCompleted: number) => void,
-  // ): Promise<BurnedCoords[]> {
-  //   const nBurnedPlanets: number = (
-  //     await this.makeCall<EthersBN>(this.contract.getNBurnedPlanets)
-  //   ).toNumber();
-
-  //   const rawBurnedPlanetIds = await aggregateBulkGetter<EthersBN>(
-  //     nBurnedPlanets - startingAt,
-  //     500,
-  //     async (start, end) =>
-  //       await this.makeCall(this.contract.bulkGetBurnedPlanetIds, [
-  //         start + startingAt,
-  //         end + startingAt,
-  //       ]),
-  //     onProgressIds,
-  //   );
-
-  //   const rawBurnedCoords = await aggregateBulkGetter(
-  //     rawBurnedPlanetIds.length,
-  //     500,
-  //     async (start, end) =>
-  //       await this.makeCall(this.contract.bulkGetBurnedCoordsByIds, [
-  //         rawBurnedPlanetIds.slice(start, end),
-  //       ]),
-  //     onProgressCoords,
-  //   );
-
-  //   return rawBurnedCoords.map(decodeBurnedCoords);
-  // }
-
-  // public async getKardashevCoordsByIdIfExists(
-  //   planetId: LocationId,
-  // ): Promise<KardashevCoords | undefined> {
-  //   const decStrId = locationIdToDecStr(planetId);
-  //   const rawKardashevCoords = await this.makeCall(
-  //     this.contract.kardashevCoords,
-  //     [decStrId],
-  //   );
-  //   const ret = decodeKardashevCoords(rawKardashevCoords);
-
-  //   if (ret.hash === EMPTY_LOCATION_ID) {
-  //     return undefined;
-  //   }
-  //   return ret;
-  // }
-
-  // public async getKardashevPlanetsCoords(
-  //   startingAt: number,
-  //   onProgressIds?: (fractionCompleted: number) => void,
-  //   onProgressCoords?: (fractionCompleted: number) => void,
-  // ): Promise<KardashevCoords[]> {
-  //   const nBurnedPlanets: number = (
-  //     await this.makeCall<EthersBN>(this.contract.getNKardashevPlanets)
-  //   ).toNumber();
-
-  //   const rawKardashevPlanetIds = await aggregateBulkGetter<EthersBN>(
-  //     nBurnedPlanets - startingAt,
-  //     500,
-  //     async (start, end) =>
-  //       await this.makeCall(this.contract.bulkGetKardashevPlanetIds, [
-  //         start + startingAt,
-  //         end + startingAt,
-  //       ]),
-  //     onProgressIds,
-  //   );
-
-  //   const rawKardashevCoords = await aggregateBulkGetter(
-  //     rawKardashevPlanetIds.length,
-  //     500,
-  //     async (start, end) =>
-  //       await this.makeCall(this.contract.bulkGetKardashevCoordsByIds, [
-  //         rawKardashevPlanetIds.slice(start, end),
-  //       ]),
-  //     onProgressCoords,
-  //   );
-
-  //   return rawKardashevCoords.map(decodeKardashevCoords);
-  // }
-
-  // public async getArtifactById(
-  //   artifactId: ArtifactId,
-  // ): Promise<Artifact | undefined> {
-  //   const exists = await this.makeCall<boolean>(
-  //     this.contract.doesArtifactExist,
-  //     [artifactIdToDecStr(artifactId)],
-  //   );
-  //   if (!exists) {
-  //     return undefined;
-  //   }
-  //   const rawArtifact = await this.makeCall(this.contract.getArtifactById, [
-  //     artifactIdToDecStr(artifactId),
-  //   ]);
-
-  //   const artifact = decodeArtifact(rawArtifact);
-  //   artifact.transactions = new TxCollection();
-  //   return artifact;
-  // }
-
-  // public async bulkGetArtifactsOnPlanets(
-  //   locationIds: LocationId[],
-  //   onProgress?: (fractionCompleted: number) => void,
-  // ): Promise<Artifact[][]> {
-  //   const rawArtifacts = await aggregateBulkGetter(
-  //     locationIds.length,
-  //     200,
-  //     async (start, end) =>
-  //       await this.makeCall(this.contract.bulkGetPlanetArtifacts, [
-  //         locationIds.slice(start, end).map(locationIdToDecStr),
-  //       ]),
-  //     onProgress,
-  //   );
-
-  //   return rawArtifacts.map((rawArtifactArray) => {
-  //     return rawArtifactArray.map(decodeArtifact);
-  //   });
-  // }
-
-  // public async bulkGetArtifacts(
-  //   artifactIds: ArtifactId[],
-  //   onProgress?: (fractionCompleted: number) => void,
-  // ): Promise<Artifact[]> {
-  //   const rawArtifacts = await aggregateBulkGetter(
-  //     artifactIds.length,
-  //     200,
-  //     async (start, end) =>
-  //       await this.makeCall(this.contract.bulkGetArtifactsByIds, [
-  //         artifactIds.slice(start, end).map(artifactIdToDecStr),
-  //       ]),
-  //     onProgress,
-  //   );
-
-  //   const ret: Artifact[] = rawArtifacts.map(decodeArtifact);
-  //   ret.forEach((a) => (a.transactions = new TxCollection()));
-
-  //   return ret;
-  // }
-
-  // public async getPlayerArtifacts(
-  //   playerId?: EthAddress,
-  //   onProgress?: (percent: number) => void,
-  // ): Promise<Artifact[]> {
-  //   if (playerId === undefined) {
-  //     return [];
-  //   }
-
-  //   const mySpacespaceIds = (
-  //     await this.makeCall(this.contract.getPlayerArtifactIds, [playerId])
-  //   ).map(artifactIdFromEthersBN);
-  //   return this.bulkGetArtifacts(mySpacespaceIds, onProgress);
-  // }
-
-  // public async getPlayerSpaceships(
-  //   playerId?: EthAddress,
-  //   onProgress?: (percent: number) => void,
-  // ): Promise<Artifact[]> {
-  //   if (playerId === undefined) {
-  //     return [];
-  //   }
-
-  //   const myArtifactIds = (
-  //     await this.makeCall<EthersBN[]>(this.contract.getMySpaceshipIds, [
-  //       playerId,
-  //     ])
-  //   ).map(artifactIdFromEthersBN);
-  //   return this.bulkGetArtifacts(myArtifactIds, onProgress);
-  // }
-
-  // public async getNTargetPlanetArrivalIds(
-  //   planetId: LocationId,
-  // ): Promise<number> {
-  //   const decStrId = locationIdToDecStr(planetId);
-  //   const result: number = (
-  //     await this.makeCall<EthersBN>(this.contract.getNTargetPlanetArrivalIds, [
-  //       decStrId,
-  //     ])
-  //   ).toNumber();
-  //   return result;
-  // }
-
-  // public async getTargetPlanetArrivalIdsRangeWithTimestamp(
-  //   planetId: LocationId,
-  //   timestamp: number,
-  // ): Promise<number[]> {
-  //   const decStrId = locationIdToDecStr(planetId);
-
-  //   const result: number[] = (
-  //     await this.makeCall<EthersBN[]>(
-  //       this.contract.getTargetPlanetArrivalIdsRangeWithTimestamp,
-  //       [decStrId, timestamp],
-  //     )
-  //   ).map((value) => value.toNumber());
-  //   return result;
-  // }
-
-  // public async getTargetPlanetArrivalIdsWithTimestamp(
-  //   planetId: LocationId,
-  //   timestamp: number,
-  // ): Promise<number[]> {
-  //   const decStrId = locationIdToDecStr(planetId);
-
-  //   const result: number[] = (
-  //     await this.makeCall<EthersBN[]>(
-  //       this.contract.getTargetPlanetArrivalIdsWithTimestamp,
-  //       [decStrId, timestamp],
-  //     )
-  //   ).map((value) => value.toNumber());
-
-  //   return result;
-  // }
-
-  // public async getTargetPlanetAllArrivals(
-  //   planetId: LocationId,
-  //   timestamp: number,
-  //   onProgress?: (fractionCompleted: number) => void,
-  // ): Promise<QueuedArrival[]> {
-  //   const arrivalIds = await this.getTargetPlanetArrivalIdsWithTimestamp(
-  //     planetId,
-  //     timestamp,
-  //   );
-
-  //   const arrivalsUnflattened = await aggregateBulkGetter(
-  //     arrivalIds.length,
-  //     200,
-  //     async (start, end) => {
-  //       return (
-  //         await this.makeCall(this.contract.bulkGetVoyagesByIds, [
-  //           arrivalIds.slice(start, end),
-  //         ])
-  //       ).map(decodeArrival);
-  //     },
-  //     onProgress,
-  //   );
-
-  //   return _.flatten(arrivalsUnflattened);
-  // }
 
   public getAddress() {
     return this.ethConnection.getAddress();
@@ -2291,7 +1949,10 @@ export class ContractsAPI extends EventEmitter {
     if (!result) {
       return;
     }
-    const inventory = await readCollection(await this.artifactClient(), getAddress(result.addr));
+    const inventory = await readCollection(
+      await this.artifactClient(),
+      getAddress(result.addr),
+    );
     console.table(inventory);
     return inventory;
   }

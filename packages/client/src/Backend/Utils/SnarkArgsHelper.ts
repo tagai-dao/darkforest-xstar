@@ -38,13 +38,9 @@ import { buildContractCallArgs, fakeProof } from "../../Shared/snarks";
 import type { PerlinConfig } from "../../Shared/types";
 
 type ZKPTask = {
-  taskId: number;
   input: SnarkInput;
   circuit: string; // path
   zkey: string; // path
-
-  onSuccess: (proof: SnarkJSProofAndSignals) => void;
-  onError: (e: Error) => void;
 };
 
 type SnarkInput =
@@ -55,11 +51,9 @@ type SnarkInput =
 
 class SnarkProverQueue {
   private taskQueue: FastQueue.queue;
-  private taskCount: number;
 
   constructor(private readonly bls: boolean) {
     this.taskQueue = FastQueue(this.execute.bind(this), 1);
-    this.taskCount = 0;
   }
 
   public doProof(
@@ -67,12 +61,10 @@ class SnarkProverQueue {
     circuit: string,
     zkey: string,
   ): Promise<SnarkJSProofAndSignals> {
-    const taskId = this.taskCount++;
     const task = {
       input,
       circuit,
       zkey,
-      taskId,
     };
 
     return new Promise<SnarkJSProofAndSignals>((resolve, reject) => {
@@ -91,8 +83,6 @@ class SnarkProverQueue {
     cb: (err: Error | null, result: SnarkJSProofAndSignals | null) => void,
   ) {
     try {
-      console.log(`proving ${task.taskId}`);
-
       const res = await SnarkArgsHelper.proveCircuit(
         task.input,
         task.circuit,
@@ -100,7 +90,6 @@ class SnarkProverQueue {
         this.bls,
       );
 
-      console.log(`proved ${task.taskId}`);
       cb(null, res);
     } catch (e) {
       console.error("error while calculating SNARK proof:", e);
@@ -300,7 +289,6 @@ class SnarkArgsHelper {
     const cacheKey = `${x1}-${y1}-${x2}-${y2}-${r}-${distMax}`;
     const cachedResult = this.moveSnarkCache.get(cacheKey);
     if (cachedResult) {
-      console.log("MOVE: retrieved snark args from cache");
       return Promise.resolve(cachedResult);
     }
 
@@ -485,7 +473,6 @@ class SnarkArgsHelper {
 
     try {
       if (!wasmBuffer) {
-        console.log(`Loading WASM from ${wasmPath}`);
         const wasmResponse = await fetch(wasmPath);
         if (!wasmResponse.ok) {
           throw new Error(`Failed to fetch WASM: ${wasmResponse.statusText}`);
@@ -495,7 +482,6 @@ class SnarkArgsHelper {
       }
 
       if (!zkeyBuffer) {
-        console.log(`Loading ZKEY from ${zkeyPath}`);
         const parts = zkeyPath.endsWith("/zk/bls12-381/move.zkey")
           ? [zkeyPath + ".0", zkeyPath + ".1"]
           : [zkeyPath];
