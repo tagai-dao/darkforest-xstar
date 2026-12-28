@@ -156,7 +156,7 @@ export interface RendererGameContext extends DiagnosticUpdater {
   getAccount(): EthAddress | undefined;
   getCurrentTick(): number;
   getCurrentTickerRate(): number;
-  convertTickToMs(tick: number, animateVoyage?: boolean): number;
+  convertTickToMs(tick: number, animateVoyage?: boolean, now?: number): number;
   // tickerRangeToTime(left: number, right: number): number;
   getAllVoyages(): QueuedArrival[];
   readonly localVoyages?: LocalVoyages;

@@ -865,8 +865,12 @@ export class GameManager extends EventEmitter {
     return this.contractsAPI.getCurrentTickerRate();
   }
 
-  public convertTickToMs(tick: number, animateVoyage?: boolean): number {
-    return this.contractsAPI.convertTickToMs(tick, animateVoyage);
+  public convertTickToMs(
+    tick: number,
+    animateVoyage?: boolean,
+    now?: number,
+  ): number {
+    return this.contractsAPI.convertTickToMs(tick, animateVoyage, now);
   }
 
   /**

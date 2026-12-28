@@ -1,3 +1,4 @@
+import { getFlightTiming } from "@df/renderer/flightTiming";
 import {
   createClientComponents,
   type ClientComponents,
@@ -67,17 +68,28 @@ describe("TickerUtils", () => {
     stored.next({ blockNumber: 8n, logs: [] });
     expect(clock.getCurrentTick()).toBe(530);
     expect(clock.convertTickToMs(560, true) - Date.now()).toBe(3000);
+    const secondsAt = (frame: number) =>
+      getFlightTiming(clock, frame, clock.getCurrentTick(), 500, 560).timeLeft;
+    expect(secondsAt(150_000)).toBe(3);
     now.mockReturnValue(150_750);
     expect(clock.getCurrentTick()).toBe(530);
     expect(clock.convertTickToMs(560) - Date.now()).toBe(3000);
     expect(clock.convertTickToMs(560, true) - Date.now()).toBe(2250);
+    expect(secondsAt(150_999)).toBe(3);
+    expect(secondsAt(151_000)).toBe(2);
+    expect(secondsAt(152_000)).toBe(1);
+    ticker.paused = true;
+    expect(secondsAt(152_500)).toBe(6);
+    ticker.paused = false;
     now.mockReturnValue(200_000);
     expect(clock.getCurrentTick()).toBe(530);
     expect(clock.convertMsToTick(Date.now())).toBe(530);
+    expect(secondsAt(200_000)).toBe(1);
     heads.next({ number: 9n, timestamp: 7206n });
     expect(clock.getCurrentTick()).toBe(530);
     stored.next({ blockNumber: 9n, logs: [] });
     expect(clock.getCurrentTick()).toBe(560);
+    expect(secondsAt(200_000)).toBe(0);
     expect(clock.convertTickToMs(560, true)).toBe(Date.now());
     dispose.mock.calls[0][0]();
   });

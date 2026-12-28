@@ -49,7 +49,11 @@ export class TickerUtils {
     return Number(tickerData.tickRate);
   }
 
-  public convertTickToMs(tick: number, animateVoyage = false): number {
+  public convertTickToMs(
+    tick: number,
+    animateVoyage = false,
+    now = Date.now(),
+  ): number {
     const { Ticker } = this.components;
     const tickerData = getComponentValue(Ticker, singletonEntity);
     if (!tickerData) {
@@ -61,9 +65,8 @@ export class TickerUtils {
     const preTimestamp = Number(tickerData.timestamp);
 
     if (tickerData.paused) {
-      return Date.now() + 1000 * ((tick - preTickNumber) / rate);
+      return now + 1000 * ((tick - preTickNumber) / rate);
     } else {
-      const now = Date.now();
       const offset = animateVoyage
         ? this.components.getVoyageAnimationClockOffsetMs(now, preTimestamp)
         : this.components.getGameClockOffsetMs(now, preTimestamp);

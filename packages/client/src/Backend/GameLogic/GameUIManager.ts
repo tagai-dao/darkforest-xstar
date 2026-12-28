@@ -477,8 +477,12 @@ export class GameUIManager extends EventEmitter {
     return this.gameManager.getCurrentTickerRate();
   }
 
-  public convertTickToMs(tick: number, animateVoyage?: boolean): number {
-    return this.gameManager.convertTickToMs(tick, animateVoyage);
+  public convertTickToMs(
+    tick: number,
+    animateVoyage?: boolean,
+    now?: number,
+  ): number {
+    return this.gameManager.convertTickToMs(tick, animateVoyage, now);
   }
 
   public joinGame(
