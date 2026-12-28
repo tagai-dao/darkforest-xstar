@@ -33,6 +33,8 @@ import { HelpPane } from "../Panes/HelpPane";
 import { mapPanel, PanelBody } from "../Styles/mapPanel";
 import { useUIManager } from "../Utils/AppHooks";
 import { useGameShortcut } from "../Utils/useGameShortcut";
+import { usePanelSeen } from "../Utils/usePanelSeen";
+import type { PlanetShortcutControls } from "../Utils/usePlanetShortcuts";
 import { getMaterialColor } from "../Utils/materialColor";
 import UIEmitter, {
   type GuidedOrderKind,
@@ -68,6 +70,8 @@ import { StakedNftPreview } from "./StakedNftPreview";
 import { TokenPurchase } from "./TokenPurchase";
 import { useLiveKills } from "./useLiveKills";
 import { useFinalArtifacts } from "./useFinalArtifacts";
+import { hasUnseenRevealedPlanet } from "./revealedPlanetAlerts";
+import { useGuildInviteAlerts } from "./useGuildInviteAlerts";
 
 const InfoPanel = styled.div`
   box-sizing: border-box;
@@ -80,12 +84,18 @@ const InfoPanel = styled.div`
   line-height: 1.7;
 `;
 
-function Panel({ children }: { children: React.ReactNode }) {
+function Panel({
+  children,
+  scope,
+}: {
+  children: React.ReactNode;
+  scope: string;
+}) {
   return (
     <>
       <StatusBar>
         <WalletStatus />
-        <NotificationsPane />
+        <NotificationsPane key={scope} />
       </StatusBar>
       <StatusStack data-status-stack>
         <InfoPanel data-public-status>{children}</InfoPanel>
@@ -263,6 +273,7 @@ const MaterialMultiplier = styled.span`
 `;
 
 const OpenButton = styled.button`
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 6px;
   grid-template-rows: auto auto;
@@ -320,6 +331,16 @@ const AssetLabel = styled.span`
   grid-row: 2;
   color: #a6bfd8;
   line-height: 1.25;
+`;
+
+const UnreadDot = styled.span`
+  position: absolute;
+  top: 6px;
+  right: 7px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ff595e;
 `;
 
 const AssetButtons = styled.div`
@@ -502,9 +523,15 @@ function saveCollapsed(collapsed: boolean): void {
 
 export function PublicGameStatus({
   homeReady,
+  planetShortcuts,
+  planetsOpen,
+  setPlanetsOpen,
   onOpenGuide,
 }: {
   homeReady: boolean;
+  planetShortcuts: PlanetShortcutControls;
+  planetsOpen: boolean;
+  setPlanetsOpen: (open: boolean) => void;
   onOpenGuide: () => void;
 }) {
   const uiManager = useUIManager();
@@ -518,7 +545,6 @@ export function PublicGameStatus({
       return !current;
     });
   };
-  const [planetsOpen, setPlanetsOpen] = useState(false);
   const [revealedOpen, setRevealedOpen] = useState(false);
   const [artifactsOpen, setArtifactsOpen] = useState(false);
   const [guildOpen, setGuildOpen] = useState(false);
@@ -532,6 +558,10 @@ export function PublicGameStatus({
     setGuildOpen(false);
     setJunkBuyOpen(false);
     setHelpOpen(false);
+  };
+  const openGuild = () => {
+    closePanels();
+    setGuildOpen(true);
   };
   useGameShortcut("gameInfo", toggleCollapsed);
   useGameShortcut("help", () => {
@@ -550,8 +580,8 @@ export function PublicGameStatus({
   useGameShortcut(
     "guild",
     () => {
-      closePanels();
-      setGuildOpen(!guildOpen);
+      if (guildOpen) setGuildOpen(false);
+      else openGuild();
     },
     guildOpen,
   );
@@ -571,7 +601,6 @@ export function PublicGameStatus({
   } = useMUD();
   const revealedEntities = useEntityQuery([Has(RevealedPlanet)]);
   const revealedPlanets = useMemo(() => {
-    if (!revealedOpen) return [];
     const contracts = uiManager.getGameManager().getContractAPI();
     return revealedEntities.flatMap((entity) => {
       const coords = contracts.getRevealedCoordsByIdIfExists(
@@ -579,15 +608,50 @@ export function PublicGameStatus({
       );
       return coords ? [coords] : [];
     });
-  }, [revealedOpen, revealedEntities, uiManager]);
+  }, [revealedEntities, uiManager]);
+  const revealedIds = useMemo(
+    () => revealedPlanets.map(({ hash }) => hash),
+    [revealedPlanets],
+  );
   const closeRevealed = useCallback(() => setRevealedOpen(false), []);
   const manual = localGame;
   const star = useComponentValue(DFXStarConfig, singletonEntity);
   const ended = useComponentValue(GameEnded, singletonEntity)?.ended;
   const pass = useComponentValue(GamePassNFT, singletonEntity);
   const account = uiManager.getAccount()?.toLowerCase() as Address | undefined;
+  const playerScope = `${publicClient.chain.id}:${worldAddress.toLowerCase()}:${account}`;
   const kills = useLiveKills(account);
   const guild = useCurrentGuild(account);
+  const unreadGuildInvites = useGuildInviteAlerts(
+    playerScope,
+    account,
+    guild.ready,
+    guildOpen,
+    openGuild,
+  );
+  const seenRevealed = usePanelSeen(
+    `df.revealedPlanets.seen:${playerScope}`,
+    revealedIds,
+    revealedOpen,
+    guild.ready,
+  );
+  const chunkStore = uiManager.getGameManager().getChunkStore();
+  const unreadRevealed = useMemo(
+    () =>
+      guild.ready &&
+      !revealedOpen &&
+      hasUnseenRevealedPlanet(revealedPlanets, seenRevealed, (footprint) =>
+        chunkStore.getChunkByFootprint(footprint),
+      ),
+    [
+      guild.ready,
+      revealedOpen,
+      revealedPlanets,
+      seenRevealed,
+      chunkStore,
+      chunkStore.chunkRevision,
+    ],
+  );
   const finalArtifacts = useFinalArtifacts(!!ended, facts.artifacts, account);
   const noGuildLabel = guild.ready ? t("未加入") : t("同步中…");
   const claimKey = [publicClient.uid, worldAddress, account].join(":");
@@ -894,7 +958,7 @@ export function PublicGameStatus({
 
   return (
     <>
-      <Panel>
+      <Panel scope={playerScope}>
         <TitleRow data-expanded={!collapsed}>
           <Title>{t("游戏信息")}</Title>
           <RefreshButton type="button" disabled={refreshing} onClick={refresh}>
@@ -1160,6 +1224,9 @@ export function PublicGameStatus({
               >
                 <AssetValue>{whole(revealedEntities.length)}</AssetValue>
                 <AssetLabel>{t("公开星球")}</AssetLabel>
+                {unreadRevealed && (
+                  <UnreadDot role="img" aria-label={t("有新的公开星球")} />
+                )}
               </OpenButton>
               <OpenButton
                 type="button"
@@ -1180,15 +1247,15 @@ export function PublicGameStatus({
                 type="button"
                 aria-haspopup="dialog"
                 aria-expanded={guildOpen}
-                onClick={() => {
-                  closePanels();
-                  setGuildOpen(true);
-                }}
+                onClick={openGuild}
               >
                 <AssetValue title={guild.guildId ? guild.name : undefined}>
                   {guild.guildId ? guild.name : noGuildLabel}
                 </AssetValue>
                 <AssetLabel>{t("公会")}</AssetLabel>
+                {unreadGuildInvites && (
+                  <UnreadDot role="img" aria-label={t("有新的公会邀请")} />
+                )}
               </OpenButton>
             </AssetButtons>
             <CombatStats>
@@ -1249,8 +1316,12 @@ export function PublicGameStatus({
         )}
       </Panel>
       {helpOpen && <HelpPane onClose={() => setHelpOpen(false)} />}
-      {planetsOpen && (
-        <OwnedPlanetsPanel onClose={() => setPlanetsOpen(false)} />
+      {account && planetsOpen && (
+        <OwnedPlanetsPanel
+          key={playerScope}
+          shortcuts={planetShortcuts}
+          onClose={() => setPlanetsOpen(false)}
+        />
       )}
       {revealedOpen && (
         <RevealedPlanetsPanel

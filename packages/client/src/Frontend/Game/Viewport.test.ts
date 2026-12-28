@@ -1,3 +1,4 @@
+import type { LocatablePlanet } from "@df/types";
 import { describe, expect, it, vi } from "vitest";
 
 import Viewport, { chooseInitialView } from "./Viewport";
@@ -100,6 +101,32 @@ describe("world overview", () => {
       expect(after.y).toBeCloseTo(point.y);
     }
   });
+
+  it.each([
+    [1440, 900],
+    [390, 844],
+  ])(
+    "frames low- and high-level planets at readable sizes on %ix%i",
+    (width, height) => {
+      const view = camera(width, height);
+      Object.assign(view.gameUIManager, {
+        getRadiusOfPlanetLevel: (level: number) => (level === 0 ? 1 : 486),
+      });
+      view.onScroll(10000);
+      const widths = [0, 6].map((planetLevel) => {
+        const coords = { x: home.x + planetLevel, y: home.y };
+        const planet = { planetLevel, location: { coords } } as LocatablePlanet;
+        view.zoomPlanet(planet, 14);
+        expect(view.getViewportPosition()).toEqual(coords);
+        const radius = planetLevel === 0 ? 1 : 486;
+        expect(view.worldToCanvasDist(2 * radius)).toBeCloseTo(
+          Math.min(width, height) / 7,
+        );
+        return view.widthInWorldUnits;
+      });
+      expect(widths[1]).toBeGreaterThan(widths[0]);
+    },
+  );
 });
 
 describe("launch line audio", () => {

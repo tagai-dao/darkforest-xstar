@@ -87,6 +87,7 @@ export const enum NotificationType {
   ReceivedPlanet,
   Generic,
   TxInitError,
+  GuildInvitation,
 }
 
 const BiomeNotificationMap = {
@@ -116,6 +117,7 @@ export type NotificationInfo = {
   color?: string;
   txData?: TxIntent;
   txStatus?: EthTxStatus;
+  action?: { label: string; onClick: () => void };
 };
 
 export const enum NotificationManagerEvent {
@@ -244,11 +246,13 @@ class NotificationManager extends EventEmitter {
     type: NotificationType,
     message: React.ReactNode,
     id = getRandomActionId(),
+    action?: NotificationInfo["action"],
   ): void {
     this.emit(NotificationManagerEvent.Notify, {
       type,
       message,
       id,
+      action,
       icon: this.getIcon(type),
     });
   }

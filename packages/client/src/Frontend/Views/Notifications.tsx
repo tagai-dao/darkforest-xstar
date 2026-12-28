@@ -1,6 +1,6 @@
 import { Setting } from "@df/types";
 import { t } from "@frontend/i18n/locale";
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import styled from "styled-components";
 
 import type { NotificationInfo } from "../Game/NotificationManager";
@@ -74,6 +74,7 @@ const NOTIFICATION_GLYPH: Record<NotificationType, string> = {
   [NotificationType.Generic]:
     "M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18M12 11v5m0-9v.1",
   [NotificationType.TxInitError]: "M12 3 2 21h20L12 3zM12 9v5m0 3v.1",
+  [NotificationType.GuildInvitation]: "M3 5h18v14H3zM3 6l9 7 9-7",
 };
 
 function isAlertType(type: NotificationType) {
@@ -113,6 +114,7 @@ function NotificationIcon({
 
 export function NotificationsPane() {
   const [items, setItems] = useState<HistoryNotification[]>([]);
+  const [invite, setInvite] = useState<NotificationInfo>();
 
   const uiManager = useUIManager();
 
@@ -134,13 +136,26 @@ export function NotificationsPane() {
     listOpen ? close() : setPinned(true),
   );
 
-  const markRead = (id?: string) => {
+  const markRead = useCallback((id?: string) => {
+    setInvite((current) => (!id || current?.id === id ? undefined : current));
     setItems((arr) =>
       arr.map((item) =>
         id === undefined || item.id === id ? { ...item, unread: false } : item,
       ),
     );
+  }, []);
+
+  const runAction = (item: NotificationInfo) => {
+    markRead(item.id);
+    close();
+    item.action?.onClick();
   };
+
+  useEffect(() => {
+    if (!invite) return;
+    const timeout = window.setTimeout(() => setInvite(undefined), 5000);
+    return () => window.clearTimeout(timeout);
+  }, [invite]);
 
   useEffect(() => {
     if (!listOpen) return;
@@ -180,13 +195,12 @@ export function NotificationsPane() {
         { ...notif, unread: true },
         ...arr.filter((item) => item.id !== notif.id),
       ]);
+      if (notif.type === NotificationType.GuildInvitation) setInvite(notif);
     };
 
     // 外部要求清掉某条时，只取消未读，历史还留着。
     const clearNotif = (id: string) => {
-      setItems((arr) =>
-        arr.map((item) => (item.id === id ? { ...item, unread: false } : item)),
-      );
+      markRead(id);
     };
 
     notifManager.on(NotificationManagerEvent.ClearNotification, clearNotif);
@@ -199,7 +213,7 @@ export function NotificationsPane() {
       );
       notifManager.removeListener(NotificationManagerEvent.Notify, addNotif);
     };
-  }, [uiManager]);
+  }, [markRead, uiManager]);
 
   return (
     <Dock ref={root} onMouseLeave={() => setHovered(false)}>
@@ -231,6 +245,17 @@ export function NotificationsPane() {
           </strong>
         )}
       </Trigger>
+      {invite && (
+        <InvitationToast>
+          <NotificationIcon notification={invite} />
+          <span role="status">{invite.message}</span>
+          {invite.action && (
+            <NotificationAction type="button" onClick={() => runAction(invite)}>
+              {invite.action.label}
+            </NotificationAction>
+          )}
+        </InvitationToast>
+      )}
       {listOpen && (
         <Popup id={listId} aria-label={t("通知")}>
           <header>
@@ -250,7 +275,17 @@ export function NotificationsPane() {
               items.map((item) => (
                 <Row key={item.id} $unread={item.unread}>
                   <NotificationIcon notification={item} />
-                  <div>{item.message}</div>
+                  <div>
+                    {item.message}
+                    {item.action && (
+                      <NotificationAction
+                        type="button"
+                        onClick={() => runAction(item)}
+                      >
+                        {item.action.label}
+                      </NotificationAction>
+                    )}
+                  </div>
                   {item.unread ? (
                     <button
                       type="button"
@@ -282,6 +317,36 @@ export function NotificationsPane() {
     </Dock>
   );
 }
+
+const NotificationAction = styled.button`
+  margin-inline-start: 8px;
+  padding: 0;
+  border: 0;
+  color: #8debd8;
+  background: none;
+  text-decoration: underline;
+  white-space: nowrap;
+`;
+
+const InvitationToast = styled.div`
+  position: fixed;
+  z-index: 12;
+  top: calc(env(safe-area-inset-top, 0px) + 52px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  box-sizing: border-box;
+  padding: 8px 12px;
+  border: 1px solid #3e897d;
+  border-radius: 8px;
+  background: #091629;
+  color: #e8f2ff;
+  box-shadow: 0 5px 22px #0007;
+`;
 
 const Dock = styled.div`
   position: relative;

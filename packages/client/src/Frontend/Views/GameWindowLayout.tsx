@@ -26,6 +26,7 @@ import { HoverPlanetPane } from "../Panes/HoverPlanetPane";
 import { SelectedPlanetSidePane } from "../Panes/SelectedPlanetSidePane";
 import { useUIManager } from "../Utils/AppHooks";
 import { useGameShortcut } from "../Utils/useGameShortcut";
+import { usePlanetShortcuts } from "../Utils/usePlanetShortcuts";
 import { useBooleanSetting } from "../Utils/SettingsHooks";
 import { NotificationsPane } from "./Notifications";
 
@@ -59,6 +60,11 @@ export function GameWindowLayout({
     uiManager,
     mapInputReady ? guideWallet : undefined,
   );
+  const [planetsOpen, setPlanetsOpen] = useState(false);
+  const planetShortcuts = usePlanetShortcuts(
+    mapInputReady && guideStart === undefined,
+    () => setPlanetsOpen(false),
+  );
 
   // 浮层统一渲染到这个容器里。
   const [overlayContainer, setOverlayContainer] = useState<
@@ -86,7 +92,13 @@ export function GameWindowLayout({
         </StatusBar>
       )}
       {showPublicStatus && (
-        <PublicGameStatus homeReady={homeReady} onOpenGuide={openGuide} />
+        <PublicGameStatus
+          homeReady={homeReady}
+          planetShortcuts={planetShortcuts}
+          planetsOpen={planetsOpen}
+          setPlanetsOpen={setPlanetsOpen}
+          onOpenGuide={openGuide}
+        />
       )}
       <MapFooter>
         <ActionHistory actions={actions} visible={historyVisible} />
@@ -116,7 +128,7 @@ export function GameWindowLayout({
             </ControllableCanvas>
           </CanvasWrapper>
           <HoverPlanetPane />
-          <SelectedPlanetSidePane />
+          <SelectedPlanetSidePane shortcuts={planetShortcuts} />
           <ArtifactHoverPane />
           <SelectedVoyageDisplay />
         </CanvasContainer>

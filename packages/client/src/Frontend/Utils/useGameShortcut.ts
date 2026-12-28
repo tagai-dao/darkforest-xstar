@@ -37,6 +37,15 @@ export function useGameShortcut(
   onPress: () => void,
   ownsDialog = false,
 ) {
+  useGameKeyPress((event) => {
+    if (matchesShortcut(event, gameShortcuts[shortcut].key)) onPress();
+  }, ownsDialog);
+}
+
+export function useGameKeyPress(
+  onPress: (event: KeyboardEvent) => void,
+  ownsDialog = false,
+) {
   const [disabled] = useBooleanSetting(
     useUIManager(),
     Setting.DisableDefaultShortcuts,
@@ -48,16 +57,13 @@ export function useGameShortcut(
   useEffect(() => {
     if (disabled) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (
-        !matchesShortcut(event, gameShortcuts[shortcut].key) ||
-        isTyping(event)
-      )
+      if (event.defaultPrevented || event.isComposing || isTyping(event))
         return;
       const current = latest.current;
       if (!current.ownsDialog && document.querySelector("dialog[open]")) return;
-      current.onPress();
+      current.onPress(event);
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [disabled, shortcut]);
+  }, [disabled]);
 }

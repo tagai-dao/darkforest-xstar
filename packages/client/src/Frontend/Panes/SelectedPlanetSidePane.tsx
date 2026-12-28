@@ -9,7 +9,7 @@ import { EMPTY_ADDRESS } from "@df/constants";
 import { isLocatable } from "@df/gamelogic";
 import { getPlanetName } from "@df/procedural";
 import { quoteSilverPurchase } from "@df/silverMarket";
-import type { LocatablePlanet, Materials } from "@df/types";
+import type { EthAddress, LocatablePlanet, Materials } from "@df/types";
 import { PlanetType, Setting } from "@df/types";
 import { OrderSpinner } from "@frontend/Components/OrderSpinner";
 import { t } from "@frontend/i18n/locale";
@@ -31,6 +31,7 @@ import { getPlanetMaxRank } from "../../Backend/Utils/Utils";
 import { PlanetArtifactUse } from "../Components/ArtifactUseActions";
 import { BatchWithdrawal } from "../Components/BatchWithdrawal";
 import { MATERIAL_NAME } from "../Components/OwnedPlanetsPanel";
+import { PlanetShortcutInput } from "../Components/PlanetShortcutInput";
 import { shortAddress } from "../Pages/homeLeaderboard";
 import {
   mapPanel,
@@ -51,6 +52,7 @@ import { DFZIndex } from "../Utils/constants";
 import { useEmitterSubscribe } from "../Utils/EmitterHooks";
 import UIEmitter, { UIEmitterEvent } from "../Utils/UIEmitter";
 import { useBrowserMode, useBrowserPending } from "../Utils/useBrowserMode";
+import type { PlanetShortcutControls } from "../Utils/usePlanetShortcuts";
 import {
   DestroyedLabel,
   PlanetCard,
@@ -724,14 +726,16 @@ function SilverBuyCopy({ planet }: { planet: LocatablePlanet }) {
 }
 
 /**
- * 固定框里的 owner 行。父组件只在别人占领时挂载，并用地址作 key，换星球会重新读名字。
+ * 固定框里的 owner 行，自己的星球可在地址旁设置快捷键。
  */
 function PlanetOwner({
   owner,
   onCopy,
+  children,
 }: {
-  owner: string;
+  owner: EthAddress;
   onCopy: (address: string) => void;
+  children?: React.ReactNode;
 }) {
   const uiManager = useUIManager();
   const name = usePlayer(uiManager, owner).value?.name?.trim();
@@ -749,14 +753,45 @@ function PlanetOwner({
       >
         <CopyCoordIcon />
       </CopyCoordButton>
+      {children}
     </Owner>
+  );
+}
+
+export function PlanetShortcutButton({
+  planet,
+  shortcuts,
+}: {
+  planet: LocatablePlanet;
+  shortcuts: PlanetShortcutControls;
+}) {
+  const [editing, setEditing] = useState(false);
+  const key = shortcuts.bindings[planet.locationId]?.toUpperCase();
+  if (editing) {
+    return (
+      <PlanetShortcutInput
+        planet={planet}
+        shortcuts={shortcuts}
+        editing
+        onFinish={() => setEditing(false)}
+      />
+    );
+  }
+  return (
+    <CopyHashButton type="button" onClick={() => setEditing(true)}>
+      {key ? t("快捷键 {0}", key) : t("设置快捷键")}
+    </CopyHashButton>
   );
 }
 
 /**
  * 点中星球后固定在屏幕右边，排在右上角游戏信息的下面。
  */
-export function SelectedPlanetSidePane() {
+export function SelectedPlanetSidePane({
+  shortcuts,
+}: {
+  shortcuts: PlanetShortcutControls;
+}) {
   const uiManager = useUIManager();
   const planet = useSelectedPlanet(uiManager);
   const selected = planet.value;
@@ -782,7 +817,12 @@ export function SelectedPlanetSidePane() {
   if (!selected || !isLocatable(selected)) return null;
 
   const { x, y } = selected.location.coords;
-  const showOwner = shouldShowSidePaneOwner(selected.owner, account);
+  const canSetShortcut =
+    !selected.destroyed &&
+    selected.owner.toLowerCase() !== EMPTY_ADDRESS &&
+    sameAddress(selected.owner, account);
+  const showOwner =
+    canSetShortcut || shouldShowSidePaneOwner(selected.owner, account);
   const copyIdentity = (text: string, label: string) => {
     void copyText(text).then((copied) => {
       UIEmitter.getInstance().emit(UIEmitterEvent.MoveOrderCopied, {
@@ -835,7 +875,15 @@ export function SelectedPlanetSidePane() {
             key={selected.owner}
             owner={selected.owner}
             onCopy={(address) => copyIdentity(address, t("地址已复制"))}
-          />
+          >
+            {canSetShortcut && (
+              <PlanetShortcutButton
+                key={selected.locationId}
+                planet={selected}
+                shortcuts={shortcuts}
+              />
+            )}
+          </PlanetOwner>
         )}
       </PlanetHeader>
       <PlanetBody>

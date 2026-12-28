@@ -340,16 +340,17 @@ class Viewport {
     }
   }
 
-  // centers on a planet and makes it fill the viewport
+  // Frames a planet by measuring the shorter side in planet radii.
   zoomPlanet(planet?: Planet, radii?: number): void {
     if (!planet || !isLocatable(planet)) {
       return;
     }
-    // in world coords
-    const rad = this.gameUIManager.getRadiusOfPlanetLevel(planet.planetLevel);
-
     if (radii !== undefined) {
-      this.setWorldHeight(radii * rad);
+      const radius = this.gameUIManager.getRadiusOfPlanetLevel(
+        planet.planetLevel,
+      );
+      const shortSide = Math.min(this.viewportWidth, this.viewportHeight);
+      this.setWorldWidth((radii * radius * this.viewportWidth) / shortSide);
     }
     this.centerPlanet(planet);
   }

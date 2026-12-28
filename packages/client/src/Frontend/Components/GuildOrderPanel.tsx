@@ -9,7 +9,7 @@ import {
   singletonEntity,
 } from "@latticexyz/store-sync/recs";
 import { useMUD } from "@mud/MUDContext";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import styled from "styled-components";
 import {
   type Address,
@@ -125,6 +125,18 @@ export function useCurrentGuild(account: Address | undefined) {
     name: name || t("公会 #{0}", guildId),
     role,
   };
+}
+
+export function useGuildInvitations(account: Address | undefined) {
+  const {
+    components: { GuildCandidate },
+  } = useMUD();
+  const entity =
+    account && account !== zeroAddress
+      ? encodeEntity(GuildCandidate.metadata.keySchema, { player: account })
+      : undefined;
+  const invitations = useComponentValue(GuildCandidate, entity)?.invitations;
+  return useMemo(() => [...new Set(invitations)], [invitations]);
 }
 
 function memberLabel(number: number, maxMembers?: number) {
@@ -422,16 +434,12 @@ function GuildInvitations({
 }) {
   const {
     network: { publicClient },
-    components: { Guild, GuildCandidate, GuildConfig },
+    components: { Guild, GuildConfig },
   } = useMUD();
-  const candidateEntity = encodeEntity(GuildCandidate.metadata.keySchema, {
-    player: account,
-  });
-  const candidate = useComponentValue(GuildCandidate, candidateEntity);
   const maxMembers = guildMaxMembers(
     useComponentValue(GuildConfig, singletonEntity)?.maxMembers,
   );
-  const guildIds = [...new Set(candidate?.invitations)];
+  const guildIds = useGuildInvitations(account);
   const { notice, copy } = useGuildOrderCopy();
   const accept = (guildId: number) => {
     const context = { chainId: publicClient.chain.id, worldAddress, account };

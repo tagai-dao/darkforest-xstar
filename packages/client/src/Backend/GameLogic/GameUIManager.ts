@@ -448,9 +448,14 @@ export class GameUIManager extends EventEmitter {
 
   // actions
 
-  public centerPlanet(planet: LocatablePlanet | undefined) {
+  public centerPlanet(
+    planet: LocatablePlanet | undefined,
+    visibleRadii?: number,
+  ) {
     if (planet) {
-      Viewport.getInstance().centerPlanet(planet);
+      const viewport = this.getViewport();
+      if (visibleRadii === undefined) viewport.centerPlanet(planet);
+      else viewport.zoomPlanet(planet, visibleRadii);
       this.setSelectedPlanet(planet);
     }
   }

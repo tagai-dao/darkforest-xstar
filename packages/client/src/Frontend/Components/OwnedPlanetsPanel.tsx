@@ -32,12 +32,14 @@ import {
   materialNames as MATERIAL_NAME,
 } from "../Utils/materialColor";
 import { artifactTutorials } from "../Utils/tutorialVideos";
+import type { PlanetShortcutControls } from "../Utils/usePlanetShortcuts";
 import { PlanetLink } from "../Views/PlanetLink";
 import { SortableTable } from "../Views/SortableTable";
 import { ArtifactHelp } from "./ArtifactHelp";
 import { ArtifactImage } from "./ArtifactImage";
 import { submitArtifactAction, type FinalArtifactLine } from "./artifactOrders";
 import { ArtifactUseActions } from "./ArtifactUseActions";
+import { PlanetShortcutInput } from "./PlanetShortcutInput";
 import {
   GameListPanel,
   ListButton,
@@ -302,7 +304,13 @@ function PlanetEnergy({ planet }: { planet: Planet }) {
   );
 }
 
-export function OwnedPlanetsPanel({ onClose }: { onClose: () => void }) {
+export function OwnedPlanetsPanel({
+  shortcuts,
+  onClose,
+}: {
+  shortcuts: PlanetShortcutControls;
+  onClose: () => void;
+}) {
   const uiManager = useUIManager();
   const [planets, setPlanets] = useState<Planet[]>([]);
   const [traffic, setTraffic] = useState<Map<string, Traffic>>(new Map());
@@ -381,6 +389,7 @@ export function OwnedPlanetsPanel({ onClose }: { onClose: () => void }) {
 
   const headers = [
     t("星球"),
+    t("快捷键"),
     t("坐标"),
     t("类型"),
     t("等级"),
@@ -390,6 +399,7 @@ export function OwnedPlanetsPanel({ onClose }: { onClose: () => void }) {
   ];
   const alignments: Array<"r" | "c" | "l"> = [
     "l",
+    "c",
     "l",
     "l",
     "r",
@@ -412,6 +422,12 @@ export function OwnedPlanetsPanel({ onClose }: { onClose: () => void }) {
         )}
       </Identity>
     ),
+    (planet: Planet) =>
+      isLocatable(planet) ? (
+        <PlanetShortcutInput planet={planet} shortcuts={shortcuts} />
+      ) : (
+        <Muted>—</Muted>
+      ),
     (planet: Planet) => (
       <Coordinates>
         {isLocatable(planet)
@@ -439,6 +455,10 @@ export function OwnedPlanetsPanel({ onClose }: { onClose: () => void }) {
   const sortFunctions = [
     (left: Planet, right: Planet) =>
       getPlanetName(left).localeCompare(getPlanetName(right)),
+    (left: Planet, right: Planet) =>
+      (shortcuts.bindings[left.locationId] ?? "").localeCompare(
+        shortcuts.bindings[right.locationId] ?? "",
+      ),
     (left: Planet, right: Planet) => {
       const leftX = isLocatable(left) ? left.location.coords.x : 0;
       const rightX = isLocatable(right) ? right.location.coords.x : 0;
@@ -464,7 +484,7 @@ export function OwnedPlanetsPanel({ onClose }: { onClose: () => void }) {
     <GameListPanel
       title={t("占领星球")}
       count={t("{0} 颗", planets.length)}
-      width={830}
+      width={900}
       guidePanel="owned-planets"
       guideClose="close-owned-planets"
       onClose={onClose}
@@ -501,7 +521,7 @@ export function OwnedPlanetsPanel({ onClose }: { onClose: () => void }) {
           {planets.length === 0 ? t("暂无占领的星球") : t("该类型暂无星球")}
         </ListEmpty>
       ) : (
-        <ListTable $minWidth={695}>
+        <ListTable $minWidth={760}>
           <SortableTable
             rows={shown}
             getRowKey={(planet) => planet.locationId}
