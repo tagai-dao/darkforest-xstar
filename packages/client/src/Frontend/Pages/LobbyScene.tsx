@@ -5,6 +5,7 @@ import {
   logout,
   refreshTagAIProfile,
 } from "@backend/BrowserWallet/tagai";
+import { tagaiMenuName } from "@backend/BrowserWallet/tagaiPlayerName";
 import { LanguageSelect } from "@frontend/i18n/LanguageSelect";
 import { t } from "@frontend/i18n/locale";
 import { copyWithNotice } from "@frontend/Utils/copyNotice";
@@ -179,7 +180,7 @@ function AccountMenu() {
         </button>
       </div>
     );
-  const username = user.playerName || user.name;
+  const username = tagaiMenuName(user);
   return (
     <div className={styles.account} ref={box}>
       <button

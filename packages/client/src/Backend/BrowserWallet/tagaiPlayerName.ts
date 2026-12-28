@@ -4,6 +4,26 @@ function publicName(value: unknown) {
   if (name && !/[@\p{Cc}\p{Cf}]/u.test(name)) return name;
 }
 
+/** 首页只显示名字，兼容已保存的带钱包后缀的注册名。 */
+export function tagaiMenuName(user: {
+  address: string;
+  playerName?: string;
+  name?: string;
+}) {
+  const suffix = user.address.slice(2, 14).toLowerCase();
+  for (const value of [user.playerName, user.name]) {
+    const name = publicName(value);
+    if (!name || name.toLowerCase() === `df${suffix}`) continue;
+    const label = name
+      .replace(new RegExp(` · ${suffix}$`, "i"), "")
+      .replace(/0x(?:[\da-f]{40}|[\da-f]{4,8}(?:…|\.{3})[\da-f]{4,8})/gi, "")
+      .replace(/\s*·\s*$/, "")
+      .trim();
+    if (label) return label;
+  }
+  return "TagAI";
+}
+
 export function tagaiPlayerName(
   address: string,
   twitterUsername: unknown,

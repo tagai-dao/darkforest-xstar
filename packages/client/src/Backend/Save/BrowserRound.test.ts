@@ -24,7 +24,10 @@ import {
   spiralInArea,
 } from "./ExplorationArea";
 import { sharedMapBounds } from "./SharedMap";
-import { tagaiPlayerName } from "../BrowserWallet/tagaiPlayerName";
+import {
+  tagaiMenuName,
+  tagaiPlayerName,
+} from "../BrowserWallet/tagaiPlayerName";
 import { assets } from "../../Frontend/Components/LocalStake";
 vi.mock("../Utils/SnarkArgsHelper", () => ({ default: {} }));
 
@@ -329,6 +332,18 @@ it("never uses an email-valued TagAI username or display name as the on-chain na
   expect(tagaiPlayerName(user, "alice@example.com", "alice@example.com")).toBe(
     "df222222222222",
   );
+});
+
+it("keeps wallet identifiers out of the lobby account button", () => {
+  const address = user;
+  const playerName = tagaiPlayerName(address, "alice@example.com", "Alice");
+  expect(tagaiMenuName({ address, playerName })).toBe("Alice");
+  expect(tagaiMenuName({ address, playerName: "alice_2" })).toBe("alice_2");
+  expect(
+    tagaiMenuName({ address, playerName: "df222222222222", name: "Alice" }),
+  ).toBe("Alice");
+  expect(tagaiMenuName({ address, name: address })).toBe("TagAI");
+  expect(tagaiMenuName({ address, name: "Alice · 0x2222…2222" })).toBe("Alice");
 });
 
 it("restores a confirmed home without sending another spawn transaction", async () => {
