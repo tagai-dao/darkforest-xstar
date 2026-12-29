@@ -40,7 +40,7 @@ const native = (address: Hex) =>
 const profile = (address: Hex) => [address + "00000001" + "00".repeat(8)];
 const emptyPlayer = [zeroHash];
 function fixture({
-  mainBalance = parseEther("0.008"),
+  mainBalance = parseEther("0.013"),
   balance = 0n,
   owner = zeroAddress as Hex,
   ended = false,
@@ -123,7 +123,7 @@ it("funds only the local key, waits for consent and checks the new burner after 
     1,
     proxy,
     "0x",
-    parseEther("0.005"),
+    parseEther("0.01"),
     {
       funding: {
         nonce: 4,
@@ -143,6 +143,7 @@ it("funds only the local key, waits for consent and checks the new burner after 
 });
 it.each([
   { mainBalance: 0n },
+  { mainBalance: parseEther("0.008") },
   { mainBalance: proxyTopUp },
   { ended: true },
   { paused: true },

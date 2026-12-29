@@ -354,7 +354,7 @@ it("only forwards a funded main wallet's exact proxy request to the trusted Priv
     removeEventListener: vi.fn(),
   });
   const address = "0x3333333333333333333333333333333333333333";
-  const value = parseEther("0.005");
+  const value = parseEther("0.01");
   const funding = {
     nonce: 2,
     expires: 1234,
@@ -371,7 +371,7 @@ it("only forwards a funded main wallet's exact proxy request to the trusted Priv
     await expect(send()).rejects.toThrow("主钱包余额不足");
     expect(beforeSubmit).not.toHaveBeenCalled();
     expect(popup.postMessage).not.toHaveBeenCalled();
-    fixture.balance = parseEther("0.008");
+    fixture.balance = parseEther("0.013");
     fixture.sent = { to: address, value };
     fixture.transactionInput = "0x";
     const request = send();

@@ -5,7 +5,7 @@ import type { PrivateKeyAccount } from "viem/accounts";
 import type { chain, Scope } from "./session";
 
 export const proxyMinimum = parseEther("0.001");
-export const proxyTopUp = parseEther("0.005");
+export const proxyTopUp = parseEther("0.01");
 export type FundingProof = { nonce: number; expires: number; signature: Hex };
 
 export function fundingHint(symbol: string, needsDeposit = false) {
