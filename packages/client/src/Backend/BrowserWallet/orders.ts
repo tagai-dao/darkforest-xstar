@@ -1,18 +1,18 @@
 import { resourceToHex } from "@latticexyz/common";
 import {
+  type Address,
   concatHex,
   encodeAbiParameters,
   encodeFunctionData,
   formatEther,
   getAddress,
+  type Hex,
   padHex,
   parseAbi,
   parseAbiParameters,
   sliceHex,
   toHex,
   zeroAddress,
-  type Address,
-  type Hex,
 } from "viem";
 
 import {
@@ -21,7 +21,7 @@ import {
   receiptFailure,
 } from "./orderFailure";
 import { type GameSigner, openGameSigner } from "./spawnSigner";
-import { identity, localGame, roundWorld } from "./tagai";
+import { identity, roundWorld } from "./tagai";
 export { describeOrderError } from "./orderFailure";
 import {
   get_ABI_from_FunctionName,
@@ -51,21 +51,24 @@ import type { GameUIManager } from "../GameLogic/GameUIManager";
 import type { ActionSource } from "../Save/FileChunkSource";
 import SnarkArgsHelper from "../Utils/SnarkArgsHelper";
 import { confirmedExchange } from "./exchange";
-import { browserAction, waitForAction } from "./history";
+import {
+  browserAction,
+  recordConfirmedAction,
+  recordSubmittedAction,
+  waitForAction,
+} from "./history";
 import {
   enqueueGameOrder,
   isQueuedGameCall,
   markQueueBroadcast,
+  markQueueSubmitting,
   notifyOrderQueue,
   type QueuedGameAction,
+  type QueueItem,
   setQueuedOrderRunner,
 } from "./orderQueue";
 import { beginAction } from "./pending";
-import {
-  captureMoveIntent,
-  type MoveIntent,
-  rebuildQueuedMove,
-} from "./queuedMove";
+import { captureMoveIntent, rebuildQueuedMove } from "./queuedMove";
 import {
   announce,
   chain,
@@ -129,12 +132,11 @@ async function prove(order: Order, kind: keyof typeof circuits) {
   );
   const [a, b, c] = buildContractCallArgs(proof, publicSignals);
   const signals = publicSignals.map(BigInt);
-  const expected =
-    kind === "move"
-      ? [order.fromHash, order.toHash]
-      : kind === "biome"
-        ? [order.planetHash, order.biomebase]
-        : [order.targetHash];
+  const expected = {
+    move: [order.fromHash, order.toHash],
+    biome: [order.planetHash, order.biomebase],
+    reveal: [order.targetHash],
+  }[kind];
   if (expected.some((hash, index) => BigInt(hash) !== signals[index]))
     throw Error(t("证明与目标星球不匹配"));
   return { proof: [a, b, c], signals };
@@ -282,7 +284,8 @@ const planetOwnerTable = resourceToHex({
 });
 
 function orderPlanetHash(order: Order, ui?: GameUIManager) {
-  if (order.fromHash || order.planetHash) return order.fromHash || order.planetHash;
+  if (order.fromHash || order.planetHash)
+    return order.fromHash || order.planetHash;
   // 取消出航的单子只有 moveId，要从舰队出发星球找回主人。
   if (
     (order.call === "df__revertMove" || order.call === "revertMove") &&
@@ -351,7 +354,12 @@ async function send(
   source: ActionSource = "browser",
   preparedArgs?: unknown[],
   ui?: GameUIManager,
+  item?: QueueItem,
 ) {
+  const beforeSubmit = () => {
+    abortIfInvalid(valid, source);
+    if (item) markQueueSubmitting(item);
+  };
   announce(t("正在准备交易…"));
   abortIfInvalid(valid, source);
   const args = preparedArgs ?? (await argsFor(name, o));
@@ -375,13 +383,19 @@ async function send(
       args: [target, data],
     });
     abortIfInvalid(valid, source);
-    const hash = await signer.send(roundWorld, callData, value);
-    markQueueBroadcast();
-    await waitForAction(
-      { player, world: roundWorld },
-      browserAction(name, hash, o, "tagai"),
-    );
-    announce(t("本地交易已确认 · {0}", hash.slice(0, 10)));
+    const scope = { player, world: roundWorld };
+    const hash = await signer.send(roundWorld, callData, value, {
+      beforeSubmit,
+      onBroadcast: (tx) => {
+        if (item) markQueueBroadcast(item);
+        recordSubmittedAction(scope, browserAction(name, tx, o, "tagai"));
+        announce(t("已提交，等待链上确认") + " · " + tx.slice(0, 10));
+      },
+    });
+    // The signer has already verified the receipt and the exact transaction.
+    recordConfirmedAction(scope, browserAction(name, hash, o, "tagai"));
+    publishExchange(scope, o, name, hash);
+    announce(t("交易已确认 · {0}", hash.slice(0, 10)));
     return hash;
   }
   const state = await grantState(s, s.account.address);
@@ -390,8 +404,7 @@ async function send(
     throw Error(t("授权已失效"));
   }
   const floor = gasFloor(name);
-  const gasPrice =
-    localGame && floor !== undefined ? await chain.getGasPrice() : undefined;
+  const gasPrice = floor !== undefined ? await chain.getGasPrice() : undefined;
   const checkLocalGas = (limit: bigint) => {
     if (gasPrice === undefined) return;
     const required = limit * gasPrice + value;
@@ -432,12 +445,13 @@ async function send(
   if (gas !== undefined && gas !== floor) checkLocalGas(gas);
   abortIfInvalid(valid, source);
   if (session() !== s) throw Error(t("授权已失效"));
+  beforeSubmit();
   const hash = await wallet
     .writeContract(gas ? { ...request, gas } : request)
     .catch(async (error) => {
       throw await browserOrderFailure(error, s.world, o, "submit");
     });
-  markQueueBroadcast();
+  if (item) markQueueBroadcast(item);
   announce(t("已提交，等待链上确认") + " · " + hash.slice(0, 10));
   const receipt = await waitForAction(s, browserAction(name, hash, o, source));
   if (receipt.status !== "success") {
@@ -457,6 +471,17 @@ async function send(
       ),
     );
   }
+  publishExchange(s, o, name, hash);
+  announce(t("链上已确认") + " · " + hash.slice(0, 10));
+  return hash;
+}
+
+function publishExchange(
+  s: Pick<Session, "player" | "world">,
+  o: Order,
+  name: string,
+  hash: Hex,
+) {
   if (name === "withdrawResources") {
     confirmedExchange.next({
       player: s.player,
@@ -487,8 +512,6 @@ async function send(
         ),
     });
   }
-  announce(t("链上已确认") + " · " + hash.slice(0, 10));
-  return hash;
 }
 
 function isPinkBombImpactOrder(order: Order, bls: boolean) {
@@ -514,18 +537,15 @@ export function submitBrowserOrder(
   action?: string,
 ) {
   const unavailable = (message: string) => {
-    if (!localGame) return false;
     announce(message);
-    return true;
+    return false;
   };
   const invalidOrder = () => unavailable(t("操作参数已变化，请重新发起操作。"));
   const main = identity();
   const mainScope = main && { player: main.address, world: roundWorld };
   const current = session();
   const s =
-    current && (!localGame || (mainScope && matches(current, mainScope)))
-      ? current
-      : undefined;
+    current && mainScope && matches(current, mainScope) ? current : undefined;
   const scope = s ?? mainScope;
   if (
     !scope ||
@@ -554,7 +574,6 @@ export function submitBrowserOrder(
     if (o.dataKind !== "reveal" && bls !== o.call.endsWith("Bls"))
       return invalidOrder();
   }
-  // Cancelling must not fall through to copying an Agent order.
   if (
     o.call === "df__clearJunk" &&
     !window.confirm(
@@ -586,10 +605,19 @@ export function submitBrowserOrder(
     return true;
   }
   const run = async () => {
-    const signer = localGame && !s ? openGameSigner(main?.address) : undefined;
+    const signer = !s ? openGameSigner(main?.address) : undefined;
     try {
       if (o.phase === "prospect-then-find")
-        await send(s, o, "prospectPlanet", undefined, signer, "browser", undefined, ui);
+        await send(
+          s,
+          o,
+          "prospectPlanet",
+          undefined,
+          signer,
+          "browser",
+          undefined,
+          ui,
+        );
       await send(
         s,
         o,
@@ -664,27 +692,24 @@ function assertQueuedResources(ui: GameUIManager, o: Order) {
   }
 }
 
-export async function executeQueuedGameOrder(item: {
-  ui: GameUIManager;
-  text: string;
-  order: Order;
-  intent?: MoveIntent;
-  cancelled: boolean;
-  action: string;
-  pendingKey?: string;
-}) {
+async function executeQueuedGameOrder(item: QueueItem) {
   const release = beginAction(item.pendingKey ?? item.action);
   if (!release) throw Error(t("上一笔操作确认后请重试"));
   const main = identity();
   const mainScope = main && { player: main.address, world: roundWorld };
   const current = session();
   const s =
-    current && (!localGame || (mainScope && matches(current, mainScope)))
-      ? current
-      : undefined;
-  const signer = localGame && !s ? openGameSigner(main?.address) : undefined;
+    current && mainScope && matches(current, mainScope) ? current : undefined;
+  let signer: GameSigner | undefined;
   try {
-    if (item.cancelled) throw Error(t("操作已取消"));
+    if (
+      !main ||
+      main.address.toLowerCase() !== item.ui.getAccount()?.toLowerCase() ||
+      item.ui.getContractAddress().toLowerCase() !== roundWorld.toLowerCase()
+    )
+      throw Error(t("当前钱包或 World 已变化，请重试"));
+    if (item.cancelled || item.detached) throw Error(t("操作已取消"));
+    if (!s) signer = openGameSigner(main.address);
     let order = item.order;
     if (item.intent) {
       const rebuilt = rebuildQueuedMove(item.ui, item.intent);
@@ -695,11 +720,21 @@ export async function executeQueuedGameOrder(item: {
       notifyOrderQueue();
     }
     assertQueuedResources(item.ui, order);
-    const valid = () => !item.cancelled;
+    const valid = () => !item.cancelled && !item.detached;
     const impact = order.call === "destroyBls" || order.call === "destroy";
     if (order.phase === "prospect-then-find")
-      await send(s, order, "prospectPlanet", valid, signer, "browser", undefined, item.ui);
-    if (item.cancelled) throw Error(t("操作已取消"));
+      await send(
+        s,
+        order,
+        "prospectPlanet",
+        valid,
+        signer,
+        "browser",
+        undefined,
+        item.ui,
+        item,
+      );
+    if (item.cancelled || item.detached) throw Error(t("操作已取消"));
     await send(
       s,
       order,
@@ -709,6 +744,7 @@ export async function executeQueuedGameOrder(item: {
       "browser",
       undefined,
       item.ui,
+      item,
     );
   } finally {
     signer?.close();
@@ -723,7 +759,6 @@ export async function agentOrder(order: Order, valid: () => boolean) {
   if (
     !s ||
     !valid() ||
-    !localGame ||
     s.player.toLowerCase() !== identity()?.address.toLowerCase() ||
     s.world.toLowerCase() !== roundWorld.toLowerCase()
   )

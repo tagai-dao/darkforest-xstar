@@ -1,9 +1,13 @@
 import { randomBytes } from "node:crypto";
+
 import express from "express";
 import { isAddress, isHex, verifyMessage, zeroAddress } from "viem";
+
 import worlds from "../../contracts/worlds.json";
 
-const world = worlds["56"].address.toLowerCase();
+const published = (worlds as Record<string, { address: string } | undefined>)[
+  "56"
+];
 type Pair = {
   agent: string;
   browser: string;
@@ -19,11 +23,17 @@ type Pair = {
 const secret = () => randomBytes(32).toString("hex");
 
 // Short-lived rendezvous only. A completion notification never grants authority.
-export function browserPairing(): express.Router {
+export function browserPairing(
+  world = published?.address.toLowerCase(),
+): express.Router {
   const pairs = new Map<string, Pair>();
   const router = express.Router();
+  if (!world || world === zeroAddress || !isAddress(world))
+    return router.use((_request, response) => {
+      response.sendStatus(503);
+    });
   router.use(express.json({ limit: "2kb" }));
-  router.use((req, res, next) => {
+  router.use((_req, res, next) => {
     res.set("Cache-Control", "no-store");
     const now = Date.now();
     for (const [id, pair] of pairs) if (pair.expires <= now) pairs.delete(id);
@@ -57,7 +67,7 @@ export function browserPairing(): express.Router {
       id,
       agent: pair.agent,
       expires: pair.expires,
-      link: `https://starlinkdf.tagai.fun/${world.slice(2, 10)}#pair=${id}.${pair.browser}`,
+      link: `https://df.tagai.fun/${world.slice(2, 10)}#pair=${id}.${pair.browser}`,
     });
   });
   router.all(["/status", "/bind", "/complete"], async (req, res) => {

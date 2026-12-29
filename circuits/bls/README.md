@@ -35,7 +35,7 @@ For a local test, run `snarkjs groth16 setup` and `snarkjs zkey contribute` agai
 
 ## New World and matching client assets
 
-Set `DF_BLS_VERIFIER_KEYS=.mud/local/bls-keys.json` when initializing a fresh World. Use `DF_AIPRO=true` for the AIPRO community and set a round above 1 in `df.config.toml`, keep `.universe.a_sparsity` at `16384`, and leave proof bypass and test planets disabled. Use a chain with EIP-2537. Serve the matching artifacts from the client’s public directory before building the client for that World.
+Set `DF_BLS_VERIFIER_KEYS=.mud/local/bls-keys.json` when initializing a fresh World. Use `DF_AIPRO=true` for the AIPRO community and set `round.number = 1` in `df.config.toml` for the first season on a new World and collection. Keep `.universe.a_sparsity` at `16384`, and leave proof bypass and test planets disabled. Use a chain with EIP-2537. Serve the matching artifacts from the client’s public directory before building the client for that World.
 
 ```sh
 node circuits/bls/stage-client.mjs "$BLS_ASSETS" packages/client/public/zk/bls12-381

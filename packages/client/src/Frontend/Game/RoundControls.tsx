@@ -1,22 +1,16 @@
-import { t } from "@frontend/i18n/locale";
+import { agentOrder } from "@backend/BrowserWallet/orders";
 import { beginAction, pendingAction } from "@backend/BrowserWallet/pending";
-import { usePendingOrder } from "../Utils/useBrowserMode";
-import { OrderButton } from "../Components/OrderSpinner";
-import { RetiredProxies } from "../Components/RetiredProxies";
+import {
+  fundingHint,
+  proxyMinimum,
+  proxyTopUp,
+} from "@backend/BrowserWallet/proxyFunding";
 import {
   gasTransferValue,
   withdrawProxyGas,
 } from "@backend/BrowserWallet/proxyGas";
 import {
-  openGameSigner,
-  type GameSigner,
-} from "@backend/BrowserWallet/spawnSigner";
-import { useState, useEffect, useRef, useSyncExternalStore } from "react";
-import styled from "styled-components";
-import { formatEther, type Address } from "viem";
-import { identity, roundWorld } from "@backend/BrowserWallet/tagai";
-import { agentOrder } from "@backend/BrowserWallet/orders";
-import {
+  type AgentPair,
   bindProxyBurner,
   chain,
   forgetAgentPair,
@@ -31,16 +25,33 @@ import {
   rememberBrowser,
   replaceProxyBurner,
   revokeProxyBurner,
+  type Session,
   session,
   setProxyPaused,
   subscribe,
   switchSession,
   unlockedSession,
-  type AgentPair,
-  type Session,
+  walletState,
 } from "@backend/BrowserWallet/session";
-import { copyWithNotice } from "../Utils/copyNotice";
+import {
+  type GameSigner,
+  openGameSigner,
+} from "@backend/BrowserWallet/spawnSigner";
+import {
+  identity,
+  localTestChain,
+  roundWorld,
+} from "@backend/BrowserWallet/tagai";
+import { t } from "@frontend/i18n/locale";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import styled from "styled-components";
+import { type Address, formatEther } from "viem";
+
+import { OrderButton } from "../Components/OrderSpinner";
+import { RetiredProxies } from "../Components/RetiredProxies";
 import { skillEntryPath } from "../Pages/skillPack";
+import { copyWithNotice } from "../Utils/copyNotice";
+import { usePendingOrder } from "../Utils/useBrowserMode";
 const Panel = styled.div`
   display: grid;
   gap: 10px;
@@ -143,6 +154,14 @@ async function relay(
     throw new RelayError(r.status, t(result.error ?? "本机连接暂不可用"));
   return result;
 }
+function displayBalance(value: bigint, symbol: string) {
+  const amount =
+    value > 0n && value < 1000000000000n
+      ? "<0.000001"
+      : formatEther(value).replace(/(\.\d{6})\d+$/, "$1");
+  return amount + " " + symbol;
+}
+
 export function RoundControls({ visible }: { visible: boolean }) {
   const [message, notify] = useState("");
   const [busy, setBusy] = useState(false);
@@ -150,13 +169,14 @@ export function RoundControls({ visible }: { visible: boolean }) {
   // 有值表示正在填写更换代理的新密码。
   const [newPassword, setNewPassword] = useState<string>();
   const [proxyStatus, setProxyStatus] = useState<ProxyStatus>();
+  const [funds, setFunds] = useState<{ player: Address; balance: bigint }>();
   const [balanceFailed, setBalanceFailed] = useState(false);
   const [gasTransfer, setGasTransfer] = useState<{
     direction: "fund" | "withdraw";
     amount: string;
   }>();
   const [balanceRevision, refreshBalance] = useState(0);
-  const current = useSyncExternalStore(subscribe, unlockedSession);
+  const unlocked = useSyncExternalStore(subscribe, unlockedSession);
   const paused = useSyncExternalStore(subscribe, isProxyPaused);
   const pending = usePendingOrder();
   const revokedToken = useRef<string | undefined>(undefined);
@@ -166,14 +186,14 @@ export function RoundControls({ visible }: { visible: boolean }) {
   }>();
   const player = identity()?.address;
   const active =
-    player && current && matches({ player, world: roundWorld }, current)
-      ? current
+    player && unlocked && matches({ player, world: roundWorld }, unlocked)
+      ? unlocked
       : undefined;
   useEffect(() => {
     setProxyPaused(false);
   }, [player]);
   const pairLoaded = !!active && pairState?.session === active;
-  const pair = pairLoaded ? pairState?.pair : undefined;
+  const pair = localTestChain && pairLoaded ? pairState?.pair : undefined;
   const proxy =
     proxyStatus?.player === player &&
     (!active || proxyStatus?.delegate === active.account.address)
@@ -183,19 +203,20 @@ export function RoundControls({ visible }: { visible: boolean }) {
   const canUnlock = !active && proxy?.authorized === true;
   const canFund = !!active || proxy?.authorized === true;
   const withdrawing = gasTransfer?.direction === "withdraw";
-  const balance = proxy ? formatEther(proxy.balance) : undefined;
+  const proxyAmount = proxy ? formatEther(proxy.balance) : undefined;
   const gasSymbol = chain.chain.nativeCurrency.symbol;
+  const mainBalance = funds?.player === player ? funds?.balance : undefined;
+  const needsTopUp =
+    !canUnlock && !active && (!proxy || proxy.balance < proxyMinimum);
+  const needsDeposit = mainBalance !== undefined && mainBalance <= proxyTopUp;
+  const balancePlaceholder = balanceFailed ? t("暂时无法读取") : t("读取中…");
+  let bindLabel = t("绑定代理钱包");
+  if (canUnlock) bindLabel = t("解锁代理钱包");
+  else if (needsTopUp && needsDeposit) bindLabel = t("请先充值主钱包");
   const gasAmountLabel = withdrawing
     ? t("提现金额（{0}）", gasSymbol)
     : t("充值金额（{0}）", gasSymbol);
-  const gasBalance =
-    proxy && balance !== undefined
-      ? (proxy.balance > 0n && proxy.balance < 1000000000000n
-          ? "<0.000001"
-          : balance.replace(/(\.\d{6})\d+$/, "$1")) +
-        " " +
-        gasSymbol
-      : undefined;
+  const gasBalance = proxy && displayBalance(proxy.balance, gasSymbol);
   useEffect(() => {
     if (!active) return;
     let current = true;
@@ -276,7 +297,7 @@ export function RoundControls({ visible }: { visible: boolean }) {
             if (
               order.world?.toLowerCase() !== roundWorld.toLowerCase() ||
               order.player?.toLowerCase() !== player?.toLowerCase() ||
-              order.chainId !== 31337
+              order.chainId !== chain.chain.id
             )
               throw Error(t("玩家或 World 不匹配"));
             result = { hash: await agentOrder(order, valid) };
@@ -313,6 +334,7 @@ export function RoundControls({ visible }: { visible: boolean }) {
   }, [pair, active, player, paused]);
   useEffect(() => {
     setProxyStatus(undefined);
+    setFunds(undefined);
     setBalanceFailed(false);
     if (!visible || !player) return;
     const scope = { player, world: roundWorld };
@@ -322,9 +344,22 @@ export function RoundControls({ visible }: { visible: boolean }) {
       try {
         const address =
           active?.account.address ?? (await loadKey(scope))?.delegate;
-        if (!address || !live) return;
-        const { authorized, balance } = await grantState(scope, address);
+        if (!live) return;
+        if (!address) {
+          const balance = await chain.getBalance({ address: scope.player });
+          if (live) {
+            setFunds({ player: scope.player, balance });
+            setBalanceFailed(false);
+          }
+          return;
+        }
+        const {
+          authorized,
+          balance,
+          mainBalance: available,
+        } = await walletState(scope, address);
         if (live) {
+          setFunds({ player: scope.player, balance: available });
           setProxyStatus({
             player: scope.player,
             delegate: address,
@@ -336,6 +371,7 @@ export function RoundControls({ visible }: { visible: boolean }) {
       } catch {
         if (live) {
           setProxyStatus(undefined);
+          setFunds(undefined);
           setBalanceFailed(true);
         }
       } finally {
@@ -372,14 +408,14 @@ export function RoundControls({ visible }: { visible: boolean }) {
     if (!release) throw Error(t("上一笔操作确认后请重试"));
     let signer: GameSigner | undefined;
     try {
-      signer = openGameSigner();
+      signer = openGameSigner(player, undefined, notify);
       await action(signer);
     } finally {
       signer?.close();
       release();
     }
   }
-  async function grant(signer: GameSigner) {
+  async function authorizeProxy(signer: GameSigner) {
     if (!player || !password) throw Error(t("请输入本地密码"));
     const scope = { player, world: roundWorld };
     const account = await localAccount(scope, password, true);
@@ -464,7 +500,7 @@ export function RoundControls({ visible }: { visible: boolean }) {
     )
       throw Error(t("代理授权已失效"));
     const credential: PairCredential = await relay(undefined, "pair", {
-      chainId: 31337,
+      chainId: chain.chain.id,
       world: active.world,
       player: active.player,
       expiresAt: Date.now() + remainingMs,
@@ -522,17 +558,56 @@ export function RoundControls({ visible }: { visible: boolean }) {
   return (
     <Panel hidden={!visible}>
       <section aria-label={t("代理钱包")}>
+        {player && (
+          <>
+            <strong>{t("TagAI 主钱包")}</strong>
+            <code>{player}</code>
+            <small
+              title={
+                mainBalance === undefined
+                  ? undefined
+                  : formatEther(mainBalance) + " " + gasSymbol
+              }
+            >
+              {t("Gas 余额")} ·{" "}
+              {mainBalance === undefined
+                ? balancePlaceholder
+                : displayBalance(mainBalance, gasSymbol)}
+            </small>
+            <div className="gas-actions">
+              <button
+                type="button"
+                onClick={() =>
+                  void copyWithNotice(player, t("主钱包地址已复制"))
+                }
+              >
+                {t("复制主钱包地址")}
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => refreshBalance((revision) => revision + 1)}
+              >
+                {t("刷新余额")}
+              </button>
+            </div>
+            {(needsTopUp || newPassword !== undefined) && (
+              <small>{fundingHint(gasSymbol, needsDeposit)}</small>
+            )}
+          </>
+        )}
         <strong>{t("代理钱包")}</strong>
         {delegate && (
           <>
             <code>{delegate}</code>
             <small
               title={
-                balance === undefined ? undefined : balance + " " + gasSymbol
+                proxyAmount === undefined
+                  ? undefined
+                  : proxyAmount + " " + gasSymbol
               }
             >
-              {t("Gas 余额")} ·{" "}
-              {gasBalance ?? (balanceFailed ? t("暂时无法读取") : t("读取中…"))}
+              {t("Gas 余额")} · {gasBalance ?? balancePlaceholder}
             </small>
             {gasTransfer ? (
               <form
@@ -647,18 +722,20 @@ export function RoundControls({ visible }: { visible: boolean }) {
             <OrderButton
               action="authorize-proxy"
               type="button"
-              disabled={busy || !password}
+              disabled={
+                busy ||
+                !password ||
+                (needsTopUp && (mainBalance === undefined || needsDeposit))
+              }
               onClick={() =>
                 run(
                   canUnlock
                     ? unlock
-                    : () => withSigner("authorize-proxy", grant),
+                    : () => withSigner("authorize-proxy", authorizeProxy),
                 )
               }
             >
-              {canUnlock
-                ? t("解锁代理钱包")
-                : t("绑定代理钱包并补充 0.005 测试币")}
+              {bindLabel}
             </OrderButton>
           </>
         )}
@@ -680,9 +757,7 @@ export function RoundControls({ visible }: { visible: boolean }) {
               }}
             >
               <small>
-                {t(
-                  "生成新的代理地址，由主钱包确认并补充 Gas，不需要旧密码。更换只影响本局和之后的新局。之前未结束的局仍使用旧地址，怀疑泄露时请分别进入更换。",
-                )}
+                {t("生成新代理地址，无需旧密码。更换前请确认主钱包余额充足。")}
               </small>
               <input
                 type="password"
@@ -719,57 +794,58 @@ export function RoundControls({ visible }: { visible: boolean }) {
             disabled={busy}
             onClick={() =>
               void copyWithNotice(
-                new URL(skillEntryPath, location.origin).href,
+                new URL(skillEntryPath, window.location.origin).href,
                 t("Skill 链接已复制"),
               )
             }
           >
             {t("复制 Skill 链接")}
           </button>
-          {pair ? (
-            <>
-              <small>{t("已配对 · 游戏操作自动签名")}</small>
+          {localTestChain &&
+            (pair ? (
+              <>
+                <small>{t("已配对 · 游戏操作自动签名")}</small>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    run(() =>
+                      navigator.clipboard.writeText(
+                        JSON.stringify({
+                          endpoint: window.location.origin + "/df-order",
+                          authorization: "Bearer " + pair.token,
+                          chainId: chain.chain.id,
+                          world: roundWorld,
+                          player,
+                        }),
+                      ),
+                    )
+                  }
+                >
+                  {t("复制本机连接凭证")}
+                </button>
+                <PairExpiryNotice>
+                  {t(
+                    "重新打开同一局游戏后，Agent 可继续使用此凭证。配对过期或撤销后需重新配对。",
+                  )}
+                </PairExpiryNotice>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void run(() => revokeAgentPair(active, pair))}
+                >
+                  {t("撤销配对")}
+                </button>
+              </>
+            ) : (
               <button
                 type="button"
-                disabled={busy}
-                onClick={() =>
-                  run(() =>
-                    navigator.clipboard.writeText(
-                      JSON.stringify({
-                        endpoint: location.origin + "/df-order",
-                        authorization: "Bearer " + pair.token,
-                        chainId: 31337,
-                        world: roundWorld,
-                        player,
-                      }),
-                    ),
-                  )
-                }
+                disabled={busy || !pairLoaded}
+                onClick={() => void run(authorizeAgent)}
               >
-                {t("复制本机连接凭证")}
+                {t("授权 Agent 自动签名")}
               </button>
-              <PairExpiryNotice>
-                {t(
-                  "重新打开同一局游戏后，Agent 可继续使用此凭证。配对过期或撤销后需重新配对。",
-                )}
-              </PairExpiryNotice>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void run(() => revokeAgentPair(active, pair))}
-              >
-                {t("撤销配对")}
-              </button>
-            </>
-          ) : (
-            <button
-              type="button"
-              disabled={busy || !pairLoaded}
-              onClick={() => void run(authorizeAgent)}
-            >
-              {t("授权 Agent 自动签名")}
-            </button>
-          )}
+            ))}
         </section>
       )}
       {message && <small role="status">{message}</small>}

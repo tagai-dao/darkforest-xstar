@@ -1,25 +1,24 @@
-import { resourceToHex } from "@latticexyz/common";
+import { locationIdToDecStr } from "@df/serde";
 import { t } from "@frontend/i18n/locale";
+import { resourceToHex } from "@latticexyz/common";
 import {
   encodeFunctionData,
   getAddress,
-  keccak256,
+  type Hex,
   padHex,
   parseAbi,
   sliceHex,
   zeroAddress,
-  type Address,
-  type Hex,
 } from "viem";
-import { bsc } from "viem/chains";
-import { browserAction, recordConfirmedAction } from "./history";
+
 import type { BuySilverOrderInput } from "../GameLogic/moveOrder";
-import { locationIdToDecStr } from "@df/serde";
+import { browserAction, recordConfirmedAction } from "./history";
 import { describeOrderError } from "./orderFailure";
 import { beginAction } from "./pending";
 import { announce, chain, type Scope } from "./session";
-import { openGameSigner, type GameSigner } from "./spawnSigner";
-import { identity, localGame, roundWorld } from "./tagai";
+import { type GameSigner, openGameSigner } from "./spawnSigner";
+import { identity, roundWorld } from "./tagai";
+import { verifiedMulticall, worldRecord } from "./worldSnapshot";
 
 export async function mainWalletAction(
   action: string,
@@ -30,7 +29,6 @@ export async function mainWalletAction(
 ) {
   const bound = identity()?.address;
   if (
-    !localGame ||
     !bound ||
     !player ||
     bound.toLowerCase() !== player.toLowerCase() ||
@@ -63,44 +61,10 @@ export function handleMainWalletError(error: unknown) {
   );
 }
 
-const recordAbi = parseAbi([
-  "function getRecord(bytes32,bytes32[]) view returns (bytes,bytes32,bytes)",
-]);
-export const worldRecord = (
-  world: Address,
-  table: string,
-  keys: Hex[] = [],
-  namespace = "df",
-) =>
-  ({
-    address: world,
-    abi: recordAbi,
-    functionName: "getRecord",
-    args: [resourceToHex({ type: "table", namespace, name: table }), keys],
-  }) as const;
-
+export { worldRecord } from "./worldSnapshot";
 export async function mainWalletSnapshot() {
   const block = await chain.getBlock();
-  const multicallAddress = bsc.contracts.multicall3.address;
-  const code = await chain.getCode({
-    address: multicallAddress,
-    blockNumber: block.number,
-  });
-  if (
-    !code ||
-    keccak256(code) !==
-      "0xd5c15df687b16f2ff992fc8d767b4216323184a2bbc6ee2f9c398c318e770891"
-  )
-    throw Error(t("Multicall3 校验失败"));
-  return {
-    block,
-    fixed: {
-      blockNumber: block.number,
-      multicallAddress,
-      allowFailure: false,
-      batchSize: 0,
-    } as const,
-  };
+  return { block, fixed: await verifiedMulticall(chain, block.number) };
 }
 
 export const spendingAbi = parseAbi([

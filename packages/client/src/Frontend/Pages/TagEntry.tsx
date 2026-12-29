@@ -1,34 +1,39 @@
 import { beginAction } from "@backend/BrowserWallet/pending";
-import { usePendingOrder } from "../Utils/useBrowserMode";
-import { OrderSpinner } from "../Components/OrderSpinner";
-import { SpawnMap, inRing } from "./SpawnMap";
-import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import styled, { css } from "styled-components";
-import { GameToolbarButton } from "@frontend/Components/GameToolbarButton";
-import { mapPanel, PlanetSection } from "@frontend/Styles/mapPanel";
+import { fundingHint } from "@backend/BrowserWallet/proxyFunding";
+import {
+  chain,
+  loadKey,
+  prepareExistingProxyForSpawn,
+  rememberedAccount,
+} from "@backend/BrowserWallet/session";
+import { openSpawnSigner } from "@backend/BrowserWallet/spawnSigner";
 import {
   identity,
   login,
   refreshTagAIProfile,
   roundWorld,
 } from "@backend/BrowserWallet/tagai";
-import { openSpawnSigner } from "@backend/BrowserWallet/spawnSigner";
 import {
-  loadKey,
-  prepareExistingProxyForSpawn,
-  rememberedAccount,
-} from "@backend/BrowserWallet/session";
-import {
-  folder,
   explore,
+  folder,
+  type GameFolder,
+  type RoundDirectory,
   savedRoundDirectory,
   SaveFolderMissing,
   spawnAt,
-  type GameFolder,
-  type RoundDirectory,
 } from "@backend/Save/BrowserRound";
 import type { Chunk, WorldLocation } from "@df/types";
+import { GameToolbarButton } from "@frontend/Components/GameToolbarButton";
+import { t } from "@frontend/i18n/locale";
+import { mapPanel, PlanetSection } from "@frontend/Styles/mapPanel";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import styled, { css } from "styled-components";
+
+import { OrderSpinner } from "../Components/OrderSpinner";
+import { RoundSettlement } from "../Components/RoundSettlement";
+import { usePendingOrder } from "../Utils/useBrowserMode";
+import { inRing, SpawnMap } from "./SpawnMap";
 
 const Box = styled.div`
   display: grid;
@@ -211,12 +216,22 @@ const SpawnAction = styled(GameToolbarButton)<{ $primary?: boolean }>`
 
 export function TagEntry({
   ready,
+  closed,
   enter,
 }: {
   ready: boolean;
+  closed?: "paused" | "ended";
   enter: (game: GameFolder) => void;
 }) {
   const user = identity();
+  const [settling, setSettling] = useState(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const [game, setGame] = useState<GameFolder>();
   const [point, setPoint] = useState({ x: 81000, y: 0 });
   const [fields, setFields] = useState({ x: "81000", y: "0" });
@@ -258,9 +273,10 @@ export function TagEntry({
     player: string;
     saved: RoundDirectory;
   }>();
-  const player = user?.walletType && user.playerName ? user.address : undefined;
+  const player =
+    user?.walletType && (user.playerName || closed) ? user.address : undefined;
   useEffect(() => {
-    if (!player) {
+    if (!player || closed) {
       setProxyReady(false);
       return;
     }
@@ -281,7 +297,7 @@ export function TagEntry({
     return () => {
       live = false;
     };
-  }, [player]);
+  }, [player, closed]);
   const directory =
     directoryState?.player === player ? directoryState?.saved : undefined;
   const legacyWallet = user && !player ? user.address : undefined;
@@ -296,7 +312,7 @@ export function TagEntry({
       });
   }, [legacyWallet]);
   useEffect(() => {
-    if (!player) return;
+    if (!player || closed) return;
     let active = true;
     void savedRoundDirectory(player)
       .then((saved) => {
@@ -309,7 +325,7 @@ export function TagEntry({
     return () => {
       active = false;
     };
-  }, [player]);
+  }, [player, closed]);
   function failed(e: unknown) {
     setMessage(e instanceof Error ? e.message : String(e));
     setSearch(false);
@@ -321,6 +337,7 @@ export function TagEntry({
     setBusy(true);
     try {
       const data = await folder(player, directory);
+      if (!mounted.current) return;
       if (!directory.directory) {
         setDirectoryState({ player, saved: await savedRoundDirectory(player) });
       }
@@ -384,7 +401,7 @@ export function TagEntry({
     setBusy(true);
     let signer: Awaited<ReturnType<typeof openSpawnSigner>> | undefined;
     try {
-      signer = await openSpawnSigner(user.address);
+      signer = await openSpawnSigner(user.address, undefined, setMessage);
       const scope = { player, world: roundWorld };
       let burner = player;
       if (proxyReady) {
@@ -410,12 +427,17 @@ export function TagEntry({
         game.dir,
         candidate,
         setMessage,
-        signer.sign,
+        async (data) => {
+          if (!mounted.current || !signer)
+            throw Error(t("本局状态已变化，请重新进入"));
+          await signer.sign(data);
+        },
         burner,
       );
       setGame(undefined);
       setMessage("");
-      enter({ dir: game.dir, round: game.round, home: candidate });
+      if (mounted.current)
+        enter({ dir: game.dir, round: game.round, home: candidate });
     } catch (e) {
       setMessage("");
       setSpawnError(e instanceof Error ? e.message : String(e));
@@ -425,6 +447,12 @@ export function TagEntry({
       setBusy(false);
     }
   }
+  let spawnTitle = candidate ? "已找到出生星球" : "选择出生区域";
+  if (search) spawnTitle = "正在搜索出生星球";
+  else if (paused) spawnTitle = "搜索已暂停";
+  const searchAction = candidate || paused ? "继续搜索" : "搜索出生星球";
+  const searchStatus = search ? "正在启动探索线程…" : "已暂停";
+
   if (legacyWallet && walletRefresh === "pending")
     return (
       <Box>
@@ -435,10 +463,34 @@ export function TagEntry({
     return (
       <Box>
         <button className="primary" onClick={() => login().catch(failed)}>
-          {/* 未登录时开始游戏就是 TagAI 登录，不再单独放登录按钮。 */}
-          开始游戏
+          {closed ? t("登录查看本局资产") : t("开始游戏")}
         </button>
         {message}
+      </Box>
+    );
+  if (closed)
+    return (
+      <Box>
+        <button
+          className="primary"
+          disabled={!ready}
+          onClick={() => setSettling(true)}
+        >
+          {closed === "ended" ? t("取回本局资产") : t("查看本局资产")}
+        </button>
+        <small>
+          {closed === "ended"
+            ? t("本局已结束，无需本地存档。")
+            : t("游戏暂停中，仍可取回 NFT 和领取奖励。")}
+        </small>
+        {settling && (
+          <RoundSettlement
+            key={player}
+            player={player}
+            ended={closed === "ended"}
+            onClose={() => setSettling(false)}
+          />
+        )}
       </Box>
     );
   return (
@@ -468,15 +520,7 @@ export function TagEntry({
                 select={selectPoint}
               />
               <SpawnPanel>
-                <h2>
-                  {search
-                    ? "正在搜索出生星球"
-                    : paused
-                      ? "搜索已暂停"
-                      : candidate
-                        ? "已找到出生星球"
-                        : "选择出生区域"}
-                </h2>
+                <h2>{spawnTitle}</h2>
                 <PlanetSection as="aside">
                   <small>
                     {search
@@ -560,17 +604,15 @@ export function TagEntry({
                 )}
                 {candidate && proxyReady && (
                   <small>
-                    检测到上一局的代理地址。出生时会把它写成
-                    burner，之后不用再单独授权。
+                    {t("检测到本机代理地址。出生时将沿用这个代理。")}
+                    {fundingHint(chain.chain.nativeCurrency.symbol)}
                   </small>
                 )}
                 {(search || paused || scanned > 0) && (
                   <strong>
                     {scanned
                       ? "已搜索 " + scanned.toLocaleString() + " 个坐标"
-                      : search
-                        ? "正在启动探索线程…"
-                        : "已暂停"}
+                      : searchStatus}
                   </strong>
                 )}
                 <span role="status">{message}</span>
@@ -601,11 +643,7 @@ export function TagEntry({
                       setSearch(!search);
                     }}
                   >
-                    {search
-                      ? "暂停搜索"
-                      : candidate || paused
-                        ? "继续搜索"
-                        : "搜索出生星球"}
+                    {search ? "暂停搜索" : searchAction}
                   </SpawnAction>
                   <SpawnAction
                     disabled={busy}

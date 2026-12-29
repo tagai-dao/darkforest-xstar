@@ -1,8 +1,6 @@
-import { useBrowserMode } from "../Utils/useBrowserMode";
 import { BLOCKCHAIN_NAME } from "@df/constants";
 import { MaterialType, PlanetType, TooltipName } from "@df/types";
 import { t } from "@frontend/i18n/locale";
-import React from "react";
 import styled from "styled-components";
 import { PlanetSectionTitle, PlanetSection } from "../Styles/mapPanel";
 import {
@@ -91,14 +89,11 @@ export function ShutdownArtifactPane() {
 }
 
 function ArtifactActionPane({ label }: { label: string }) {
-  const direct = useBrowserMode();
   return (
     <>
       <White>{label}</White>
       {" · "}
-      {direct
-        ? t("由已授权的浏览器代理钱包执行")
-        : t("点击复制命令，交给 Agent 执行")}
+      {t("由已授权的浏览器代理钱包执行")}
     </>
   );
 }

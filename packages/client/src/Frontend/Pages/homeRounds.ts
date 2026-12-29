@@ -1,3 +1,5 @@
+import { listRounds } from "@mud/knownRounds";
+
 import { API_BASE_URL } from "./homeLeaderboard";
 
 export type HomeRound = {
@@ -14,10 +16,17 @@ export type HomeRoundList = {
   rounds: HomeRound[];
 };
 
-/** 首页往期列表只信 API，期数不在页面上自己排。 */
+/** 期数来自 API，链接只能指向本版允许进入的 World。 */
 export async function fetchHomeRounds(
   chainId: number,
+  selected: string,
 ): Promise<HomeRoundList | undefined> {
+  const allowed = new Set(
+    listRounds(chainId, { address: selected }).map((item) =>
+      item.address.toLowerCase(),
+    ),
+  );
+  if (allowed.size < 2) return;
   try {
     const response = await fetch(`${API_BASE_URL}/api/rounds/${chainId}`, {
       signal: AbortSignal.timeout(8000),
@@ -32,7 +41,8 @@ export async function fetchHomeRounds(
         (round) =>
           Number.isSafeInteger(round.round) &&
           typeof round.world === "string" &&
-          typeof round.gamePath === "string",
+          allowed.has(round.world.toLowerCase()) &&
+          round.gamePath === "/" + round.world.slice(2, 10).toLowerCase(),
       ),
     };
   } catch {

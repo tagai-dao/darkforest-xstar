@@ -1,6 +1,6 @@
 import { cannonFrame } from "../Game/Cinematics/cannonCamera";
 import { OrderSpinner } from "@frontend/Components/OrderSpinner";
-import { useBrowserMode, useBrowserPending } from "../Utils/useBrowserMode";
+import { useBrowserPending } from "../Utils/useBrowserMode";
 import { isLocatable } from "@df/gamelogic";
 import { getPlanetName } from "@df/procedural";
 import type { Artifact, LocatablePlanet, LocationId } from "@df/types";
@@ -65,7 +65,6 @@ export function BombUseActions({
   carry,
 }: Props) {
   const uiManager = useUIManager();
-  const direct = useBrowserMode();
   const pending = useBrowserPending();
   const [clock, setClock] = useState(() => readClock(uiManager));
 
@@ -313,7 +312,7 @@ export function BombUseActions({
       {phase === "charge" && (
         <Row>
           <ActionButton
-            label={direct ? t("充能") : t("复制充能")}
+            label={t("充能")}
             primary
             reason={disabledReason(!target)}
             reasonShown={beforeLaunch && !!levelReason && junkOk}
@@ -344,7 +343,7 @@ export function BombUseActions({
           </Note>
           <Row>
             <ActionButton
-              label={direct ? t("发射") : t("复制发射")}
+              label={t("发射")}
               primary
               reason={disabledReason(false)}
               reasonShown={beforeLaunch && !!levelReason && junkOk}
@@ -421,7 +420,7 @@ export function BombUseActions({
               ))}
             </Select>
             <ActionButton
-              label={direct ? t("摧毁") : t("复制摧毁")}
+              label={t("摧毁")}
               loading={pending === `artifact:${artifact.id}:land`}
               primary
               reason={disabledReason(!victim)}
@@ -465,7 +464,7 @@ export function BombUseActions({
         {(phase === "charging" || phase === "launch" || phase === "flying") &&
           hasChoice("shutdown") && (
             <ActionButton
-              label={direct ? t("关闭") : t("复制关闭")}
+              label={t("关闭")}
               reason={disabledReason(false)}
               reasonShown={beforeLaunch && !!levelReason && junkOk}
               loading={pending === `artifact:${artifact.id}:shutdown`}

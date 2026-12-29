@@ -1,28 +1,41 @@
+import { t } from "@frontend/i18n/locale";
 import { resourceToHex } from "@latticexyz/common";
+import { rpcTransport } from "@mud/rpcEndpoint";
 import { openDB } from "idb";
 import {
+  type Address,
   createPublicClient,
   createWalletClient,
   encodeFunctionData,
-  parseAbi,
-  padHex,
-  parseEther,
-  sliceHex,
   getAddress,
-  zeroAddress,
-  type Address,
   type Hex,
+  padHex,
+  parseAbi,
+  sliceHex,
+  zeroAddress,
 } from "viem";
 import {
   generatePrivateKey,
-  privateKeyToAccount,
   type PrivateKeyAccount,
+  privateKeyToAccount,
 } from "viem/accounts";
 import { bsc, foundry } from "viem/chains";
-import { t } from "@frontend/i18n/locale";
-import { rpcTransport } from "@mud/rpcEndpoint";
 
-const gameChain = import.meta.env.VITE_TAGAI_LOCAL === "true" ? foundry : bsc;
+import {
+  fundingHint,
+  type FundingProof,
+  proveProxy,
+  proxyMinimum,
+  proxyTopUp,
+} from "./proxyFunding";
+import { nativeBalance, verifiedMulticall, worldRecord } from "./worldSnapshot";
+
+const gameChain =
+  import.meta.env.VITE_TAGAI_LOCAL === "true" &&
+  import.meta.env.VITE_CHAIN_ID === "31337" &&
+  globalThis.location?.hostname === "127.0.0.1"
+    ? foundry
+    : bsc;
 const transport = rpcTransport(
   gameChain.id,
   import.meta.env.VITE_DEFAULT_RPC || "https://bsc.publicnode.com",
@@ -38,12 +51,17 @@ const storeAbi = parseAbi([
   "function getRecord(bytes32,bytes32[]) view returns(bytes,bytes32,bytes)",
 ]);
 const burnerAbi = parseAbi([
+  "function df__gameEnded() view returns(bool)",
   "function df__authorizeBurnerFor(address)",
   "function df__changeBurnerWallet(address)",
-  "error GameAlreadyEnded()",
 ]);
 type MainSender = {
-  send: (to: Address, data: Hex, value?: bigint) => Promise<unknown>;
+  send: (
+    to: Address,
+    data: Hex,
+    value?: bigint,
+    options?: { funding: FundingProof },
+  ) => Promise<unknown>;
 };
 export const worldAbi = parseAbi([
   "function callFrom(address,bytes32,bytes) payable returns(bytes)",
@@ -355,30 +373,46 @@ async function readBurner(scope: Scope): Promise<Address> {
     : zeroAddress;
 }
 
-export async function grantState(scope: Scope, delegate: Address) {
+export async function walletState(scope: Scope, delegate: Address) {
   if ((await chain.getChainId()) !== gameChain.id)
     throw Error(t("游戏世界不匹配"));
-  const { number: blockNumber } = await chain.getBlock({
-    blockTag: "latest",
+  const { number: blockNumber } = await chain.getBlock({ blockTag: "latest" });
+  const [[profile], balance, mainBalance] = await chain.multicall({
+    ...(await verifiedMulticall(chain, blockNumber)),
+    contracts: [
+      worldRecord(scope.world, "Player", [padHex(scope.player)]),
+      nativeBalance(delegate),
+      nativeBalance(scope.player),
+    ],
   });
-  // 代理地址写成 burner 后一直有效，直到主钱包改回去。
-  const burner = await readBurner(scope);
+  if (typeof mainBalance !== "bigint") throw Error(t("本局配置不完整"));
+  return { ...decodeGrant(scope, delegate, profile, balance), mainBalance };
+}
+
+function decodeGrant(
+  scope: Scope,
+  delegate: Address,
+  profile: Hex,
+  balance: bigint,
+) {
+  if (profile.length !== 66 || typeof balance !== "bigint")
+    throw Error(t("本局配置不完整"));
+  const burner = getAddress(sliceHex(profile, 0, 20));
   const authorized =
     burner !== zeroAddress && burner.toLowerCase() === delegate.toLowerCase();
-  return {
-    control: scope.world,
-    authorized,
-    burner,
-    expires: 0,
-    balance: await chain.getBalance({ address: delegate, blockNumber }),
-  };
+  return { control: scope.world, authorized, burner, expires: 0, balance };
+}
+
+export async function grantState(scope: Scope, delegate: Address) {
+  const { control, authorized, burner, expires, balance } = await walletState(
+    scope,
+    delegate,
+  );
+  return { control, authorized, burner, expires, balance };
 }
 
 /** 代理自己发出同意。配对时主钱包还不在页面里，所以这一步必须由浏览器代理完成。 */
-export async function consentProxyBurner(
-  scope: Scope,
-  account: PrivateKeyAccount,
-) {
+async function consentProxyBurner(scope: Scope, account: PrivateKeyAccount) {
   const consent = await wallet.writeContract({
     address: scope.world,
     abi: burnerAbi,
@@ -390,26 +424,72 @@ export async function consentProxyBurner(
   if (receipt.status !== "success") throw Error(t("交易未成功"));
 }
 
-/** 代理发同意前先保证有 Gas。上一局剩下的余额通常够用。 */
-async function ensureProxyGas(
-  account: PrivateKeyAccount,
-  main: MainSender,
-  balance: bigint,
-) {
-  if (balance < parseEther("0.001"))
-    await main.send(account.address, "0x", parseEther("0.005"));
-}
-
-/** 代理先声明同意，主钱包再把 burner 改成代理。代理需要先有 Gas。 */
+/** 一次读齐绑定条件，避免充值和同意依据不同区块。未注册玩家由后续注册交易写入 burner。 */
 export async function bindProxyBurner(
   scope: Scope,
   account: PrivateKeyAccount,
   main: MainSender,
+  mode: "bind" | "spawn" | "replace" = "bind",
 ) {
-  const current = await grantState(scope, account.address);
+  if ((await chain.getChainId()) !== gameChain.id)
+    throw Error(t("游戏世界不匹配"));
+  const { number, timestamp } = await chain.getBlock({ blockTag: "latest" });
+  const key = [padHex(account.address)];
+  const [ended, [ticker], [player], [profile], [owner], balance, mainBalance] =
+    await chain.multicall({
+      ...(await verifiedMulticall(chain, number)),
+      contracts: [
+        { address: scope.world, abi: burnerAbi, functionName: "df__gameEnded" },
+        worldRecord(scope.world, "Ticker"),
+        worldRecord(scope.world, "Player", [padHex(scope.player)]),
+        worldRecord(scope.world, "Player", key),
+        worldRecord(scope.world, "BurnerToPlayer", key),
+        nativeBalance(account.address),
+        nativeBalance(scope.player),
+      ],
+    });
+  if (ended !== false) throw Error(t("本局已结束，不能再更换代理钱包"));
+  if (ticker.length !== 52 || !ticker.endsWith("00"))
+    throw Error(t("游戏暂停中"));
+  const current = decodeGrant(scope, account.address, player, balance);
   if (current.authorized) return current;
-  await ensureProxyGas(account, main, current.balance);
+  if (mode !== "spawn" && current.burner === zeroAddress)
+    throw Error(t("请先在本局出生，再更换代理钱包"));
+  if (
+    mode === "spawn" &&
+    current.burner !== zeroAddress &&
+    current.burner.toLowerCase() !== scope.player.toLowerCase()
+  )
+    throw Error(t("本局 burner 已是其他地址，请先在设置中核对代理"));
+  if (
+    profile.length !== 66 ||
+    BigInt(profile) !== 0n ||
+    owner !== zeroAddress ||
+    typeof mainBalance !== "bigint" ||
+    account.address.toLowerCase() === scope.player.toLowerCase()
+  )
+    throw Error(t("代理地址不可用，请核对本局授权"));
+  if (
+    mainBalance === 0n ||
+    (balance < proxyMinimum && mainBalance <= proxyTopUp)
+  )
+    throw Error(fundingHint(gameChain.nativeCurrency.symbol, true));
+  if (balance < proxyMinimum) {
+    const nonce = await chain.getTransactionCount({
+      address: scope.player,
+      blockTag: "pending",
+    });
+    const funding = await proveProxy(
+      scope,
+      account,
+      gameChain.id,
+      nonce,
+      timestamp,
+    );
+    await main.send(account.address, "0x", proxyTopUp, { funding });
+  }
   await consentProxyBurner(scope, account);
+  if (current.burner === zeroAddress) return current;
   await main.send(
     scope.world,
     encodeFunctionData({
@@ -423,25 +503,6 @@ export async function bindProxyBurner(
   return next;
 }
 
-/** 充 Gas 前先确认这一局还能换绑，避免白转一笔。已结束的局合约不允许更换。 */
-export async function checkReplaceable(scope: Scope, delegate: Address) {
-  if ((await readBurner(scope)) === zeroAddress)
-    throw Error(t("请先在本局出生，再更换代理钱包"));
-  await chain
-    .simulateContract({
-      address: scope.world,
-      abi: burnerAbi,
-      functionName: "df__authorizeBurnerFor",
-      args: [scope.player],
-      account: delegate,
-    })
-    .catch((error: unknown) => {
-      if (String(error).includes("GameAlreadyEnded"))
-        throw Error(t("本局已结束，不能再更换代理钱包"));
-      throw error;
-    });
-}
-
 /**
  * 更换本局代理。只要主钱包签名，忘记旧密码也能换。
  * 之后的新局沿用新地址；之前的局不受影响，仍绑定旧地址。
@@ -452,8 +513,7 @@ export async function replaceProxyBurner(
   main: MainSender,
 ) {
   const account = await createReplacement(scope.player, password);
-  await checkReplaceable(scope, account.address);
-  await bindProxyBurner(scope, account, main);
+  await bindProxyBurner(scope, account, main, "replace");
   await adoptReplacement(scope.player, account.address);
   return account;
 }
@@ -475,27 +535,8 @@ export async function prepareExistingProxyForSpawn(
     ? await localAccount(scope, password)
     : await rememberedAccount(scope);
   if (!account) throw Error(t("请输入本地密码"));
-  const current = await grantState(scope, account.address);
-  if (
-    current.burner !== zeroAddress &&
-    current.burner.toLowerCase() !== scope.player.toLowerCase() &&
-    current.burner.toLowerCase() !== account.address.toLowerCase()
-  )
-    throw Error(t("本局 burner 已是其他地址，请先在设置中核对代理"));
-  if (!current.authorized) {
-    if (current.burner === zeroAddress) {
-      // 还没注册，不能 changeBurnerWallet。同意后由注册交易写入 burner。
-      await ensureProxyGas(account, main, current.balance);
-      await consentProxyBurner(scope, account);
-    } else {
-      await bindProxyBurner(scope, account, main);
-    }
-  }
-  const next = {
-    ...scope,
-    account,
-    expires: (await grantState(scope, account.address)).expires,
-  };
+  const { expires } = await bindProxyBurner(scope, account, main, "spawn");
+  const next = { ...scope, account, expires };
   await rememberBrowser(next);
   switchSession(next);
   return account.address;

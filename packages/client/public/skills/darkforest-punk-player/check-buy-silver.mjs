@@ -5,13 +5,13 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 export let CHAIN_ID = 56;
-export let WORLD = "0xfad1cddad97113e4c0335ff5a815955c21b2ddca";
+export let WORLD;
 export let RPC = "https://bsc.publicnode.com";
 export const MULTICALL3 = "0xca11bde05977b3631167028862be2a173976ca11";
 export const MULTICALL3_CODE_HASH =
   "0xd5c15df687b16f2ff992fc8d767b4216323184a2bbc6ee2f9c398c318e770891";
 
-/** 用游戏站点 round.json 覆盖本局链、World 和 RPC。测试仍可沿用上面的默认值。 */
+/** 操作前必须从游戏站点 round.json 绑定本局链、World 和 RPC。 */
 export function bindRound(round) {
   CHAIN_ID = Number(round.chainId);
   WORLD = address(round.world, "World");

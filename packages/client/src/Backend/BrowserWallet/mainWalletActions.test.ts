@@ -45,7 +45,6 @@ const rpc = vi.hoisted(() => ({
 }));
 vi.mock("./tagai", () => ({
   identity: () => ({ address: wallet.player }),
-  localGame: true,
   roundWorld: wallet.world,
 }));
 vi.mock("./spawnSigner", () => ({ openGameSigner: wallet.open }));

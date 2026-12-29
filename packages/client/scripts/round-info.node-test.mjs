@@ -1,21 +1,21 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import {
-  buildRoundInfo,
-  localRoundInfo,
-  productionRoundInfo,
-} from "./round-info.mjs";
+import { bscRoundInfo, buildRoundInfo, localRoundInfo } from "./round-info.mjs";
 
 test("production round.json names the published World and short game path", () => {
-  const info = productionRoundInfo("https://starlinkdf.tagai.fun");
+  const live = { address: "0x" + "b".repeat(40), blockNumber: 123 };
+  const info = bscRoundInfo("https://df.tagai.fun", live, [
+    { ...live, round: 1 },
+  ]);
   assert.equal(info.chainId, 56);
-  assert.equal(info.world, "0xfad1cddad97113e4c0335ff5a815955c21b2ddca");
-  assert.equal(info.gamePath, "/fad1cdda");
-  assert.equal(info.roundUrl, "https://starlinkdf.tagai.fun/round.json");
+  assert.equal(info.world, live.address);
+  assert.equal(info.gamePath, "/bbbbbbbb");
+  assert.deepEqual(info.previousRounds, []);
+  assert.equal(info.roundUrl, "https://df.tagai.fun/round.json");
   assert.equal(
     info.skillUrl,
-    "https://starlinkdf.tagai.fun/skills/darkforest-punk-player/SKILL.md",
+    "https://df.tagai.fun/skills/darkforest-punk-player/SKILL.md",
   );
 });
 
@@ -48,10 +48,31 @@ test("local round.json uses the Vite World instead of worlds.json", () => {
 test("buildRoundInfo rejects a missing World", () => {
   assert.throws(() =>
     buildRoundInfo({
-      origin: "https://starlinkdf.tagai.fun",
+      origin: "https://df.tagai.fun",
       chainId: 56,
       rpc: "https://bsc.publicnode.com",
       world: "",
     }),
   );
+});
+
+test("a new BSC launch stays unavailable until catalog and deployment agree", () => {
+  const origin = "https://df.tagai.fun";
+  const live = { address: "0x" + "b".repeat(40), blockNumber: 123 };
+  assert.deepEqual(bscRoundInfo(origin, undefined, []), {
+    origin,
+    chainId: 56,
+    status: "pending",
+    previousRounds: [],
+  });
+  for (const overrides of [
+    { round: 2 },
+    { blockNumber: 1 },
+    { address: "0x" + "f".repeat(40) },
+  ]) {
+    assert.throws(() =>
+      bscRoundInfo(origin, live, [{ ...live, round: 1, ...overrides }]),
+    );
+  }
+  assert.throws(() => bscRoundInfo(origin, live, []));
 });

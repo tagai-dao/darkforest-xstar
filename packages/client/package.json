@@ -16,8 +16,8 @@
     "lint-fix": "pnpm lint-fix:eslint",
     "lint-fix:eslint": "pnpm lint:eslint --fix",
     "lint:typecheck": "tsc",
-    "deploy:prod": "netlify build && netlify deploy --prod",
-    "deploy:cf": "pnpm build && wrangler pages deploy dist --project-name=starlinkdf --branch=main --commit-dirty=true"
+    "deploy:prod": "node ./scripts/write-round-json.mjs --require-live && netlify build && netlify deploy --prod",
+    "deploy:cf": "node ./scripts/write-round-json.mjs --require-live && pnpm build && wrangler pages deploy dist --project-name=starlinkdf --branch=main --commit-dirty=true"
   },
   "dependencies": {
     "@latticexyz/common": "2.2.23-e1c2958b99c9fe4c7189ab24938e0978ff85a75f",
@@ -42,7 +42,6 @@
     "color": "4.2.3",
     "contracts": "workspace:*",
     "delay": "6.0.0",
-    "email-validator": "2.0.4",
     "ethers": "5.7",
     "fastq": "1.17.1",
     "file-saver": "2.0.5",

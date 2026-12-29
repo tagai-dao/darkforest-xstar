@@ -1,22 +1,24 @@
-import { it, expect, vi, afterEach } from "vitest";
-import { getAddress } from "viem";
+import { getAddress, type Hex } from "viem";
+import { afterEach, expect, it, vi } from "vitest";
+
+import runtime from "../../../../contracts/script/multicall3.bytecode?raw";
 import {
+  adoptReplacement,
   chain,
   createReplacement,
-  adoptReplacement,
+  forgetAgentPair,
+  forgetBrowser,
   listKeys,
+  loadAgentPair,
   loadKey,
   localAccount,
+  rememberAgentPair,
   rememberBrowser,
   rememberedAccount,
   renewUnlock,
   replaceProxyBurner,
-  unlockByAddress,
-  forgetAgentPair,
-  forgetBrowser,
-  loadAgentPair,
-  rememberAgentPair,
   restoreBrowser,
+  unlockByAddress,
 } from "./session";
 
 const records = new Map<string, unknown>();
@@ -58,12 +60,12 @@ function grant(delegate: string, valid = true) {
     number: 12n,
     timestamp: BigInt(expires - 300),
   } as Awaited<ReturnType<typeof chain.getBlock>>);
-  vi.spyOn(chain, "getBalance").mockResolvedValue(0n);
   const burner = valid ? delegate : other;
-  vi.spyOn(chain, "readContract").mockResolvedValue([
-    `${burner}${"00".repeat(12)}`,
-    "0x",
-    "0x",
+  vi.spyOn(chain, "getCode").mockResolvedValue(runtime.trim() as Hex);
+  vi.spyOn(chain, "multicall").mockResolvedValue([
+    [`${burner}${"00".repeat(12)}`, "0x", "0x"],
+    0n,
+    0n,
   ] as never);
 }
 it("remembers a short password unlock per player and clears it in Agent mode", async () => {
@@ -210,9 +212,16 @@ it("resumes an unfinished replacement and never loses a funded key", async () =>
 it("refuses to replace in an ended round before sending any gas", async () => {
   const old = await localAccount(scope, "old", true);
   mockBurners({ [world]: old.address });
-  vi.spyOn(chain, "simulateContract").mockRejectedValue(
-    Error("reverted: GameAlreadyEnded()"),
-  );
+  vi.spyOn(chain, "getCode").mockResolvedValue(runtime.trim() as Hex);
+  vi.spyOn(chain, "multicall").mockResolvedValue([
+    true,
+    ["0x"],
+    ["0x"],
+    ["0x"],
+    ["0x"],
+    0n,
+    0n,
+  ] as never);
   const send = vi.fn();
   await expect(replaceProxyBurner(scope, "new", { send })).rejects.toThrow(
     "本局已结束",

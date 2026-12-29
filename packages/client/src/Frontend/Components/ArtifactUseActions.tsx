@@ -1,7 +1,6 @@
 import { artifactActionKey } from "@backend/BrowserWallet/assetWalletActions";
-import { localGame } from "@backend/BrowserWallet/tagai";
 import { OrderButton, OrderSpinner } from "@frontend/Components/OrderSpinner";
-import { useBrowserMode, useBrowserPending } from "../Utils/useBrowserMode";
+import { useBrowserPending } from "../Utils/useBrowserMode";
 import { isLocatable } from "@df/gamelogic";
 import { getPlanetName } from "@df/procedural";
 import type { Artifact, LocatablePlanet } from "@df/types";
@@ -297,7 +296,6 @@ export function ArtifactUseActions({
   artifact: Artifact;
 }) {
   const uiManager = useUIManager();
-  const direct = useBrowserMode();
   const pending = useBrowserPending();
   const [clock, setClock] = useState(() => readClock(uiManager));
   // 充能和飞行按墙上的秒往前走，每秒读一次当前 tick。
@@ -318,19 +316,14 @@ export function ArtifactUseActions({
     nowTick,
   );
   const choices = artifactUseChoices(artifact).filter(
-    (choice) =>
-      choice.action !== "land" ||
-      destroyOpen ||
-      (!direct && artifact.status !== 5),
+    (choice) => choice.action !== "land" || destroyOpen,
   );
 
   const needsTarget = choices.some((choice) => choice.needsTarget);
   const needsWormholeTarget = choices.some(
     (choice) => choice.dataKind === "wormhole",
   );
-  const targets = needsTarget
-    ? targetPlanets(uiManager, planet, isBomb)
-    : [];
+  const targets = needsTarget ? targetPlanets(uiManager, planet, isBomb) : [];
   const [targetId, setTargetId] = useState<string | undefined>();
   const [pickingOnMap, setPickingOnMap] = useState(false);
   const chosen =
@@ -495,14 +488,12 @@ export function ArtifactUseActions({
             key={`${choice.action}-${choice.dataKind}`}
             name={COPY_TOOLTIP[choice.action]}
             label={
-              direct
-                ? {
-                    charge: t("充能"),
-                    activate: isBomb ? t("发射") : t("激活"),
-                    shutdown: t("关闭"),
-                    land: t("摧毁"),
-                  }[choice.action]
-                : choice.label
+              {
+                charge: t("充能"),
+                activate: isBomb ? t("发射") : t("激活"),
+                shutdown: t("关闭"),
+                land: t("摧毁"),
+              }[choice.action]
             }
             loading={pending === `artifact:${artifact.id}:${choice.action}`}
             icon={<Icon />}
@@ -614,34 +605,20 @@ function WithdrawArtifact({
     <WithdrawRow>
       <OrderButton
         button={ListButton}
-        action={
-          localGame ? artifactActionKey("withdraw", artifact.id) : undefined
-        }
+        action={artifactActionKey("withdraw", artifact.id)}
         type="button"
         disabled={!!reason}
         onClick={() => {
           if (reason || !chain) return;
-          void submitArtifactAction(
-            "withdraw",
-            chain,
-            worldAddress,
-            account,
-            {
-              id: artifact.id,
-              planetId: planet.locationId,
-            },
-            t("取出指令已复制，请发给 Agent 用主钱包执行"),
-          );
+          void submitArtifactAction("withdraw", worldAddress, account, {
+            id: artifact.id,
+            planetId: planet.locationId,
+          });
         }}
       >
         {t("取出")}
       </OrderButton>
-      <span>
-        {reason ||
-          (localGame
-            ? t("在主钱包确认取出")
-            : t("复制指令给 Agent，取回主钱包"))}
-      </span>
+      <span>{reason || t("在主钱包确认取出")}</span>
     </WithdrawRow>
   );
 }

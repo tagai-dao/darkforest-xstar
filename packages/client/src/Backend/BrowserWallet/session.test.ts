@@ -1,17 +1,20 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
 import { getAddress, padHex, zeroAddress } from "viem";
+import { privateKeyToAccount } from "viem/accounts";
+import { bsc } from "viem/chains";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import runtime from "../../../../contracts/script/multicall3.bytecode?raw";
 import {
   chain,
   grantState,
   isProxyPaused,
+  type Session,
   session,
   setProxyPaused,
   subscribe,
   switchSession,
   unlockedSession,
-  type Session,
 } from "./session";
-import { privateKeyToAccount } from "viem/accounts";
 
 const world = getAddress("0x1111111111111111111111111111111111111111");
 const player = getAddress("0x2222222222222222222222222222222222222222");
@@ -37,21 +40,49 @@ describe("browser session authorization", () => {
         number: 987n,
         timestamp: 100n,
       } as Awaited<ReturnType<typeof chain.getBlock>>);
-      vi.spyOn(chain, "getBalance").mockResolvedValue(1n);
+      const multicallAddress = bsc.contracts.multicall3.address;
+      const code = vi
+        .spyOn(chain, "getCode")
+        .mockResolvedValue(runtime.trim() as `0x${string}`);
       const read = vi
-        .spyOn(chain, "readContract")
-        .mockResolvedValue([playerRecord(burner), "0x", "0x"] as never);
+        .spyOn(chain, "multicall")
+        .mockResolvedValue([
+          [playerRecord(burner), "0x", "0x"],
+          1n,
+          2n,
+        ] as never);
       const state = await grantState({ player, world }, device);
       expect(state.authorized).toBe(expected);
       expect(state.burner).toBe(getAddress(burner));
       expect(state.expires).toBe(0);
-      expect(read).toHaveBeenCalledWith(
-        expect.objectContaining({
-          address: world,
-          functionName: "getRecord",
-          args: [playerTable, [padHex(player)]],
-        }),
-      );
+      expect(state.balance).toBe(1n);
+      expect(code).toHaveBeenCalledWith({
+        address: multicallAddress,
+        blockNumber: 987n,
+      });
+      expect(read).toHaveBeenCalledExactlyOnceWith({
+        multicallAddress,
+        blockNumber: 987n,
+        allowFailure: false,
+        batchSize: 0,
+        contracts: [
+          expect.objectContaining({
+            address: world,
+            functionName: "getRecord",
+            args: [playerTable, [padHex(player)]],
+          }),
+          expect.objectContaining({
+            address: multicallAddress,
+            functionName: "getEthBalance",
+            args: [device],
+          }),
+          expect.objectContaining({
+            address: multicallAddress,
+            functionName: "getEthBalance",
+            args: [player],
+          }),
+        ],
+      });
     },
   );
 });

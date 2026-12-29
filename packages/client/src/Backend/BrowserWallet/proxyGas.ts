@@ -1,5 +1,6 @@
 import { t } from "@frontend/i18n/locale";
-import { maxUint256, parseEther, type Address } from "viem";
+import { type Address, maxUint256, parseEther } from "viem";
+
 import { browserAction, waitForAction } from "./history";
 import { beginAction } from "./pending";
 import {
@@ -11,7 +12,8 @@ import {
   unlockByAddress,
   wallet,
 } from "./session";
-import { identity, localGame, roundWorld } from "./tagai";
+import { identity, roundWorld } from "./tagai";
+import { nativeBalance, verifiedMulticall } from "./worldSnapshot";
 
 export function gasTransferValue(text: string) {
   const amount = text.trim();
@@ -23,6 +25,11 @@ export function gasTransferValue(text: string) {
   return value;
 }
 
+function checkMainWallet(player: Address) {
+  if (identity()?.address.toLowerCase() !== player.toLowerCase())
+    throw Error(t("当前 TagAI 主钱包已变化，请重试"));
+}
+
 export async function withdrawProxyGas(
   player: Address,
   delegate: Address,
@@ -32,11 +39,7 @@ export async function withdrawProxyGas(
   const scope = { player, world: roundWorld };
   const expectedPlayer = player.toLowerCase();
   const expectedDelegate = delegate.toLowerCase();
-  const checkPlayer = () => {
-    if (!localGame || identity()?.address.toLowerCase() !== expectedPlayer)
-      throw Error(t("当前 TagAI 主钱包已变化，请重试"));
-  };
-  checkPlayer();
+  checkMainWallet(player);
   if (isProxyPaused()) throw Error(t("请先恢复使用代理再提现 Gas"));
   if (value <= 0n || value > maxUint256 || expectedDelegate === expectedPlayer)
     throw Error(t("提现金额或代理地址无效"));
@@ -44,7 +47,7 @@ export async function withdrawProxyGas(
   if (!release) throw Error(t("上一笔操作确认后请重试"));
   try {
     if ((await chain.getChainId()) !== chain.chain.id)
-      throw Error(t("本地测试链不匹配"));
+      throw Error(t("游戏链不匹配"));
     const current = session();
     const active = current && matches(scope, current) ? current : undefined;
     const account = active?.account ?? (await localAccount(scope, password));
@@ -64,7 +67,7 @@ export async function withdrawProxyGas(
     } as const;
     const gas = await chain.estimateGas({ ...transfer, blockTag: "pending" });
     if (balance < value + gas * gasPrice) throw Error(insufficient);
-    checkPlayer();
+    checkMainWallet(player);
     if (active && session() !== active)
       throw Error(t("代理钱包已变化，请重试"));
 
@@ -94,12 +97,17 @@ export async function drainProxyGas(
   delegate: Address,
   password: string,
 ) {
+  checkMainWallet(player);
+  if (delegate.toLowerCase() === player.toLowerCase())
+    throw Error(t("提现金额或代理地址无效"));
   const release = beginAction("withdraw-gas");
   if (!release) throw Error(t("上一笔操作确认后请重试"));
   try {
     if ((await chain.getChainId()) !== chain.chain.id)
-      throw Error(t("本地测试链不匹配"));
+      throw Error(t("游戏链不匹配"));
     const account = await unlockByAddress(player, delegate, password);
+    if (account.address.toLowerCase() !== delegate.toLowerCase())
+      throw Error(t("代理钱包地址已变化，请重试"));
     const [balance, gasPrice, gas] = await Promise.all([
       chain.getBalance({ address: account.address, blockTag: "pending" }),
       chain.getGasPrice(),
@@ -107,6 +115,7 @@ export async function drainProxyGas(
     ]);
     const value = balance - gas * gasPrice;
     if (value <= 0n) throw Error(t("余额不足以支付转账手续费"));
+    checkMainWallet(player);
     const hash = await wallet.sendTransaction({
       account,
       to: player,
@@ -125,4 +134,28 @@ export async function drainProxyGas(
   } finally {
     release();
   }
+}
+
+export async function proxyBalances(addresses: Address[]) {
+  if (!addresses.length) return [];
+  if ((await chain.getChainId()) !== chain.chain.id)
+    throw Error(t("游戏链不匹配"));
+  const fixed = await verifiedMulticall(
+    chain,
+    await chain.getBlockNumber({ cacheTime: 0 }),
+  );
+  const balances: { delegate: Address; balance: bigint }[] = [];
+  for (let start = 0; start < addresses.length; start += 64) {
+    const delegates = addresses.slice(start, start + 64);
+    const rows = await chain.multicall({
+      ...fixed,
+      contracts: delegates.map(nativeBalance),
+    });
+    delegates.forEach((delegate, index) => {
+      const balance = rows[index];
+      if (typeof balance !== "bigint") throw Error(t("暂时无法读取"));
+      balances.push({ delegate, balance });
+    });
+  }
+  return balances;
 }

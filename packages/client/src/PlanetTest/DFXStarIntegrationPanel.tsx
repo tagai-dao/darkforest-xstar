@@ -2,9 +2,11 @@ import { formatWholeToken } from "@df/gamelogic";
 import { useComponentValue } from "@latticexyz/react";
 import { singletonEntity } from "@latticexyz/store-sync/recs";
 import { useMUD } from "@mud/MUDContext";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { type Address, isAddress, parseAbi, zeroAddress } from "viem";
-import { usePublicClient, useWalletClient } from "wagmi";
+import { useWalletClient } from "wagmi";
+
+import { readIntegration } from "./adminReads";
 
 const DFXSTAR_FACTORY_ABI = parseAbi([
   "function addAdmin(address _admin) external",
@@ -50,10 +52,9 @@ const normalizeAddress = (value: string): Address => {
 
 export const DFXStarIntegrationPanel = () => {
   const {
-    network: { worldContract },
+    network: { worldContract, publicClient },
     components: { DFXStarConfig },
   } = useMUD();
-  const publicClient = usePublicClient();
   const { data: walletClient } = useWalletClient();
 
   const onChainConfig = useComponentValue(DFXStarConfig, singletonEntity);
@@ -99,7 +100,9 @@ export const DFXStarIntegrationPanel = () => {
     setWorldAddress(configuredWorld?.address ?? "");
   }, [configuredWorld?.address]);
 
+  const revision = useRef(0);
   const refreshReads = async () => {
+    const request = ++revision.current;
     if (!publicClient) return;
     try {
       const pool = scoreStakingPool
@@ -111,93 +114,43 @@ export const DFXStarIntegrationPanel = () => {
       const world = worldAddress ? normalizeAddress(worldAddress) : zeroAddress;
       const token = paymentToken ? normalizeAddress(paymentToken) : zeroAddress;
 
-      // Pool global state
-      if (pool !== zeroAddress) {
-        const staked = await publicClient.readContract({
-          address: pool,
-          abi: POOL_ABI,
-          functionName: "getTotalStakedAmount",
-        });
-        setTotalStaked(staked);
-      } else {
-        setTotalStaked(null);
-      }
-
-      // Factory admin check
-      if (factory !== zeroAddress && world !== zeroAddress) {
-        const isAdmin = await publicClient.readContract({
-          address: factory,
-          abi: DFXSTAR_FACTORY_ABI,
-          functionName: "isAdmin",
-          args: [world],
-        });
-        setWorldIsAdmin(isAdmin);
-      } else {
-        setWorldIsAdmin(null);
-      }
-
-      // Token info
-      if (token !== zeroAddress) {
-        const [symbol, balance] = await Promise.all([
-          publicClient.readContract({
-            address: token,
-            abi: ERC20_ABI,
-            functionName: "symbol",
-          }),
-          walletClient?.account
-            ? publicClient.readContract({
-                address: token,
-                abi: ERC20_ABI,
-                functionName: "balanceOf",
-                args: [walletClient.account.address],
-              })
-            : Promise.resolve(null),
-        ]);
-        setTokenSymbol(symbol);
-        setTokenBalance(balance);
-      }
-
-      // User staking state
-      if (pool !== zeroAddress && walletClient?.account) {
-        const userAddr = walletClient.account.address;
-        const [staked, extRewards, communityRewards] = await Promise.all([
-          publicClient.readContract({
-            address: pool,
-            abi: POOL_ABI,
-            functionName: "getUserStakedAmount",
-            args: [userAddr],
-          }),
-          publicClient.readContract({
-            address: pool,
-            abi: POOL_ABI,
-            functionName: "getPendingExternalRewards",
-            args: [userAddr],
-          }),
-          publicClient.readContract({
-            address: pool,
-            abi: POOL_ABI,
-            functionName: "getPendingCommunityRewards",
-            args: [userAddr],
-          }),
-        ]);
-        setUserStaked(staked);
-        setPendingExternal(extRewards);
-        setPendingCommunity(communityRewards);
-      } else {
-        setUserStaked(null);
-        setPendingExternal(null);
-        setPendingCommunity(null);
-      }
-
+      const snapshot = await readIntegration(
+        publicClient,
+        pool,
+        factory,
+        world,
+        token,
+        walletClient?.account.address,
+      );
+      if (request !== revision.current) return;
+      setTotalStaked(snapshot.total);
+      setWorldIsAdmin(snapshot.admin);
+      setTokenSymbol(snapshot.symbol);
+      setTokenBalance(snapshot.balance);
+      setUserStaked(snapshot.staked);
+      setPendingExternal(snapshot.external);
+      setPendingCommunity(snapshot.community);
       setStatus("Read state refreshed.");
     } catch (error) {
+      if (request !== revision.current) return;
+      setTotalStaked(null);
+      setWorldIsAdmin(null);
+      setTokenSymbol("");
+      setTokenBalance(null);
+      setUserStaked(null);
+      setPendingExternal(null);
+      setPendingCommunity(null);
       setStatus(`Read failed: ${(error as Error).message}`);
     }
   };
 
   useEffect(() => {
-    refreshReads().catch(() => undefined);
+    void refreshReads();
+    return () => {
+      revision.current++;
+    };
   }, [
+    walletClient?.account.address,
     scoreStakingPool,
     stakingFactory,
     worldAddress,

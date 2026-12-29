@@ -11,7 +11,7 @@ export type QueuedGameAction = {
   id: string;
   time: string;
   action: string;
-  status: "queued" | "preparing";
+  status: "queued" | "preparing" | "submitting";
   from?: string;
   to?: string;
   amount?: string;
@@ -28,6 +28,7 @@ export type QueueItem = QueuedGameAction & {
   pendingKey: string;
   cancelled: boolean;
   sent: boolean;
+  detached: boolean;
 };
 
 const queuedCalls = new Set([
@@ -71,7 +72,7 @@ export function subscribeOrderQueue(listener: () => void) {
 
 function refreshSnapshot() {
   snapshot = items
-    .filter((item) => !item.cancelled && !item.sent)
+    .filter((item) => !item.detached && !item.cancelled && !item.sent)
     .map(
       ({
         id,
@@ -119,17 +120,32 @@ export function setQueuedOrderRunner(next: (item: QueueItem) => Promise<void>) {
 export function cancelQueuedAction(id: string) {
   const item = items.find((entry) => entry.id === id);
   // 已经广播的交易不能从队列里撤回。准备中但尚未发出的操作仍可取消。
-  if (!item || item.cancelled || item.sent) return false;
+  if (!item || item.detached || item.cancelled || item.sent) return false;
   if (item.status !== "queued" && item.status !== "preparing") return false;
   item.cancelled = true;
   notify();
   return true;
 }
 
-export function markQueueBroadcast() {
-  const item = items[0];
-  if (!item || item.status !== "preparing" || item.sent) return;
+// Once a request reaches a wallet it may already be signed. Cancellation must
+// stop at the handoff, even before the wallet returns a transaction hash.
+export function markQueueSubmitting(item: QueueItem) {
+  if (item !== items[0] || item.detached || item.cancelled)
+    throw Error(t("操作已取消"));
+  item.status = "submitting";
+  notify();
+}
+
+export function markQueueBroadcast(item: QueueItem) {
+  if (item !== items[0] || item.sent) return;
   item.sent = true;
+  notify();
+}
+
+// Keep the in-flight transaction and its receipt lock. Discard the rest of
+// this UI's queue, including the next leg of a multi-step action.
+export function detachQueuedOrders(ui: GameUIManager) {
+  for (const item of items) if (item.ui === ui) item.detached = true;
   notify();
 }
 
@@ -153,6 +169,7 @@ export function enqueueGameOrder(
     intent,
     cancelled: false,
     sent: false,
+    detached: false,
   };
   items.push(item);
   notify();
@@ -161,8 +178,8 @@ export function enqueueGameOrder(
 }
 
 export function resetOrderQueue() {
+  for (const item of items) item.detached = true;
   items.length = 0;
-  pumping = false;
   notify();
 }
 
@@ -176,10 +193,10 @@ async function pump() {
   try {
     while (items.length) {
       const item = items[0];
-      if (item.cancelled) {
+      if (item.cancelled || item.detached) {
         items.shift();
         notify();
-        announceCancel();
+        if (!item.detached) announceCancel();
         continue;
       }
       // 出生、授权等非队列操作占用锁时，游戏队列先等着。
@@ -193,25 +210,31 @@ async function pump() {
         if (!runner) throw Error(t("请交给 Agent 操作"));
         await runner(item);
       } catch (error) {
-        if (item.cancelled) {
+        if (item.detached) {
+          // The user has already left this game.
+        } else if (item.cancelled) {
           announceCancel();
-        } else if (pendingAction()) {
+        } else if (
+          pendingAction() &&
+          item.status === "preparing" &&
+          !item.sent
+        ) {
           // 锁被别的操作抢走时，把这一笔放回队首再等。
           item.status = "queued";
           notify();
           continue;
         } else {
-          announce(describeOrderError(error));
+          announce(
+            describeOrderError(
+              error instanceof Error ? error : Error(String(error)),
+            ),
+          );
         }
       }
-      items.shift();
+      if (items[0] === item) items.shift();
       notify();
     }
   } finally {
     pumping = false;
   }
-}
-
-export function currentQueueItem() {
-  return items[0];
 }

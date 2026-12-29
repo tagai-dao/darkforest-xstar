@@ -25,18 +25,22 @@ export const getChain = (chainId: number) => {
 };
 
 export function getNetworkConfig() {
-  const params = new URLSearchParams(window.location.search);
+  const production = window.location.origin === "https://df.tagai.fun";
+  const params = new URLSearchParams(production ? "" : window.location.search);
 
   const chainId = Number(
-    params.get("chainId") || import.meta.env.VITE_CHAIN_ID || 31337,
+    production
+      ? 56
+      : params.get("chainId") || import.meta.env.VITE_CHAIN_ID || 31337,
   );
 
   const chain = getChain(chainId);
   const world = getWorldFromChainId(chain.id);
-  const liveAddress =
-    import.meta.env.VITE_LOCAL_WORLD ||
-    params.get("worldAddress") ||
-    world?.address;
+  const liveAddress = production
+    ? world?.address
+    : import.meta.env.VITE_LOCAL_WORLD ||
+      params.get("worldAddress") ||
+      world?.address;
   if (!liveAddress) {
     throw new Error(
       `No world address found for chain ${chainId}. Did you run \`mud deploy\`?`,
@@ -47,7 +51,7 @@ export function getNetworkConfig() {
    * 主页进入当前局。路径里如果是已知旧局，就按那一局的 World 和起始块同步，
    * 方便取出 NFT、领奖等收尾操作。
    */
-  const localInitialBlock = import.meta.env.VITE_LOCAL_WORLD
+  const localInitialBlock = !production && import.meta.env.VITE_LOCAL_WORLD
     ? import.meta.env.VITE_LOCAL_INITIAL_BLOCK
     : undefined;
   const liveBlock =

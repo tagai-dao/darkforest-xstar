@@ -9,15 +9,15 @@ import {
 import { foundry } from "viem/chains";
 import { getNetworkConfig } from "@mud/getNetworkConfig";
 import { chain } from "./session";
+import { webLoginParams } from "./webLogin";
 
-export const localGame =
-  import.meta.env.VITE_TAGAI_LOCAL === "true" &&
-  location.hostname === "127.0.0.1";
+export const localTestChain =
+  chain.chain.id === foundry.id && location.hostname === "127.0.0.1";
 // 跟当前页面选中的局走，旧局收尾时签名和存档也用那一局的 World。
 export const roundWorld = getNetworkConfig().worldAddress as Address;
 export function runLocalGameClock() {
   const rpc = import.meta.env.VITE_DEFAULT_RPC;
-  if (!localGame || !/^http:\/\/127\.0\.0\.1:\d+$/.test(rpc)) return;
+  if (!localTestChain || !/^http:\/\/127\.0\.0\.1:\d+$/.test(rpc)) return;
   const node = createTestClient({
     chain: foundry,
     mode: "anvil",
@@ -58,8 +58,13 @@ export function runLocalGameClock() {
   };
 }
 export function identity() {
-  if (!localGame) return;
-  const saved = JSON.parse(sessionStorage.getItem("df.tagai") || "null");
+  if (typeof sessionStorage === "undefined") return;
+  let saved;
+  try {
+    saved = JSON.parse(sessionStorage.getItem("df.tagai") || "null");
+  } catch {
+    return;
+  }
   if (
     saved?.expiresAt > Date.now() &&
     isAddress(saved.address) &&
@@ -103,11 +108,16 @@ export async function refreshTagAIProfile(address: Address) {
   sessionStorage.setItem("df.tagai", JSON.stringify(next));
 }
 
-export async function login() {
+async function localLoginParams() {
   const response = await fetch("/df-auth/start", { method: "POST" });
   if (!response.ok) throw Error(t("无法启动 TagAI 登录"));
   const params = await response.json();
   sessionStorage.setItem("df.login", params.studio_state);
+  return params;
+}
+
+export async function login() {
+  const params = localTestChain ? await localLoginParams() : webLoginParams();
   const loginUrl = new URL("https://tagai.fun/bsc/account/login");
   loginUrl.search = new URLSearchParams(params).toString();
   location.assign(loginUrl.href);

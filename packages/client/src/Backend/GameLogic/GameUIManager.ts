@@ -1,3 +1,4 @@
+import { detachQueuedOrders } from "../BrowserWallet/orderQueue";
 import { submitBrowserOrder } from "../BrowserWallet/orders";
 import { EMPTY_ADDRESS } from "@df/constants";
 import type { Monomitter } from "@df/events";
@@ -358,6 +359,7 @@ export class GameUIManager extends EventEmitter {
   }
 
   public destroy(): void {
+    detachQueuedOrders(this);
     this.wormholeTargetPick?.finish();
     const uiEmitter = UIEmitter.getInstance();
 
@@ -1144,20 +1146,7 @@ export class GameUIManager extends EventEmitter {
             mirrorY: hashConfig.perlinMirrorY,
             entryFeeWei: this.gameManager.getTransactionFee(),
           });
-          if (!submitBrowserOrder(this, orderText, `move:${from.locationId}`)) {
-            this.terminal.current?.printShellLn(orderText);
-            this.playClickSound();
-            void copyText(orderText).then((copied) => {
-              uiEmitter.emit(UIEmitterEvent.MoveOrderCopied, {
-                text: orderText,
-                copied,
-                kind: "move",
-                label: artifact
-                  ? t("已复制运送单，直接粘贴给 agent")
-                  : undefined,
-              });
-            });
-          }
+          submitBrowserOrder(this, orderText, `move:${from.locationId}`);
         }
 
         if (

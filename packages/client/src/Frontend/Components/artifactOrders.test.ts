@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from "vitest";
 import { artifactOrder, positionOf, settledRows } from "./artifactOrders";
 
 vi.mock("@backend/BrowserWallet/tagai", () => ({
-  localGame: false,
   identity: () => undefined,
 }));
 

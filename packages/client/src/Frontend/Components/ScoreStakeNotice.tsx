@@ -1,4 +1,3 @@
-import { localGame } from "@backend/BrowserWallet/tagai";
 import { LocalStake } from "./LocalStake";
 import { t } from "@frontend/i18n/locale";
 import { useComponentValue } from "@latticexyz/react";
@@ -8,7 +7,6 @@ import { useEffect, useState } from "react";
 import { type Address, zeroAddress } from "viem";
 
 import styled from "styled-components";
-import { copyWithNotice } from "../Utils/copyNotice";
 import { useUIManager } from "../Utils/AppHooks";
 
 import { readNftAction } from "./nftAction";
@@ -84,15 +82,6 @@ export function ScoreStakeNotice() {
   if (status.action === "staked") return null;
   const action = status.action;
 
-  const copy = () => {
-    const chainId = publicClient.chain.id;
-    const scope = `仅使用主账号 ${player}，禁止使用浏览器会话钱包。核对链 ID ${chainId}、World ${worldAddress}、NFT 保管合约 ${locker} 及本局 NFT，确认本局未结束且尚未质押。环境或签名地址不符则停止。`;
-    const task =
-      action === "buy"
-        ? "若主账号已持有本局 NFT 则停止购买。按 darkforest-punk-player 技能预览购买一枚本局 NFT。Binance Agent Wallet 优先 mint，不符合条件或售罄时再查 Nutbox AMM，其他钱包只查 AMM。列出总价、授权对象和收款地址，等我确认后再购买，不要质押。"
-        : "只使用主账号已有的本局 NFT，预览质押一枚。列出可选 Token ID、授权对象和费用，默认传当前游戏玩家的主钱包地址，说明可随时取回。等我确认具体 Token ID后再授权并质押，不要购买。";
-    void copyWithNotice(scope + task, t("命令已复制，请交给主钱包执行"));
-  };
   return (
     <Notice>
       <span role="status">
@@ -101,23 +90,17 @@ export function ScoreStakeNotice() {
         )}
       </span>
       <div>
-        {localGame ? (
-          token && token !== zeroAddress ? (
-            <LocalStake
-              player={player}
-              locker={locker}
-              token={token}
-              staked={null}
-              purchase={action === "buy"}
-              refresh={() => {}}
-            />
-          ) : (
-            <small>{t("链上 DFXStar 配置未完成")}</small>
-          )
+        {token && token !== zeroAddress ? (
+          <LocalStake
+            player={player}
+            locker={locker}
+            token={token}
+            staked={null}
+            purchase={action === "buy"}
+            refresh={() => {}}
+          />
         ) : (
-          <button type="button" onClick={copy}>
-            {action === "buy" ? t("购买 NFT") : t("质押 NFT")}
-          </button>
+          <small>{t("链上 DFXStar 配置未完成")}</small>
         )}
       </div>
     </Notice>

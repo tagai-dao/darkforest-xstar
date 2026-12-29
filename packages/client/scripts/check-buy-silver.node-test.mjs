@@ -2,11 +2,19 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+
 import {
+  bindRound,
   MULTICALL3,
-  WORLD,
   verifyBuySilverOrder,
+  WORLD,
 } from "../../../skills/darkforest-punk-player/check-buy-silver.mjs";
+
+bindRound({
+  chainId: 56,
+  world: "0x" + "a".repeat(40),
+  rpc: "https://example.invalid",
+});
 
 const BYTECODE = readFileSync(
   new URL("../../contracts/script/multicall3.bytecode", import.meta.url),

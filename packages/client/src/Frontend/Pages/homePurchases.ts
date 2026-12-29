@@ -1,14 +1,11 @@
-import { t } from "@frontend/i18n/locale";
 import {
   type Address,
-  encodeAbiParameters,
   decodeAbiParameters,
-  formatEther,
+  encodeAbiParameters,
   encodeFunctionData,
   type Hex,
   isAddressEqual,
   keccak256,
-  maxUint256,
   parseAbi,
   parseAbiParameters,
   parseEther,
@@ -17,10 +14,6 @@ import {
   zeroHash,
 } from "viem";
 
-import { skillEntryPath } from "./skillPack";
-
-const TAGCLAW_SKILL =
-  "https://github.com/tagai-dao/TagClaw-Website/tree/main/public/skills/tagclaw-onchain";
 const PUMP_V14: Address = "0xcd4e721Fc418f4D723C04c71e8d8EcCb75C3CD34";
 const AIPRO = "0xfA81C13f979f0dff4A40B68c4aba147fA0723333";
 const PUMP_V15 = "0x97f35B4631F4FFBF8050B17fAd6579D6F60A289D";
@@ -111,13 +104,6 @@ const swapSourceParams = parseAbiParameters(
 const swapAbi = parseAbi([
   "function quoteBuy(address token, uint8 sourceType, bytes sourceData, uint256 amount) returns (uint256)",
 ]);
-
-export function parsePurchaseAmount(value: string): bigint | undefined {
-  const text = value.trim();
-  if (!/^(?:\d{1,78}(?:\.\d{0,18})?|\.\d{1,18})$/.test(text)) return undefined;
-  const wei = parseEther(text);
-  return wei > 0n && wei <= maxUint256 ? wei : undefined;
-}
 
 /** TagClaw's curve or AgentSwap quote for the current game token on BSC. */
 export async function quoteHomeTokenBuy(
@@ -289,52 +275,4 @@ export async function quoteHomeTokenBuy(
     ],
   });
   return { out, decimals };
-}
-
-export function tokenPurchaseInstructions(
-  token: Address,
-  amount: bigint,
-  ordinary = false,
-) {
-  return [
-    ordinary
-      ? t(
-          "请用我授权的普通 BSC 钱包以 {0} BNB 购买游戏代币。运行游戏 Skill 的 direct-buy.mjs，已上市时使用官方池，内盘仅 AIPRO 可走指定 Uniswap V4 池。",
-          formatEther(amount),
-        )
-      : t(
-          "请用我已登录的 Binance Agentic Wallet 在 BNB Smart Chain（56）上，用 {0} BNB 购买 Dark Forest Punk 的游戏代币。",
-          formatEther(amount),
-        ),
-    t("代币合约：{0}", token),
-    ...(ordinary
-      ? []
-      : [
-          t(
-            "请按 TagClaw 链上交易说明确认市场并获取最新报价：{0}",
-            TAGCLAW_SKILL,
-          ),
-        ]),
-    t("先展示预计到账、最少到账、费用与交易预览，等我明确确认后再提交。"),
-  ].join("\n");
-}
-
-export function nftPurchaseInstructions(
-  site: string,
-  world: string,
-  nft: Address,
-  paymentToken: Address | undefined,
-) {
-  return [
-    t(
-      "请在 BSC 上获取一枚游戏 NFT。Binance Agent Wallet 优先铸造 1 枚，无法铸造或其他钱包则查询 Nutbox NFT AMM。",
-    ),
-    t("游戏说明：{0}", new URL(skillEntryPath, site).href),
-    t("世界合约：{0}", world),
-    t("当前 Game Pass NFT 合约：{0}", nft),
-    ...(paymentToken ? [t("游戏支付代币：{0}", paymentToken)] : []),
-    t(
-      "请运行游戏 Skill 的 nft-plan.mjs，核对 NFT、库存和报价，等我明确确认后再执行购买。质押需另行确认。",
-    ),
-  ].join("\n");
 }

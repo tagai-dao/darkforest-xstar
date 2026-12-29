@@ -180,6 +180,7 @@ vi.mock("../BrowserWallet/tagai", () => ({
 }));
 vi.mock("../BrowserWallet/session", () => ({
   chain: {
+    chain: { id: 31337 },
     getChainId: async () => 31337,
     getCode: async () => code,
     getBlockNumber: async () => 123n,

@@ -1,7 +1,8 @@
-import { beforeEach, expect, it, vi } from "vitest";
 import { parseEther, zeroHash } from "viem";
+import { beforeEach, expect, it, vi } from "vitest";
+
 import { beginAction, pendingAction } from "./pending";
-import { gasTransferValue, withdrawProxyGas } from "./proxyGas";
+import { drainProxyGas, gasTransferValue, withdrawProxyGas } from "./proxyGas";
 
 const setup = vi.hoisted(() => ({
   player: "0x1111111111111111111111111111111111111111" as const,
@@ -22,7 +23,6 @@ const setup = vi.hoisted(() => ({
 vi.mock("./tagai", () => ({
   identity: setup.identity,
   roundWorld: setup.world,
-  localGame: true,
 }));
 vi.mock("./session", () => ({
   chain: {
@@ -35,6 +35,7 @@ vi.mock("./session", () => ({
   },
   wallet: { sendTransaction: setup.send },
   localAccount: setup.localAccount,
+  unlockByAddress: setup.localAccount,
   session: setup.session,
   isProxyPaused: setup.isProxyPaused,
   matches: (
@@ -145,9 +146,38 @@ it("accepts exact decimal amounts and rejects zero or more than 18 decimals", ()
 it("does not spend proxy gas while proxy signing is paused", async () => {
   setup.isProxyPaused.mockReturnValue(true);
   await expect(
-    withdrawProxyGas(setup.player, setup.account.address, value, "local password"),
+    withdrawProxyGas(
+      setup.player,
+      setup.account.address,
+      value,
+      "local password",
+    ),
   ).rejects.toThrow("请先恢复使用代理");
   expect(setup.localAccount).not.toHaveBeenCalled();
+  expect(setup.send).not.toHaveBeenCalled();
+  expect(pendingAction()).toBeUndefined();
+});
+
+it("returns the balance less gas only to the same main wallet, including after settlement", async () => {
+  await drainProxyGas(setup.player, setup.account.address, "pass");
+  expect(setup.send).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      account: setup.account,
+      to: setup.player,
+      value: value + 8000n,
+      gas: 21000n,
+      gasPrice: 2n,
+    }),
+  );
+  expect(setup.receipt).toHaveBeenCalledWith({ hash: zeroHash });
+});
+it("aborts settlement withdrawals on an account change during local unlock", async () => {
+  setup.identity
+    .mockReturnValueOnce({ address: setup.player })
+    .mockReturnValue({ address: setup.world });
+  await expect(
+    drainProxyGas(setup.player, setup.account.address, "pass"),
+  ).rejects.toThrow("主钱包已变化");
   expect(setup.send).not.toHaveBeenCalled();
   expect(pendingAction()).toBeUndefined();
 });

@@ -15,7 +15,7 @@ import {
 import { bsc } from "viem/chains";
 import { expect, it, vi } from "vitest";
 
-import { readRewardClaimQuote } from "./claimRewardOrder";
+import { readRewardClaimQuote, sendRewardClaim } from "./claimRewardOrder";
 
 const ACCOUNT = "0x1111111111111111111111111111111111111111";
 const WORLD = "0x2222222222222222222222222222222222222222";
@@ -253,5 +253,33 @@ it.each([
       "eth_call",
       "eth_call",
     ]);
+  },
+);
+
+it.each(["game", "community"] as const)(
+  "uses the verified %s destination, arguments and fee for settlement",
+  async (kind) => {
+    const { client } = claimClient({});
+    const quote = await readRewardClaimQuote(client, {
+      kind,
+      account: ACCOUNT,
+      worldAddress: WORLD,
+    });
+    const send = vi.fn().mockResolvedValue(zeroHash);
+    await sendRewardClaim({ send }, kind, quote);
+    const [to, data, value] = send.mock.calls[0];
+    expect(to).toBe(kind === "game" ? POOL : COMMUNITY);
+    expect(value).toBe(quote.valueWei);
+    const call = decodeFunctionData({
+      abi: parseAbi([
+        "function claimExternalRewards() payable",
+        "function withdrawPoolsRewards(address[]) payable",
+      ]),
+      data,
+    });
+    expect(call.functionName).toBe(
+      kind === "game" ? "claimExternalRewards" : "withdrawPoolsRewards",
+    );
+    expect(call.args ?? []).toEqual(kind === "game" ? [] : [[POOL]]);
   },
 );

@@ -20,13 +20,13 @@ export function RoundMenu() {
 
   useEffect(() => {
     let active = true;
-    void fetchHomeRounds(chainId).then((list) => {
+    void fetchHomeRounds(chainId, selected).then((list) => {
       if (active) setRounds(list?.rounds ?? []);
     });
     return () => {
       active = false;
     };
-  }, [chainId]);
+  }, [chainId, selected]);
 
   useEffect(() => {
     if (!open) return;

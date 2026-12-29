@@ -137,7 +137,7 @@ import path from "node:path";
 
 const PHASE = process.argv[2]; // reveal | voyages
 const WALLET = "<wallet folder>";
-const origin = process.env.DF_GAME_ORIGIN || "https://starlinkdf.tagai.fun";
+const origin = process.env.DF_GAME_ORIGIN || "https://df.tagai.fun";
 const ROUND = await fetch(new URL("/round.json", origin)).then((r) => r.json());
 const RPC = ROUND.rpc;
 const WORLD = ROUND.world;

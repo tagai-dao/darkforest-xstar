@@ -253,6 +253,21 @@ const Empty = styled.p`
   color: #a0b3cb;
 `;
 
+const actionStatus = {
+  queued: t("排队中"),
+  preparing: t("准备中"),
+  submitting: t("提交中…"),
+  pending: t("等待确认"),
+  success: t("已确认"),
+  reverted: t("交易失败"),
+};
+const sourceLabels = {
+  browser: t("浏览器"),
+  tagai: "TagAI",
+  agent: "Agent",
+  proxy: t("代理签名"),
+};
+
 const actionTypes = new Map<string, [string, keyof typeof actionTone]>([
   ["revoke", [t("撤销授权"), "neutral"]],
   ["spawn", [t("出生"), "navigation"]],
@@ -377,7 +392,9 @@ export function ActionHistory({
     () => mergeActions(agent, local && local.key === key ? local.rows : []),
     [agent, key, local],
   );
-  const actions = useMemo(
+  const actions = useMemo<
+    (ActionRecord | BrowserAction | (ActionRecord & QueuedGameAction))[]
+  >(
     () => [
       ...history,
       ...queued.map((row) => ({ ...row, source: "browser" as const })),
@@ -398,12 +415,9 @@ export function ActionHistory({
     const route = [location(row.from), location(row.to)]
       .filter(Boolean)
       .join(" → ");
-    const unit =
-      row.material === undefined
-        ? t("能量")
-        : row.material === 0
-          ? t("银")
-          : materialNames[row.material];
+    let unit = t("能量");
+    if (row.material !== undefined)
+      unit = row.material === 0 ? t("银") : materialNames[row.material];
     const amount =
       row.amount && /^\d+$/.test(row.amount)
         ? formatUnits(BigInt(row.amount), 3) +
@@ -487,27 +501,12 @@ export function ActionHistory({
             const [label, tone] =
               actionTypes.get(action.action) ??
               ([action.action, "neutral"] as const);
-            const queuedRow =
-              "status" in action &&
-              (action.status === "queued" || action.status === "preparing")
-                ? (action as QueuedGameAction)
-                : undefined;
+            const queuedRow = "id" in action ? action : undefined;
             const browser =
-              "status" in action && !queuedRow
-                ? (action as BrowserAction)
-                : undefined;
+              "status" in action && !("id" in action) ? action : undefined;
             const source = action.source ?? (browser ? undefined : "agent");
-            const sourceLabel =
-              source === "browser"
-                ? t("浏览器")
-                : source === "tagai" ||
-                    (!source && browser?.legacySigner === "tagai")
-                  ? "TagAI"
-                  : source === "agent"
-                    ? "Agent"
-                    : browser?.legacySigner === "proxy"
-                      ? t("代理签名")
-                      : undefined;
+            const signer = source ?? browser?.legacySigner;
+            const sourceLabel = signer ? sourceLabels[signer] : undefined;
             let detail = action.detail ?? "";
             if (queuedRow) detail = describe(queuedRow);
             else if (browser) detail = describe(browser);
@@ -537,17 +536,15 @@ export function ActionHistory({
                   </ActionType>
                   {queuedRow && (
                     <>
-                      <QueueState>
-                        {queuedRow.status === "preparing"
-                          ? t("准备中")
-                          : t("排队中")}
-                      </QueueState>
-                      <CancelQueued
-                        type="button"
-                        onClick={() => cancelQueuedAction(queuedRow.id)}
-                      >
-                        {t("取消")}
-                      </CancelQueued>
+                      <QueueState>{actionStatus[queuedRow.status]}</QueueState>
+                      {queuedRow.status !== "submitting" && (
+                        <CancelQueued
+                          type="button"
+                          onClick={() => cancelQueuedAction(queuedRow.id)}
+                        >
+                          {t("取消")}
+                        </CancelQueued>
+                      )}
                     </>
                   )}
                   {browser && (
@@ -558,11 +555,7 @@ export function ActionHistory({
                       rel="noopener noreferrer"
                       data-state={browser.status}
                     >
-                      {browser.status === "success"
-                        ? t("已确认")
-                        : browser.status === "pending"
-                          ? t("等待确认")
-                          : t("交易失败")}
+                      {actionStatus[browser.status]}
                     </TxLink>
                   )}
                   {action.strategy && <Strategy>{action.strategy}</Strategy>}

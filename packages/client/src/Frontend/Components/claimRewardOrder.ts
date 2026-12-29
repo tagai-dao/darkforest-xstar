@@ -1,7 +1,9 @@
+import type { GameSigner } from "@backend/BrowserWallet/spawnSigner";
 import { t } from "@frontend/i18n/locale";
 import { resourceToHex } from "@latticexyz/common";
 import {
   type Address,
+  encodeFunctionData,
   getAddress,
   isAddress,
   isAddressEqual,
@@ -169,4 +171,29 @@ function requireAddress(address: string | undefined, message: string): Address {
   )
     throw new RewardClaimQuoteError(message);
   return getAddress(address);
+}
+
+export function sendRewardClaim(
+  signer: Pick<GameSigner, "send">,
+  kind: RewardClaimKind,
+  quote: Awaited<ReturnType<typeof readRewardClaimQuote>>,
+) {
+  if (kind === "game")
+    return signer.send(
+      quote.pool,
+      encodeFunctionData({
+        abi: parseAbi(["function claimExternalRewards() payable"]),
+        functionName: "claimExternalRewards",
+      }),
+      quote.valueWei,
+    );
+  return signer.send(
+    quote.community,
+    encodeFunctionData({
+      abi: parseAbi(["function withdrawPoolsRewards(address[]) payable"]),
+      functionName: "withdrawPoolsRewards",
+      args: [[quote.pool]],
+    }),
+    quote.valueWei,
+  );
 }

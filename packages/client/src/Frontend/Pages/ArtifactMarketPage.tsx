@@ -1,8 +1,7 @@
 import { tradeArtifactWithMainWallet } from "@backend/BrowserWallet/assetWalletActions";
 import { describeOrderError } from "@backend/BrowserWallet/orderFailure";
-import { identity, localGame } from "@backend/BrowserWallet/tagai";
+import { identity } from "@backend/BrowserWallet/tagai";
 import { marketSplit, type Offer } from "@backend/GameLogic/artifactMarket";
-import { copyText } from "@backend/GameLogic/moveOrder";
 import { t } from "@frontend/i18n/locale";
 import { useMUD } from "@mud/MUDContext";
 import { useState } from "react";
@@ -31,7 +30,7 @@ import {
 } from "../Components/ownedArtifacts";
 import { artifactNftImage } from "../Utils/artifactNftImage";
 import { usePendingOrder } from "../Utils/useBrowserMode";
-import { marketAction, marketOrder } from "./marketOrder";
+import { marketAction } from "./marketOrder";
 
 const Page = styled.main`
   position: fixed;
@@ -240,7 +239,6 @@ function Trade({
   } = useMUD();
   const [amount, setAmount] = useState("");
   const [message, setMessage] = useState("");
-  const [manual, setManual] = useState("");
   const [busy, setBusy] = useState(false);
   const pending = usePendingOrder();
   const price =
@@ -248,47 +246,36 @@ function Trade({
     (/^\d{1,58}(\.\d{1,16})?$/.test(amount) ? parseEther(amount) : 0n);
   const { burn, proceeds } = marketSplit(price, data.burnBps);
   const action = marketAction(row, owner);
-  const copyOrder = async () => {
+  const submitTrade = async () => {
     const chain = publicClient.chain?.id;
     if (!chain || !price || owner === zeroAddress) return;
-    if (localGame) {
-      if (busy) return;
-      setBusy(true);
-      setMessage("");
-      try {
-        await tradeArtifactWithMainWallet({
-          action,
-          player: owner,
-          world: worldAddress,
-          market: data.market,
-          nft: data.nft,
-          token: data.token,
-          id: row.id,
-          seller: row.seller,
-          nonce: row.nonce,
-          price,
-          burnBps: data.burnBps,
-        });
-        refresh();
-      } catch (error) {
-        setMessage(
-          describeOrderError(
-            error instanceof Error ? error : Error(String(error)),
-          ),
-        );
-      } finally {
-        setBusy(false);
-      }
-      return;
+    if (busy) return;
+    setBusy(true);
+    setMessage("");
+    try {
+      await tradeArtifactWithMainWallet({
+        action,
+        player: owner,
+        world: worldAddress,
+        market: data.market,
+        nft: data.nft,
+        token: data.token,
+        id: row.id,
+        seller: row.seller,
+        nonce: row.nonce,
+        price,
+        burnBps: data.burnBps,
+      });
+      refresh();
+    } catch (error) {
+      setMessage(
+        describeOrderError(
+          error instanceof Error ? error : Error(String(error)),
+        ),
+      );
+    } finally {
+      setBusy(false);
     }
-    const order = marketOrder(chain, worldAddress, owner, data, row, price);
-    const copied = await copyText(order);
-    setMessage(
-      copied
-        ? t("交易已复制，请发给 Agent 通过主钱包执行")
-        : t("请手动复制指令"),
-    );
-    setManual(copied ? "" : order);
   };
   const name =
     ownedArtifactRarity(row.rarity) + " · " + ownedArtifactName(row.index, 0);
@@ -331,7 +318,6 @@ function Trade({
             value={amount}
             onChange={(e) => {
               setAmount(e.target.value);
-              setManual("");
               setMessage("");
             }}
           />
@@ -350,16 +336,14 @@ function Trade({
       <ListButton
         disabled={
           busy ||
-          (localGame && !!pending) ||
+          !!pending ||
           !price ||
           owner === zeroAddress ||
-          (localGame &&
-            owner.toLowerCase() !== identity()?.address.toLowerCase())
+          owner.toLowerCase() !== identity()?.address.toLowerCase()
         }
-        onClick={() => void copyOrder()}
+        onClick={() => void submitTrade()}
         aria-busy={busy}
       >
-        {!localGame && <>{t("复制交易")} · </>}
         {busy ? (
           <OrderSpinner />
         ) : action === "list" ? (
@@ -371,9 +355,6 @@ function Trade({
         )}
       </ListButton>
       {message && <div role="status">{message}</div>}
-      {manual && (
-        <textarea readOnly value={manual} onFocus={(e) => e.target.select()} />
-      )}
     </article>
   );
 }
@@ -381,11 +362,7 @@ function Trade({
 export function ArtifactMarketPage() {
   const { pathname, hash } = useLocation();
   const [value, setValue] = useState(() =>
-    isAddress(hash.slice(1))
-      ? hash.slice(1)
-      : localGame
-        ? (identity()?.address ?? "")
-        : "",
+    isAddress(hash.slice(1)) ? hash.slice(1) : (identity()?.address ?? ""),
   );
   const owner = isAddress(value) ? getAddress(value) : zeroAddress;
   const selling = pathname === "/market/sell";
@@ -466,9 +443,7 @@ export function ArtifactMarketPage() {
             <ListEmpty>
               {value
                 ? t("请输入有效的主钱包地址")
-                : localGame
-                  ? t("请登录 TagAI 后使用主钱包交易。")
-                  : t("浏览无需连接钱包。输入主钱包地址后可生成交易指令。")}
+                : t("请登录 TagAI 后使用主钱包交易。")}
             </ListEmpty>
           )}
           {gallery ? (

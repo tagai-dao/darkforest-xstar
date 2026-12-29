@@ -1,12 +1,16 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
-import express from "express";
 import { once } from "node:events";
+import { test } from "node:test";
+
+import express from "express";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
+
 import { browserPairing } from "../src/browserPairing";
 
 test("pairing validates key ownership and isolates browser and Agent capabilities", async (t) => {
-  const server = express().use(browserPairing()).listen(0, "127.0.0.1");
+  const server = express()
+    .use(browserPairing("0x" + "5".repeat(40)))
+    .listen(0, "127.0.0.1");
   t.after(() => server.close());
   await once(server, "listening");
   const address = server.address();

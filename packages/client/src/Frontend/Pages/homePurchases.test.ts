@@ -7,17 +7,10 @@ import {
   zeroAddress,
   zeroHash,
 } from "viem";
-import { readSilverPoolState } from "../Panes/silverPoolState";
 import { bsc } from "viem/chains";
 import { describe, expect, it, vi } from "vitest";
 
-import {
-  directBuyTransaction,
-  nftPurchaseInstructions,
-  parsePurchaseAmount,
-  quoteHomeTokenBuy,
-  tokenPurchaseInstructions,
-} from "./homePurchases";
+import { directBuyTransaction, quoteHomeTokenBuy } from "./homePurchases";
 
 const TOKEN = "0x935FB3D106c259840d4abE96351867fb63123333";
 const PUMP = "0xcd4e721Fc418f4D723C04c71e8d8EcCb75C3CD34";
@@ -34,59 +27,6 @@ function quoteClient() {
 }
 
 describe("home purchase", () => {
-  it("reads the actual pool and token on one pinned Multicall, including zero stake", async () => {
-    const mock = quoteClient();
-    const pool = "0x375dED0C49aEb8DdD3E9DB6A4b5c84A0adD93C9F";
-    mock.multicall.mockResolvedValueOnce([0n, "Starship"]);
-    expect(
-      await readSilverPoolState(mock as unknown as PublicClient, pool, TOKEN),
-    ).toEqual({ total: 0n, symbol: "Starship" });
-    expect(mock.multicall).toHaveBeenCalledWith({
-      blockNumber: BLOCK,
-      multicallAddress: bsc.contracts.multicall3.address,
-      allowFailure: false,
-      contracts: [
-        expect.objectContaining({
-          address: pool,
-          functionName: "getTotalStakedAmount",
-        }),
-        expect.objectContaining({ address: TOKEN, functionName: "symbol" }),
-      ],
-    });
-  });
-
-  it("accepts only a positive BNB decimal representable in wei", () => {
-    expect(parsePurchaseAmount(".002")).toBe(parseEther("0.002"));
-    expect(parsePurchaseAmount("0.000000000000000001")).toBe(1n);
-    for (const input of [
-      "",
-      "0",
-      "-1",
-      "1e3",
-      "1.0000000000000000001",
-      "9".repeat(78),
-    ]) {
-      expect(parsePurchaseAmount(input)).toBeUndefined();
-    }
-  });
-
-  it("copies the configured token or NFT address and requests confirmation", () => {
-    expect(tokenPurchaseInstructions(TOKEN, parseEther("0.02"))).toContain(
-      "0.02 BNB",
-    );
-    expect(tokenPurchaseInstructions(TOKEN, 1n)).toContain(TOKEN);
-    const nft = "0xD0ac6355Deb37711fBf365838c755D2BC44EB32A";
-    const instruction = nftPurchaseInstructions(
-      "https://game.example",
-      zeroAddress,
-      nft,
-      TOKEN,
-    );
-    expect(instruction).toContain(nft);
-    expect(instruction).toContain("铸造 1 枚");
-    expect(instruction).toContain("等我明确确认");
-  });
-
   it("routes ordinary AIPRO buys through the pinned native Uniswap pool only", async () => {
     const token = "0xfA81C13f979f0dff4A40B68c4aba147fA0723333";
     const mock = quoteClient();
@@ -104,7 +44,12 @@ describe("home purchase", () => {
         request.multicallAddress,
         request.blockNumber,
         request.allowFailure,
-        request.contracts.map((c: any) => [c.address, c.functionName]),
+        request.contracts.map(
+          (c: { address: string; functionName: string }) => [
+            c.address,
+            c.functionName,
+          ],
+        ),
       ]),
     ).toEqual([
       [

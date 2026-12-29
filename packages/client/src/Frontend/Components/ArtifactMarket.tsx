@@ -1,5 +1,4 @@
 import { artifactActionKey } from "@backend/BrowserWallet/assetWalletActions";
-import { localGame } from "@backend/BrowserWallet/tagai";
 import {
   type Offer,
   PAGE_SIZE,
@@ -126,22 +125,18 @@ function DepositCard({
           </select>
           <OrderButton
             button={ListButton}
-            action={
-              localGame ? artifactActionKey("deposit", row.id) : undefined
-            }
+            action={artifactActionKey("deposit", row.id)}
             disabled={!rip || !chain || row.available > timestamp}
             onClick={() =>
               chain &&
               void submitArtifactAction(
                 "deposit",
-                chain,
                 worldAddress,
                 owner,
                 {
                   id: row.id.toString(16),
                   planetId: rip,
                 },
-                t("指令已复制，请交给主钱包执行"),
                 refresh,
               )
             }

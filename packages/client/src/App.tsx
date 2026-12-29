@@ -5,6 +5,7 @@ import "./Frontend/Styles/preflight.css";
 import "./Frontend/Styles/Press_Start_2P/stylesheet.css";
 import "./Frontend/Styles/style.css";
 
+import { lazy, Suspense } from "react";
 import {
   BrowserRouter as Router,
   Navigate,
@@ -15,17 +16,28 @@ import {
 } from "react-router-dom";
 import { createGlobalStyle } from "styled-components";
 
+import { addressSlug, worldPath } from "./Backend/Save/GameSave";
 import { Theme } from "./Frontend/Components/Theme";
-import { NotFoundPage } from "./Frontend/Pages/NotFoundPage";
 import { ArtifactMarketPage } from "./Frontend/Pages/ArtifactMarketPage";
 import { DocsPage } from "./Frontend/Pages/docs/DocsPage";
+import { NotFoundPage } from "./Frontend/Pages/NotFoundPage";
 import { RedPillLandingPage } from "./Frontend/Pages/RedPillLandingPage";
 import { TxConfirmPopup } from "./Frontend/Pages/TxConfirmPopup";
 import dfstyles from "./Frontend/Styles/dfstyles";
-import { addressSlug, worldPath } from "./Backend/Save/GameSave";
 import { getNetworkConfig, getWorldFromChainId } from "./mud/getNetworkConfig";
 import { listRounds, matchRound } from "./mud/knownRounds";
-import { PlanetTestPage } from "./PlanetTest/PlanetTestPage";
+
+const LocalTests =
+  import.meta.env.DEV &&
+  import.meta.env.VITE_TAGAI_LOCAL === "true" &&
+  import.meta.env.VITE_CHAIN_ID === "31337" &&
+  window.location.hostname === "127.0.0.1"
+    ? lazy(() =>
+        import("./PlanetTest/PlanetTestPage").then(({ PlanetTestPage }) => ({
+          default: PlanetTestPage,
+        })),
+      )
+    : undefined;
 
 const GlobalStyle = createGlobalStyle`
 body {
@@ -38,7 +50,7 @@ body {
 function liveWorldAddress() {
   const network = getNetworkConfig();
   return (
-    import.meta.env.VITE_LOCAL_WORLD ||
+    (network.chainId === 31337 && import.meta.env.VITE_LOCAL_WORLD) ||
     getWorldFromChainId(network.chainId)?.address ||
     network.worldAddress
   );
@@ -66,7 +78,11 @@ function withLocation(path: string, search: string, hash: string) {
 function worldSlugMatches(slug: string, world: string) {
   const value = slug.toLowerCase().replace(/^0x/, "");
   const full = world.toLowerCase();
-  return value === addressSlug(world) || value === full.slice(2) || slug.toLowerCase() === full;
+  return (
+    value === addressSlug(world) ||
+    value === full.slice(2) ||
+    slug.toLowerCase() === full
+  );
 }
 
 // 旧的 /redpill 和完整地址都转到对应局的 /world前8位。
@@ -138,7 +154,16 @@ export const App = () => {
             <Route path="/market/gallery" element={<ArtifactMarketPage />} />
             <Route path="/docs" element={<DocsPage />} />
             <Route path="/docs/:section" element={<DocsPage />} />
-            <Route path="/test" element={<PlanetTestPage />} />
+            {LocalTests && getNetworkConfig().chainId === 31337 && (
+              <Route
+                path="/test"
+                element={
+                  <Suspense fallback={null}>
+                    <LocalTests />
+                  </Suspense>
+                }
+              />
+            )}
             <Route
               path="/wallet/:contract/:addr/:actionId/:balance/:method"
               element={<TxConfirmPopup />}

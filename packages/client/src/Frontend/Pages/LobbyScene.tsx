@@ -1,6 +1,5 @@
 import {
   identity,
-  localGame,
   login,
   logout,
   refreshTagAIProfile,
@@ -131,7 +130,7 @@ function GuestAvatar() {
 }
 
 function AccountMenu() {
-  const [user, setUser] = useState(() => (localGame ? identity() : undefined));
+  const [user, setUser] = useState(identity);
   const box = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [portrait, setPortrait] = useState(true);
@@ -164,7 +163,6 @@ function AccountMenu() {
       window.removeEventListener("keydown", onKey);
     };
   }, [open]);
-  if (!localGame) return null;
   // 未登录时右上角只留默认头像，点击直接走 TagAI 登录。
   if (!user)
     return (

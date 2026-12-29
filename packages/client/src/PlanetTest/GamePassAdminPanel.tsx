@@ -14,10 +14,11 @@ import {
   custom,
   formatUnits,
   isAddress,
-  parseAbi,
   parseEther,
   zeroAddress,
 } from "viem";
+
+import { readLocker } from "./adminReads";
 
 const openMetaMaskWallet = async () => {
   const { account, ethereum } = await connectMetaMask();
@@ -28,14 +29,6 @@ const openMetaMaskWallet = async () => {
   });
   return { account, client };
 };
-
-// 保管合约没有管理员。谁能给钱包登记 handle，看的是登记处的 owner。
-const LOCKER_ABI = parseAbi([
-  "function nft() view returns (address)",
-  "function handleRegistry() view returns (address)",
-]);
-
-const REGISTRY_ABI = parseAbi(["function owner() view returns (address)"]);
 
 const normalizeAddress = (value: string): Address => {
   const trimmed = value.trim();
@@ -78,42 +71,24 @@ export const GamePassAdminPanel = () => {
   }, [worldContract]);
 
   useEffect(() => {
-    const loadLocker = async () => {
-      if (!lockerAddress) return;
-      // 每项单独读。某一项读不到，不影响其余几项显示。
-      const [nft, registry] = await Promise.all([
-        publicClient.readContract({
-          address: lockerAddress,
-          abi: LOCKER_ABI,
-          functionName: "nft",
-        }),
-        publicClient.readContract({
-          address: lockerAddress,
-          abi: LOCKER_ABI,
-          functionName: "handleRegistry",
-        }),
-      ]);
-      setNftAddress(nft);
-      setHandleRegistry(registry);
-
-      try {
-        setRegistryOwner(
-          await publicClient.readContract({
-            address: registry,
-            abi: REGISTRY_ABI,
-            functionName: "owner",
-          }),
-        );
-      } catch {
-        // 主网登记处没有 owner 函数。
-        setRegistryOwner(undefined);
-      }
+    let active = true;
+    setNftAddress(undefined);
+    setHandleRegistry(undefined);
+    setRegistryOwner(undefined);
+    if (!lockerAddress) return;
+    void readLocker(publicClient, lockerAddress)
+      .then(({ nft, registry, owner }) => {
+        if (!active) return;
+        setNftAddress(nft);
+        setHandleRegistry(registry);
+        setRegistryOwner(owner);
+      })
+      .catch(() => {
+        if (active) setStatus("读不到质押保管合约。");
+      });
+    return () => {
+      active = false;
     };
-
-    loadLocker().catch((error) => {
-      console.error("Failed to load NFT locker:", error);
-      setStatus("读不到质押保管合约。");
-    });
   }, [lockerAddress, publicClient]);
 
   const handleAddLocalChain = async () => {

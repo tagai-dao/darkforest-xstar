@@ -1,114 +1,59 @@
-import {
-  localGame,
-  identity,
-  runLocalGameClock,
-} from "@backend/BrowserWallet/tagai";
+import { detachQueuedOrders } from "@backend/BrowserWallet/orderQueue";
+import { identity, runLocalGameClock } from "@backend/BrowserWallet/tagai";
+import { GameManager } from "@backend/GameLogic/GameManager";
+import { GameUIManager } from "@backend/GameLogic/GameUIManager";
+import TutorialManager, {
+  TutorialState,
+} from "@backend/GameLogic/TutorialManager";
+import { toExploredChunk } from "@backend/Miner/ChunkUtils";
+import { getEthConnection } from "@backend/Network/Blockchain";
+import { explore, type GameFolder } from "@backend/Save/BrowserRound";
 import {
   areaExploration,
   readExplorationArea,
 } from "@backend/Save/ExplorationArea";
 import { readExploration } from "@backend/Save/ExplorationSettings";
-import { explore, type GameFolder } from "@backend/Save/BrowserRound";
-import { PairBrowser } from "../Components/BrowserWallet";
-import {
-  BLOCK_EXPLORER_URL,
-  HOW_TO_ENABLE_POPUPS,
-  VERSION,
-} from "@df/constants";
-import { WORLD_NAME } from "@df/constants";
-import type { EthConnection } from "@df/network";
-import { neverResolves } from "@df/network";
-import { address } from "@df/serde";
-import type { EthAddress, UnconfirmedUseKey } from "@df/types";
-import { bigIntFromKey } from "@df/whitelist";
-import { shouldResumeGame, t } from "@frontend/i18n/locale";
-import { useComponentValue } from "@latticexyz/react";
-import { singletonEntity } from "@latticexyz/store-sync/recs";
-import { getNetworkConfig } from "@mud/getNetworkConfig";
-import { useMUD } from "@mud/MUDContext";
-import React, { useCallback, useEffect, useRef, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
-import styled from "styled-components";
-
-import { ZKArgIdx } from "../../_types/darkforest/api/ContractsAPITypes";
-import { makeContractsAPI } from "../../Backend/GameLogic/ContractsAPI";
-import { GameManager } from "../../Backend/GameLogic/GameManager";
-import { GameManagerEvent } from "../../Backend/GameLogic/GameManager";
-import { GameUIManager } from "../../Backend/GameLogic/GameUIManager";
-import TutorialManager, {
-  TutorialState,
-} from "../../Backend/GameLogic/TutorialManager";
-import { toExploredChunk } from "../../Backend/Miner/ChunkUtils";
-import { getEthConnection } from "../../Backend/Network/Blockchain";
-import type { RegisterConfirmationResponse } from "../../Backend/Network/UtilityServerAPI";
-import {
-  callRegisterAndWaitForConfirmation,
-  EmailResponse,
-  submitInterestedEmail,
-  submitPlayerEmail,
-} from "../../Backend/Network/UtilityServerAPI";
 import {
   type ActionRecord,
   type BoardCursor,
   readWalletActions,
   readWalletTail,
   readWatchedHome,
-} from "../../Backend/Save/FileChunkSource";
-import { type FolderCard, readFolderCard } from "../../Backend/Save/FolderCard";
-import type { GameSaveFiles } from "../../Backend/Save/GameSave";
-import { loadSelectedGame } from "../../Backend/Save/loadSelectedGame";
-import {
-  directoryPermission,
-  loadWalletDirectory,
-  saveWalletDirectory,
-} from "../../Backend/Save/WalletFolderCache";
-import { getWhitelistArgs } from "../../Backend/Utils/WhitelistSnarkArgsHelper";
-import type { BrowserCompatibleState } from "../Components/BrowserIssues";
-import { BrowserIssues } from "../Components/BrowserIssues";
-import {
-  GameWindowWrapper,
-  InitRenderState,
-  TerminalToggler,
-  TerminalWrapper,
-  Wrapper,
-} from "../Components/GameLandingPageComponents";
-import { MythicLabelText } from "../Components/Labels/MythicLabel";
-import type { MiniMapHandle } from "../Components/MiniMap";
-import { MiniMap } from "../Components/MiniMap";
+} from "@backend/Save/FileChunkSource";
+import type { GameSaveFiles } from "@backend/Save/GameSave";
+import { loadSelectedGame } from "@backend/Save/loadSelectedGame";
+import type { EthConnection } from "@df/network";
+import { address } from "@df/serde";
+import type { EthAddress } from "@df/types";
+import { t } from "@frontend/i18n/locale";
+import { useComponentValue } from "@latticexyz/react";
+import { singletonEntity } from "@latticexyz/store-sync/recs";
+import { getNetworkConfig } from "@mud/getNetworkConfig";
+import { useMUD } from "@mud/MUDContext";
+import { useCallback, useEffect, useRef, useState } from "react";
+import styled from "styled-components";
+
 import Viewport from "../Game/Viewport";
 import { mapPanel } from "../Styles/mapPanel";
 import { TopLevelDivProvider, UIManagerProvider } from "../Utils/AppHooks";
-import type { Incompatibility } from "../Utils/BrowserChecks";
 import { unsupportedFeatures } from "../Utils/BrowserChecks";
-import { TerminalTextStyle } from "../Utils/TerminalTypes";
 import UIEmitter, { UIEmitterEvent } from "../Utils/UIEmitter";
 import { GameWindowLayout } from "../Views/GameWindowLayout";
-import type { TerminalHandle } from "../Views/Terminal";
-import { Terminal } from "../Views/Terminal";
+import { Terminal, type TerminalHandle } from "../Views/Terminal";
 import { HomeLobby } from "./HomeLobby";
 import { useHomeAssets } from "./useHomeAssets";
-const enum TerminalPromptStep {
-  NONE,
-  COMPATIBILITY_CHECKS_PASSED,
-  ASKING_HAS_WHITELIST_KEY,
-  ASKING_WAITLIST_EMAIL,
-  ASKING_WHITELIST_KEY,
-  ASKING_PLAYER_EMAIL,
-  FETCHING_ETH_DATA,
-  ASK_ADD_ACCOUNT,
-  ADD_ACCOUNT,
-  NO_HOME_PLANET,
-  SEARCHING_FOR_HOME_PLANET,
-  ALL_CHECKS_PASS,
-  COMPLETE,
-  TERMINATED,
-  ERROR,
-  SPECTATING,
-}
 
-type TerminalStateOptions = {
-  showHelp: boolean;
-};
+const Wrapper = styled.div`
+  width: 100%;
+  height: 100vh;
+  display: flex;
+  justify-content: space-around;
+`;
+
+const GameWindow = styled.div`
+  position: absolute;
+  inset: 0;
+`;
 
 const LoadingContent = styled.div`
   position: fixed;
@@ -171,16 +116,14 @@ const Spinner = styled.div`
 `;
 
 export function RedPillLandingPage() {
-  const navigate = useNavigate();
-  const location = useLocation();
-  const params = new URLSearchParams(location.search);
-  const queryParam = params.toString();
   const {
     network: { localVoyages },
-    components: components, //{ SyncProgress },
+    components,
   } = useMUD();
-
-  const { Player } = components;
+  const ended = useComponentValue(components.GameEnded, singletonEntity)?.ended;
+  const paused = useComponentValue(components.Ticker, singletonEntity)?.paused;
+  const pausedState = paused ? "paused" : undefined;
+  const closed = ended ? "ended" : pausedState;
 
   const syncProgress = useComponentValue(
     components.SyncProgress,
@@ -194,26 +137,17 @@ export function RedPillLandingPage() {
     },
   );
 
-  const terminalHandle = useRef<TerminalHandle>(null);
+  // The game loader still writes progress to this handle. There is no interactive console.
+  const terminal = useRef<TerminalHandle>();
+  const attachTerminal = useCallback((handle: TerminalHandle | null) => {
+    terminal.current = handle ?? undefined;
+  }, []);
   const gameUIManagerRef = useRef<GameUIManager | null>(null);
   const topLevelContainer = useRef<HTMLDivElement>(null);
-  const miniMapRef = useRef<MiniMapHandle>();
-
-  const [isDataLoaded, setIsDataLoaded] = useState(false);
-
-  const [gameManager, setGameManager] = useState<GameManager | undefined>();
-  const [terminalVisible, setTerminalVisible] = useState(true);
-  const [initRenderState, setInitRenderState] = useState(InitRenderState.NONE);
-  const [ethConnection, setEthConnection] = useState<
-    EthConnection | undefined
-  >();
-  const [step, setStep] = useState(TerminalPromptStep.NONE);
-
-  const [browserCompatibleState, setBrowserCompatibleState] =
-    useState<BrowserCompatibleState>("unknown");
-  const [browserIssues, setBrowserIssues] = useState<Incompatibility[]>([]);
-  const [isMiniMapOn, setMiniMapOn] = useState(false);
-  const [spectate, setSpectate] = useState(false);
+  const [gameManager, setGameManager] = useState<GameManager>();
+  const [ethConnection, setEthConnection] = useState<EthConnection>();
+  const [supported, setSupported] = useState<boolean>();
+  const [connectionFailed, setConnectionFailed] = useState(false);
   const [folderSave, setFolderSave] = useState<GameSaveFiles | undefined>();
   const [browserGame, setBrowserGame] = useState<GameFolder>();
   const [watchToken, setWatchToken] = useState(0);
@@ -227,18 +161,10 @@ export function RedPillLandingPage() {
   const folderHandleRef = useRef<FileSystemDirectoryHandle | undefined>(
     undefined,
   );
-  // 离开游戏时递增，停掉还在等终端输入的那一轮。
+  // 离开时使上一轮的异步载入失效。
   const sessionRef = useRef(0);
-  const [folderCard, setFolderCard] = useState<FolderCard | undefined>();
   const [importNotice, setImportNotice] = useState<string | undefined>();
   const [importing, setImporting] = useState(false);
-  // 记住但权限已被浏览器收回的目录，点击时重新申请即可。
-  const rememberedFolderRef = useRef<FileSystemDirectoryHandle | undefined>(
-    undefined,
-  );
-  const grantedFolderRef = useRef<FileSystemDirectoryHandle | undefined>(
-    undefined,
-  );
   const homeAssets = useHomeAssets(!gameManager);
   const boardCursorRef = useRef<BoardCursor>({
     offset: 0,
@@ -248,311 +174,36 @@ export function RedPillLandingPage() {
     priceModified: 0,
     priceSize: 0,
   });
-  const [resumePending, setResumePending] = useState(false);
   const importSession = useRef<number>();
   const startupSession = useRef<number>();
   const gameManagerRef = useRef(gameManager);
   gameManagerRef.current = gameManager;
 
-  // NOTE: round 2
-  const useZkWhitelist = true;
-  // const useZkWhitelist = params.has('zkWhitelist');
-  const selectedAddress = params.get("account");
-  // URL 只放 World 前 8 位，进游戏仍用配置里的完整地址。
   const contractAddress = address(getNetworkConfig().worldAddress);
-  const isLobby = false; // NOTE: contractAddress !== address(CONTRACT_ADDRESS);
-
   const syncSign =
     syncProgress.step === "live" && syncProgress.percentage === 100;
 
   useEffect(() => {
-    getEthConnection()
-      .then((ethConnection) => setEthConnection(ethConnection))
-      .catch((e) => {
-        alert("error connecting to blockchain");
-        console.log(e);
+    let mounted = true;
+    void getEthConnection()
+      .then((connection) => {
+        if (mounted) setEthConnection(connection);
+      })
+      .catch(() => {
+        if (mounted) setConnectionFailed(true);
       });
-  }, []);
-
-  useEffect(() => {
-    unsupportedFeatures().then((issues) => {
-      const supported = issues.length === 0;
-      setBrowserIssues(issues);
-      if (supported) {
-        setBrowserCompatibleState("supported");
-        setStep(TerminalPromptStep.COMPATIBILITY_CHECKS_PASSED);
-      } else {
-        setBrowserCompatibleState("unsupported");
-      }
+    void unsupportedFeatures().then((issues) => {
+      if (mounted) setSupported(issues.length === 0);
     });
+    return () => {
+      mounted = false;
+      sessionRef.current++;
+      gameUIManagerRef.current?.destroy();
+      gameUIManagerRef.current = null;
+    };
   }, []);
-
-  const advanceStateFromCompatibilityPassed = useCallback(
-    async (_terminal: React.MutableRefObject<TerminalHandle | undefined>) => {
-      // 人只看。选账号、新建和导入先不出现，直接进入观战。
-      setSpectate(true);
-      setStep(TerminalPromptStep.SPECTATING);
-    },
-    [],
-  );
-
-  const advanceStateFromAskHasWhitelistKey = useCallback(
-    async (terminal: React.MutableRefObject<TerminalHandle | undefined>) => {
-      terminal.current?.print(
-        "Do you have a whitelist key?",
-        TerminalTextStyle.Text,
-      );
-      terminal.current?.println(" (y/n)");
-      const userInput = await terminal.current?.getInput();
-      if (userInput === "y") {
-        setStep(TerminalPromptStep.ASKING_WHITELIST_KEY);
-      } else if (userInput === "n") {
-        setStep(TerminalPromptStep.ASKING_WAITLIST_EMAIL);
-      } else {
-        terminal.current?.println("Unrecognized input. Please try again.");
-        advanceStateFromAskHasWhitelistKey(terminal);
-      }
-    },
-    [],
-  );
-
-  const advanceStateFromAskWhitelistKey = useCallback(
-    async (terminal: React.MutableRefObject<TerminalHandle | undefined>) => {
-      const address = ethConnection?.getAddress();
-      if (!address) {
-        throw new Error("not logged in");
-      }
-
-      terminal.current?.println(
-        "Please enter your invite key (XXXXXX-XXXXXX-XXXXXX-XXXXXX):",
-        TerminalTextStyle.Sub,
-      );
-
-      const key = (await terminal.current?.getInput()) || "";
-
-      terminal.current?.print("Processing key... (this may take up to 30s)");
-      terminal.current?.newline();
-
-      if (!useZkWhitelist) {
-        let registerConfirmationResponse = {} as RegisterConfirmationResponse;
-        try {
-          registerConfirmationResponse =
-            await callRegisterAndWaitForConfirmation(key, address, terminal);
-        } catch (e) {
-          registerConfirmationResponse = {
-            canRetry: true,
-            errorMessage:
-              "There was an error connecting to the whitelist server. Please try again later.",
-          };
-        }
-
-        if (!registerConfirmationResponse.txHash) {
-          terminal.current?.println(
-            "ERROR: " + registerConfirmationResponse.errorMessage,
-            TerminalTextStyle.Red,
-          );
-          if (registerConfirmationResponse.canRetry) {
-            terminal.current?.println("Press any key to try again.");
-            await terminal.current?.getInput();
-            advanceStateFromAskWhitelistKey(terminal);
-          } else {
-            setStep(TerminalPromptStep.ASKING_WAITLIST_EMAIL);
-          }
-        } else {
-          terminal.current?.print(
-            "Successfully joined game. ",
-            TerminalTextStyle.Green,
-          );
-          terminal.current?.print(`Welcome, player `);
-          terminal.current?.println(address, TerminalTextStyle.Text);
-          terminal.current?.print(
-            "Sent player $0.15 :) ",
-            TerminalTextStyle.Blue,
-          );
-          terminal.current?.printLink(
-            "(View Transaction)",
-            () => {
-              window.open(
-                `${BLOCK_EXPLORER_URL}/tx/${registerConfirmationResponse.txHash}`,
-              );
-            },
-            TerminalTextStyle.Blue,
-          );
-          terminal.current?.newline();
-          setStep(TerminalPromptStep.ASKING_PLAYER_EMAIL);
-        }
-      } else {
-        if (!ethConnection) {
-          throw new Error("no eth connection");
-        }
-        const contractsAPI = await makeContractsAPI({
-          connection: ethConnection,
-          contractAddress,
-          components,
-        });
-
-        const keyBigInt = bigIntFromKey(key);
-        const snarkArgs = await getWhitelistArgs(keyBigInt, address, terminal);
-        try {
-          const getArgs = async () => {
-            return [
-              snarkArgs[ZKArgIdx.PROOF_A],
-              snarkArgs[ZKArgIdx.PROOF_B],
-              snarkArgs[ZKArgIdx.PROOF_C],
-              [...snarkArgs[ZKArgIdx.DATA]],
-            ];
-          };
-
-          const txIntent: UnconfirmedUseKey = {
-            contract: contractsAPI.contract,
-            methodName: "useKey",
-            args: getArgs(),
-          };
-
-          const tx = await contractsAPI.submitTransaction(txIntent);
-
-          // const ukReceipt = await contractsAPI.contract.useKey(
-          //   snarkArgs[ZKArgIdx.PROOF_A],
-          //   snarkArgs[ZKArgIdx.PROOF_B],
-          //   snarkArgs[ZKArgIdx.PROOF_C],
-          //   [...snarkArgs[ZKArgIdx.DATA]]
-          // );
-          // await ukReceipt.wait();
-          terminal.current?.print(
-            "Successfully joined game. ",
-            TerminalTextStyle.Green,
-          );
-          terminal.current?.print(`Welcome, player `);
-          terminal.current?.println(address, TerminalTextStyle.Text);
-          // terminal.current?.print('Sent player $0.15 :) ', TerminalTextStyle.Blue);
-          // terminal.current?.printLink(
-          //   '(View Transaction)',
-          //   () => {
-          //     window.open(`${BLOCK_EXPLORER_URL}/tx/${ukReceipt.hash}`);
-          //   },
-          //   TerminalTextStyle.Blue
-          // );
-
-          terminal.current?.printLink(
-            "(View Transaction)",
-            () => {
-              window.open(`${BLOCK_EXPLORER_URL}/tx/${tx.hash}`);
-            },
-            TerminalTextStyle.Pink,
-          );
-          terminal.current?.newline();
-          // setStep(TerminalPromptStep.ASKING_PLAYER_EMAIL);
-          setStep(TerminalPromptStep.FETCHING_ETH_DATA);
-        } catch (e) {
-          const error = e as Error;
-          if (error instanceof Error) {
-            //NOTE: Here might be some bugs
-            const invalidKey = error.message.includes("invalid key");
-            if (invalidKey) {
-              terminal.current?.println(
-                `ERROR: Key ${key} is not valid.`,
-                TerminalTextStyle.Red,
-              );
-              setStep(TerminalPromptStep.ASKING_WAITLIST_EMAIL);
-            } else {
-              terminal.current?.println(
-                `ERROR: Something went wrong.`,
-                TerminalTextStyle.Red,
-              );
-              terminal.current?.println(
-                "Press [Enter] to try again.",
-                TerminalTextStyle.Pink,
-              );
-              await terminal.current?.getInput();
-              advanceStateFromAskWhitelistKey(terminal);
-            }
-          }
-          console.error("Error whitelisting.");
-        }
-      }
-    },
-    [ethConnection, contractAddress, useZkWhitelist],
-  );
-
-  const advanceStateFromAskWaitlistEmail = useCallback(
-    async (terminal: React.MutableRefObject<TerminalHandle | undefined>) => {
-      terminal.current?.println(
-        "Enter your email address to sign up for the whitelist.",
-        TerminalTextStyle.Text,
-      );
-      const email = (await terminal.current?.getInput()) || "";
-      terminal.current?.print("Response pending... ");
-      const response = await submitInterestedEmail(email);
-      if (response === EmailResponse.Success) {
-        terminal.current?.println(
-          "Email successfully recorded. ",
-          TerminalTextStyle.Green,
-        );
-        terminal.current?.println(
-          "Keep an eye out for updates and invite keys in the next few weeks. Press ENTER to return to the homepage.",
-          TerminalTextStyle.Sub,
-        );
-        setStep(TerminalPromptStep.TERMINATED);
-        (await await terminal.current?.getInput()) || "";
-        navigate("/");
-      } else if (response === EmailResponse.Invalid) {
-        terminal.current?.println(
-          "Email invalid. Please try again.",
-          TerminalTextStyle.Red,
-        );
-      } else {
-        terminal.current?.print("ERROR: Server error. ", TerminalTextStyle.Red);
-        terminal.current?.print(
-          "Press ENTER to return to homepage.",
-          TerminalTextStyle.Sub,
-        );
-        (await await terminal.current?.getInput()) || "";
-        setStep(TerminalPromptStep.TERMINATED);
-        navigate("/");
-      }
-    },
-    [navigate],
-  );
-
-  const advanceStateFromAskPlayerEmail = useCallback(
-    async (terminal: React.MutableRefObject<TerminalHandle | undefined>) => {
-      const address = ethConnection?.getAddress();
-      if (!address) {
-        throw new Error("not logged in");
-      }
-
-      terminal.current?.print(
-        "Enter your email address. ",
-        TerminalTextStyle.Text,
-      );
-      terminal.current?.println(
-        "We'll use this email address to notify you if you win a prize.",
-      );
-
-      const email = (await terminal.current?.getInput()) || "";
-      const response = await submitPlayerEmail(
-        await ethConnection?.signMessageObject({ email }),
-      );
-
-      if (response === EmailResponse.Success) {
-        terminal.current?.println("Email successfully recorded.");
-        setStep(TerminalPromptStep.FETCHING_ETH_DATA);
-      } else if (response === EmailResponse.Invalid) {
-        terminal.current?.println("Email invalid.", TerminalTextStyle.Red);
-        advanceStateFromAskPlayerEmail(terminal);
-      } else {
-        terminal.current?.println(
-          "Error recording email.",
-          TerminalTextStyle.Red,
-        );
-        setStep(TerminalPromptStep.FETCHING_ETH_DATA);
-      }
-    },
-    [ethConnection],
-  );
 
   const returnToHome = useCallback(() => {
-    setResumePending(false);
     setImporting(false);
     folderHandleRef.current = undefined;
     boardCursorRef.current = {
@@ -565,14 +216,14 @@ export function RedPillLandingPage() {
     };
     setActionLog([]);
     setWatchToken(0);
+    setBrowserGame(undefined);
     setFolderSave(undefined);
     setHomeReady(false);
     setFolderLoad({ kind: "idle" });
   }, []);
 
   const leaveGame = useCallback(() => {
-    if (localGame)
-      sessionStorage.setItem("df.lobby", getNetworkConfig().worldAddress);
+    sessionStorage.setItem("df.lobby", getNetworkConfig().worldAddress);
     sessionRef.current += 1;
     try {
       gameUIManagerRef.current?.destroy();
@@ -583,872 +234,173 @@ export function RedPillLandingPage() {
     window.df = undefined;
     window.ui = undefined;
     setGameManager(undefined);
-    setInitRenderState(InitRenderState.NONE);
-    setTerminalVisible(false);
-    setStep(TerminalPromptStep.SPECTATING);
     returnToHome();
   }, [returnToHome]);
 
-  const openWalletFolder = useCallback(async (forcePick: boolean) => {
-    const session = sessionRef.current;
-    if (importSession.current === session) return;
-    importSession.current = session;
-    setResumePending(false);
-    const picker = (
-      window as Window & {
-        showDirectoryPicker?: (options: {
-          mode: "read";
-          startIn?: FileSystemDirectoryHandle;
-        }) => Promise<FileSystemDirectoryHandle>;
-      }
-    ).showDirectoryPicker;
-    try {
-      // 申请权限或选目录必须是第一个 await，否则浏览器会丢掉这次点击。
-      const remembered =
-        grantedFolderRef.current ?? rememberedFolderRef.current;
-      let handle = !forcePick ? remembered : undefined;
-      if (handle && !grantedFolderRef.current) {
-        if ((await directoryPermission(handle, true)) !== "granted") {
-          setImportNotice(t("请允许浏览器访问存档目录「{0}」", handle.name));
-          return;
-        }
-        if (session !== sessionRef.current) return;
-        grantedFolderRef.current = handle;
-      }
-      if (!handle) {
-        if (!picker) {
-          setImportNotice(t("这个浏览器没有目录选择窗口。"));
-          return;
-        }
-        handle = await picker({
-          mode: "read",
-          ...(remembered && { startIn: remembered }),
-        });
-      }
-      if (session !== sessionRef.current) return;
-      setImporting(true);
-      setFolderLoad({
-        kind: "busy",
-        done: 0,
-        total: 0,
-        label: t("正在读取进度"),
-      });
+  useEffect(() => {
+    const ui = gameUIManagerRef.current;
+    if (!gameManager || !ui) return;
+    const detach = () => detachQueuedOrders(ui);
+    window.addEventListener("pagehide", detach);
+    return () => {
+      window.removeEventListener("pagehide", detach);
+      detach();
+    };
+  }, [gameManager]);
+
+  // Ended and paused rounds use the lobby asset view. Drop map input,
+  // exploration and queued game actions together when the status changes.
+  useEffect(() => {
+    if (syncSign && closed && (gameManager || folderSave)) {
+      leaveGame();
       setImportNotice(undefined);
-      const network = getNetworkConfig();
-      const result = await loadSelectedGame(handle, network, () => undefined);
-      if (session !== sessionRef.current) return;
-      if (!result.ok) {
-        const sentence =
-          result.reason === "ended"
-            ? `${result.title}，${result.detail}`
-            : `${result.title}。${result.detail}`;
-        setFolderLoad({ kind: "idle" });
-        setImportNotice(sentence);
-        return;
-      }
-      setImportNotice(undefined);
-      grantedFolderRef.current = result.directory;
-      if (
-        localGame &&
-        result.save.agent.address.toLowerCase() !==
-          identity()?.address.toLowerCase()
-      )
-        throw Error("账号与存档不匹配");
-      if (!localGame) await saveWalletDirectory(result.directory);
-      const card = await readFolderCard(result.directory);
-      if (session !== sessionRef.current) return;
-      setFolderCard(card);
-      folderHandleRef.current = result.directory;
-      boardCursorRef.current = {
-        ...result.boardPosition,
-        homeModified: 0,
-        homeSize: 0,
-        actionsOffset: 0,
-        priceModified: 0,
-        priceSize: 0,
-      };
-      setActionLog([]);
-      setHomeReady(result.homeReady);
-      setFolderSave(result.save);
-      setWatchToken((token) => token + 1);
-      setFolderLoad({
-        kind: "busy",
-        done: 1,
-        total: 1,
-        label: t("正在进入游戏"),
-      });
-    } catch (error) {
-      if (session !== sessionRef.current) return;
-      setFolderLoad({ kind: "idle" });
-      if (error instanceof DOMException && error.name === "AbortError") {
-        return;
-      }
-      console.error(error);
-      setImportNotice(
-        error instanceof Error
-          ? t("无法打开目录。{0}", error.message)
-          : t("无法打开目录。请再选一次钱包目录。"),
-      );
-    } finally {
-      if (importSession.current === session) importSession.current = undefined;
-      if (session === sessionRef.current) setImporting(false);
     }
-  }, []);
+  }, [closed, syncSign, gameManager, folderSave, leaveGame]);
 
-  const advanceStateFromFetchingEthData = useCallback(
-    async (terminal: React.MutableRefObject<TerminalHandle | undefined>) => {
-      if (folderSave && !syncSign) return;
-      if (spectate && !folderSave) return;
-
+  const openWalletFolder = useCallback(
+    async (handle: FileSystemDirectoryHandle) => {
       const session = sessionRef.current;
-      if (startupSession.current === session) return;
-      startupSession.current = session;
-      let newGameManager: GameManager | undefined;
-      let newGameUIManager: GameUIManager;
+      if (importSession.current === session) return;
+      importSession.current = session;
       try {
-        if (!ethConnection) throw new Error("no eth connection");
-        newGameManager = await GameManager.create({
-          mainAccount: folderSave
-            ? (folderSave.agent.address as EthAddress)
-            : ethConnection.getAddress(),
-          connection: ethConnection,
-          terminal,
-          contractAddress,
-          components,
-          spectate,
-          fileSave: folderSave,
+        setImporting(true);
+        setFolderLoad({
+          kind: "busy",
+          done: 0,
+          total: 0,
+          label: t("正在读取进度"),
         });
-
-        if (session !== sessionRef.current) {
-          newGameManager.destroy();
-          return;
-        }
-        newGameUIManager = await GameUIManager.create(
-          newGameManager,
-          terminal,
-          localVoyages,
-        );
-        if (session !== sessionRef.current) {
-          newGameUIManager.destroy();
-          return;
-        }
-      } catch (error) {
-        console.error(error);
-        try {
-          newGameManager?.destroy();
-        } catch (cleanupError) {
-          console.error(cleanupError);
-        }
+        setImportNotice(undefined);
+        const network = getNetworkConfig();
+        const result = await loadSelectedGame(handle, network, () => undefined);
         if (session !== sessionRef.current) return;
-        if (folderSave) {
-          leaveGame();
-          setImportNotice(t("无法载入游戏进度，请重试。"));
-        } else {
-          setStep(TerminalPromptStep.ERROR);
-          terminal.current?.println(
-            "Unable to initialize the game. Please try again.",
-            TerminalTextStyle.Red,
-          );
+        if (!result.ok) {
+          const sentence =
+            result.reason === "ended"
+              ? `${result.title}，${result.detail}`
+              : `${result.title}。${result.detail}`;
+          setFolderLoad({ kind: "idle" });
+          setImportNotice(sentence);
+          return;
         }
-        return;
+        setImportNotice(undefined);
+        if (
+          result.save.agent.address.toLowerCase() !==
+          identity()?.address.toLowerCase()
+        )
+          throw Error("账号与存档不匹配");
+        folderHandleRef.current = result.directory;
+        boardCursorRef.current = {
+          ...result.boardPosition,
+          homeModified: 0,
+          homeSize: 0,
+          actionsOffset: 0,
+          priceModified: 0,
+          priceSize: 0,
+        };
+        setActionLog([]);
+        setHomeReady(result.homeReady);
+        setFolderSave(result.save);
+        setWatchToken((token) => token + 1);
+        setFolderLoad({
+          kind: "busy",
+          done: 1,
+          total: 1,
+          label: t("正在进入游戏"),
+        });
+      } catch (error) {
+        if (session !== sessionRef.current) return;
+        setFolderLoad({ kind: "idle" });
+        if (error instanceof DOMException && error.name === "AbortError") {
+          return;
+        }
+        console.error(error);
+        setImportNotice(
+          error instanceof Error
+            ? t("无法打开目录。{0}", error.message)
+            : t("无法打开目录。请再选一次钱包目录。"),
+        );
       } finally {
-        if (startupSession.current === session)
-          startupSession.current = undefined;
+        if (importSession.current === session)
+          importSession.current = undefined;
+        if (session === sessionRef.current) setImporting(false);
       }
-
-      gameUIManagerRef.current = newGameUIManager;
-      window.df = newGameManager;
-      window.ui = newGameUIManager;
-      setGameManager(newGameManager);
-
-      terminal.current?.newline();
-      terminal.current?.println("Connected to " + WORLD_NAME + " Contract");
-
-      terminal.current?.newline();
-      terminal.current?.println("Welcome to " + WORLD_NAME + ".");
-      terminal.current?.newline();
-
-      //NOTE: round 3 don't collect those information
-      // terminal.current?.println('We collect a minimal set of statistics such as SNARK proving');
-      // terminal.current?.println('times and average transaction times across browsers, to help ');
-      // terminal.current?.println('us optimize performance and fix bugs. You can opt out of this');
-      // terminal.current?.println('in the Settings pane.');
-      // terminal.current?.newline();
-
-      if (!newGameManager.hasJoinedGame() && spectate === false) {
-        setStep(TerminalPromptStep.NO_HOME_PLANET);
-      } else {
-        const browserHasData = !!newGameManager.getHomeCoords();
-
-        if (spectate) {
-          terminal.current?.println(
-            "Spectate mode need to input the center coords.",
-            TerminalTextStyle.Text,
-          );
-          setStep(TerminalPromptStep.ASK_ADD_ACCOUNT);
-          return;
-        }
-
-        if (!browserHasData) {
-          terminal.current?.println(
-            "ERROR: Home coords not found on this browser.",
-            TerminalTextStyle.Red,
-          );
-          setStep(TerminalPromptStep.ASK_ADD_ACCOUNT);
-          return;
-        }
-        terminal.current?.println("Validated Local Data...");
-        setStep(TerminalPromptStep.ALL_CHECKS_PASS);
-      }
-    },
-    [
-      ethConnection,
-      contractAddress,
-      spectate,
-      folderSave,
-      components,
-      localVoyages,
-      syncSign,
-      leaveGame,
-    ],
-  );
-
-  const advanceStateFromAskAddAccount = useCallback(
-    async (terminal: React.MutableRefObject<TerminalHandle | undefined>) => {
-      if (spectate) {
-        setStep(TerminalPromptStep.ADD_ACCOUNT);
-        return;
-      }
-
-      terminal.current?.println(
-        "Import account home coordinates? (y/n)",
-        TerminalTextStyle.Text,
-      );
-      terminal.current?.println(
-        "If you're importing an account, make sure you know what you're doing.",
-      );
-      const userInput = await terminal.current?.getInput();
-      if (userInput === "y") {
-        setStep(TerminalPromptStep.ADD_ACCOUNT);
-      } else if (userInput === "n") {
-        terminal.current?.println("Try using a different account and reload.");
-        setStep(TerminalPromptStep.TERMINATED);
-      } else {
-        terminal.current?.println("Unrecognized input. Please try again.");
-        advanceStateFromAskAddAccount(terminal);
-      }
-    },
-    [spectate],
-  );
-
-  const advanceStateFromAddAccount = useCallback(
-    async (terminal: React.MutableRefObject<TerminalHandle | undefined>) => {
-      const gameUIManager = gameUIManagerRef.current;
-
-      if (gameUIManager) {
-        try {
-          if (spectate) {
-            // 家坐标来自钱包目录，观看页不再写一个临时坐标。
-            setStep(TerminalPromptStep.ALL_CHECKS_PASS);
-          } else {
-            terminal.current?.println("x: ", TerminalTextStyle.Blue);
-            const x = parseInt((await terminal.current?.getInput()) || "");
-            terminal.current?.println("y: ", TerminalTextStyle.Blue);
-            const y = parseInt((await terminal.current?.getInput()) || "");
-            if (
-              Number.isNaN(x) ||
-              Number.isNaN(y) ||
-              Math.abs(x) > 2 ** 32 ||
-              Math.abs(y) > 2 ** 32
-            ) {
-              throw "Invalid home coordinates.";
-            }
-            if (await gameUIManager.addAccount({ x, y })) {
-              terminal.current?.println("Successfully added account.");
-              terminal.current?.println("Initializing game...");
-              setStep(TerminalPromptStep.ALL_CHECKS_PASS);
-            } else {
-              throw "Invalid home coordinates.";
-            }
-          }
-        } catch (e) {
-          terminal.current?.println(`ERROR: ${e}`, TerminalTextStyle.Red);
-          terminal.current?.println("Please try again.");
-        }
-      } else {
-        terminal.current?.println(
-          "ERROR: Game UI Manager not found. Terminating session.",
-        );
-        setStep(TerminalPromptStep.TERMINATED);
-      }
-    },
-    [spectate],
-  );
-
-  const advanceStateFromNoHomePlanet = useCallback(
-    async (
-      terminal: React.MutableRefObject<TerminalHandle | undefined>,
-      { showHelp }: TerminalStateOptions = {
-        showHelp: true,
-      },
-    ) => {
-      const gameUIManager = gameUIManagerRef.current;
-      if (!gameUIManager) {
-        terminal.current?.println(
-          "ERROR: Game UI Manager not found. Terminating session.",
-          TerminalTextStyle.Red,
-        );
-        setStep(TerminalPromptStep.TERMINATED);
-        return;
-      }
-
-      // if (Date.now() / 1000 > gameUIManager.getEndTimeSeconds()) {
-      //   terminal.current?.println(
-      //     'ERROR: This game has ended. Terminating session.',
-      //     TerminalTextStyle.Red
-      //   );
-      //   setStep(TerminalPromptStep.TERMINATED);
-      //   return;
-      // }
-
-      let setX = undefined;
-      let setY = undefined;
-
-      const params = new URLSearchParams(window.location.search);
-      if (params.has("searchCenter")) {
-        const parts = params.get("searchCenter")?.split(",");
-
-        if (parts) {
-          setX = parseInt(parts[0], 10);
-          setY = parseInt(parts[1], 10);
-        }
-      }
-
-      if (setX && setY) {
-        const coords = { x: setX, y: setY };
-        const distFromOrigin = Math.sqrt(coords.x ** 2 + coords.y ** 2);
-        terminal.current?.println(
-          `Spawn coordinates: (${coords.x.toFixed(0)}, ${coords.y.toFixed(
-            0,
-          )}) were selected, distance from center: ${distFromOrigin.toFixed(0)}.`,
-        );
-
-        gameUIManager
-          .getGameManager()
-          .on(GameManagerEvent.InitializedPlayer, () => {
-            setTimeout(() => {
-              setMiniMapOn(false);
-
-              terminal.current?.println("Initializing game...");
-              setStep(TerminalPromptStep.ALL_CHECKS_PASS);
-            });
-          });
-
-        gameUIManager
-          .joinGame(
-            async (e) => {
-              // TODO: Handle 2min timeout error
-              setMiniMapOn(false);
-
-              console.error(e);
-
-              terminal.current?.println("Error Joining Game:");
-              terminal.current?.println(e.message, TerminalTextStyle.Red);
-              terminal.current?.newline();
-
-              if (e.message.slice(0, 20) === "Please enable popups") {
-                terminal.current?.print(
-                  "Player guide: ",
-                  TerminalTextStyle.Pink,
-                );
-
-                terminal.current?.printLink(
-                  "How to enable popups",
-                  () => {
-                    window.open(HOW_TO_ENABLE_POPUPS);
-                  },
-                  TerminalTextStyle.Green,
-                );
-                terminal.current?.println(
-                  " <= New player please check this guide!!!",
-                  TerminalTextStyle.Pink,
-                );
-
-                terminal.current?.println("");
-              } else if (e.message === "transaction reverted") {
-                terminal.current?.println(
-                  "Please refresh the client, choose another area and try again.",
-                  TerminalTextStyle.Pink,
-                );
-
-                terminal.current?.println("");
-              }
-
-              // terminal.current?.println(
-              //   "Don't worry :-) you can get more BNB on Redstone this way 😘",
-              //   TerminalTextStyle.Pink
-              // );
-
-              // terminal.current?.newline();
-              // terminal.current?.printLink(
-              //   'Deposit BNB to Redstone',
-              //   () => {
-              //     window.open(BLOCKCHAIN_BRIDGE);
-              //   },
-              //   TerminalTextStyle.Pink
-              // );
-              // terminal.current?.newline();
-              // terminal.current?.newline();
-
-              terminal.current?.println("Press [enter] to Try Again:");
-
-              await terminal.current?.getInput();
-              return true;
-            },
-            coords,
-            spectate,
-          )
-          .catch((error: Error) => {
-            terminal.current?.println(
-              `[ERROR] An error occurred: ${error.toString().slice(0, 10000)}`,
-              TerminalTextStyle.Red,
-            );
-            terminal.current?.println(
-              "please refresh client to try again.",
-              TerminalTextStyle.Pink,
-            );
-          });
-      } else {
-        if (showHelp) {
-          terminal.current?.println(
-            "Select home planet.",
-            TerminalTextStyle.Green,
-          );
-          terminal.current?.print("Please ");
-          terminal.current?.print("left-click", TerminalTextStyle.Pink);
-          terminal.current?.print(" on ");
-          terminal.current?.print(
-            "blue squares on the map",
-            TerminalTextStyle.Blue,
-          );
-          terminal.current?.println(" to select your spawn area.");
-          terminal.current?.newline();
-          terminal.current?.print("After selecting your spawn area, ");
-          terminal.current?.print(
-            "left-click the below line",
-            TerminalTextStyle.Pink,
-          );
-          terminal.current?.println(", then press [enter].");
-        }
-
-        setMiniMapOn(true);
-        // let the miniMap component mount
-        await new Promise((resolve) => setTimeout(resolve, 100));
-
-        const userInput = ((await terminal.current?.getInput()) ?? "").trim();
-        const selectedSpawnArea = miniMapRef.current?.getSelectedSpawnArea();
-        switch (true) {
-          case userInput === "clear": {
-            terminal.current?.clear();
-            advanceStateFromNoHomePlanet(terminal, { showHelp: false });
-            return;
-          }
-          case userInput === "h" || userInput === "help": {
-            advanceStateFromNoHomePlanet(terminal, { showHelp: true });
-            return;
-          }
-          case userInput !== "": {
-            terminal.current?.println(
-              "Invalid option, please try press [help]",
-              TerminalTextStyle.Pink,
-            );
-            advanceStateFromNoHomePlanet(terminal, { showHelp: false });
-            return;
-          }
-        }
-
-        if (!selectedSpawnArea) {
-          terminal.current?.println(
-            "Please select a spawn area, then press [enter]",
-            TerminalTextStyle.Red,
-          );
-
-          advanceStateFromNoHomePlanet(terminal, { showHelp: false });
-          return;
-        }
-
-        // disable reselect of spawn posistion when we start searching
-        miniMapRef.current?.setSelectable(false);
-
-        const coords = selectedSpawnArea.worldPoint;
-        const distFromOrigin = Math.sqrt(coords.x ** 2 + coords.y ** 2);
-        terminal.current?.println(
-          `Spawn coordinates: (${coords.x.toFixed(0)}, ${coords.y.toFixed(
-            0,
-          )}) were selected, distance from center: ${distFromOrigin.toFixed(0)}.`,
-        );
-
-        gameUIManager
-          .getGameManager()
-          .on(GameManagerEvent.InitializedPlayer, () => {
-            setTimeout(() => {
-              setMiniMapOn(false);
-
-              terminal.current?.println("Initializing game...");
-              setStep(TerminalPromptStep.ALL_CHECKS_PASS);
-            });
-          });
-
-        gameUIManager
-          .joinGame(
-            async (e) => {
-              // TODO: Handle 2min timeout error
-              setMiniMapOn(false);
-
-              console.error(e);
-
-              terminal.current?.println("Error Joining Game:");
-              terminal.current?.println(e.message, TerminalTextStyle.Red);
-              terminal.current?.newline();
-
-              if (e.message.slice(0, 20) === "Please enable popups") {
-                terminal.current?.print(
-                  "Player guide: ",
-                  TerminalTextStyle.Pink,
-                );
-
-                terminal.current?.printLink(
-                  "How to enable popups",
-                  () => {
-                    window.open(HOW_TO_ENABLE_POPUPS);
-                  },
-                  TerminalTextStyle.Green,
-                );
-                terminal.current?.println(
-                  " <= New player please check this guide!!!",
-                  TerminalTextStyle.Pink,
-                );
-
-                terminal.current?.println("");
-              } else if (e.message === "transaction reverted") {
-                terminal.current?.println(
-                  "Please refresh the client, choose another area and try again.",
-                  TerminalTextStyle.Pink,
-                );
-
-                terminal.current?.println("");
-              }
-
-              // terminal.current?.println(
-              //   "Don't worry :-) you can get more BNB on Redstone this way 😘",
-              //   TerminalTextStyle.Pink
-              // );
-
-              // terminal.current?.newline();
-              // terminal.current?.printLink(
-              //   'Deposit BNB to Redstone',
-              //   () => {
-              //     window.open(BLOCKCHAIN_BRIDGE);
-              //   },
-              //   TerminalTextStyle.Pink
-              // );
-              // terminal.current?.newline();
-              // terminal.current?.newline();
-
-              terminal.current?.println("Press [enter] to Try Again:");
-
-              await terminal.current?.getInput();
-              return true;
-            },
-            coords,
-            spectate,
-          )
-          .catch((error: Error) => {
-            terminal.current?.println(
-              `[ERROR] An error occurred: ${error.toString().slice(0, 10000)}`,
-              TerminalTextStyle.Red,
-            );
-            terminal.current?.println(
-              "please refresh client to try again.",
-              TerminalTextStyle.Pink,
-            );
-          });
-      }
-    },
-    [ethConnection, spectate],
-  );
-
-  const advanceStateFromAllChecksPass = useCallback(
-    async (
-      terminal: React.MutableRefObject<TerminalHandle | undefined>,
-      showHelp = true,
-    ) => {
-      // 观战不再等玩家按回车，进图后关掉终端。
-      if (spectate) {
-        setStep(TerminalPromptStep.COMPLETE);
-        setInitRenderState(InitRenderState.COMPLETE);
-        setTerminalVisible(false);
-        terminal.current?.clear();
-        return;
-      }
-
-      if (showHelp) {
-        terminal.current?.println("Enter game.", TerminalTextStyle.Green);
-        terminal.current?.println("Press [enter] to begin");
-        terminal.current?.println(
-          "Press [s] then [enter] to begin in SAFE MODE - plugins disabled",
-        );
-      }
-
-      const input = (await terminal.current?.getInput())?.trim() ?? "";
-      switch (true) {
-        // set safe mode
-        case input === "s": {
-          const gameUIManager = gameUIManagerRef.current;
-          gameUIManager?.getGameManager()?.setSafeMode(true);
-          break;
-        }
-
-        // recursive advance
-        case input === "h" || input === "help": {
-          advanceStateFromAllChecksPass(terminal, true);
-          return;
-        }
-        case input === "clear": {
-          terminal.current?.clear();
-          advanceStateFromAllChecksPass(terminal, false);
-          return;
-        }
-        case input !== "": {
-          terminal.current?.println(
-            "Invalid option, please try again...",
-            TerminalTextStyle.Red,
-          );
-          advanceStateFromAllChecksPass(terminal, false);
-          return;
-        }
-      }
-
-      setStep(TerminalPromptStep.COMPLETE);
-      setInitRenderState(InitRenderState.COMPLETE);
-      terminal.current?.clear();
-
-      terminal.current?.println(
-        "Welcome to the " + WORLD_NAME + ".",
-        TerminalTextStyle.Green,
-      );
-      terminal.current?.println("");
-      terminal.current?.println(
-        "This is the Dark Forest interactive JavaScript terminal. Only use this if you know exactly what you're doing.",
-      );
-      terminal.current?.println("");
-      terminal.current?.println("Try running: df.getAccount()");
-      terminal.current?.println("");
-    },
-    [spectate],
-  );
-
-  const advanceStateFromComplete = useCallback(
-    async (terminal: React.MutableRefObject<TerminalHandle | undefined>) => {
-      const session = sessionRef.current;
-      const input = (await terminal.current?.getInput()) || "";
-      if (session !== sessionRef.current) {
-        return;
-      }
-      let res = "";
-      try {
-        // indrect eval call: http://perfectionkills.com/global-eval-what-are-the-options/
-        res = (1, eval)(input);
-        if (res !== undefined) {
-          terminal.current?.println(res.toString(), TerminalTextStyle.Text);
-        }
-      } catch (e) {
-        res = (e as Error).message;
-        terminal.current?.println(`ERROR: ${res}`, TerminalTextStyle.Red);
-      }
-      if (session !== sessionRef.current) {
-        return;
-      }
-      advanceStateFromComplete(terminal);
     },
     [],
   );
 
-  const advanceStateFromError = useCallback(async () => {
-    await neverResolves();
-  }, []);
-
-  const advanceStateFromSpectating = useCallback(
-    async (terminal: React.MutableRefObject<TerminalHandle | undefined>) => {
-      try {
-        if (!ethConnection) {
-          throw new Error("not logged in");
-        }
-
-        setSpectate(true);
-        setMiniMapOn(false);
-
-        setStep(TerminalPromptStep.FETCHING_ETH_DATA);
-      } catch (e) {
-        console.error(e);
-        setStep(TerminalPromptStep.ERROR);
-        terminal.current?.print(
-          "Network under heavy load. Please refresh the page, and check ",
-          TerminalTextStyle.Red,
-        );
-        terminal.current?.printLink(
-          BLOCK_EXPLORER_URL,
-          () => {
-            window.open(BLOCK_EXPLORER_URL);
-          },
-          TerminalTextStyle.Red,
-        );
-        terminal.current?.println("");
-        return;
-      }
-    },
-    [ethConnection],
-  );
-
-  const advanceState = useCallback(
-    (terminal: React.MutableRefObject<TerminalHandle | undefined>) => {
-      if (browserCompatibleState !== "supported") {
-        return;
-      }
-      if (ethConnection === undefined) {
-        return;
-      }
-
-      switch (true) {
-        case step === TerminalPromptStep.COMPATIBILITY_CHECKS_PASSED:
-          advanceStateFromCompatibilityPassed(terminal);
-          return;
-        case step === TerminalPromptStep.ASKING_HAS_WHITELIST_KEY:
-          advanceStateFromAskHasWhitelistKey(terminal);
-          return;
-        case step === TerminalPromptStep.ASKING_WHITELIST_KEY:
-          advanceStateFromAskWhitelistKey(terminal);
-          return;
-        case step === TerminalPromptStep.ASKING_WAITLIST_EMAIL:
-          advanceStateFromAskWaitlistEmail(terminal);
-          return;
-        case step === TerminalPromptStep.ASKING_PLAYER_EMAIL:
-          advanceStateFromAskPlayerEmail(terminal);
-          return;
-        case step === TerminalPromptStep.FETCHING_ETH_DATA:
-          advanceStateFromFetchingEthData(terminal);
-          return;
-        case step === TerminalPromptStep.ASK_ADD_ACCOUNT:
-          advanceStateFromAskAddAccount(terminal);
-          return;
-        case step === TerminalPromptStep.ADD_ACCOUNT:
-          advanceStateFromAddAccount(terminal);
-          return;
-        case step === TerminalPromptStep.NO_HOME_PLANET:
-          advanceStateFromNoHomePlanet(terminal);
-          return;
-        case step === TerminalPromptStep.ALL_CHECKS_PASS:
-          advanceStateFromAllChecksPass(terminal);
-          return;
-        case step === TerminalPromptStep.COMPLETE:
-          advanceStateFromComplete(terminal);
-          return;
-        case step === TerminalPromptStep.ERROR:
-          advanceStateFromError();
-          return;
-        case step === TerminalPromptStep.SPECTATING:
-          advanceStateFromSpectating(terminal);
-          return;
-      }
-    },
-    [
-      step,
-      advanceStateFromAddAccount,
-      advanceStateFromAllChecksPass,
-      advanceStateFromAskAddAccount,
-      advanceStateFromAskHasWhitelistKey,
-      advanceStateFromAskPlayerEmail,
-      advanceStateFromAskWaitlistEmail,
-      advanceStateFromAskWhitelistKey,
-      advanceStateFromCompatibilityPassed,
-      advanceStateFromComplete,
-      advanceStateFromError,
-      advanceStateFromFetchingEthData,
-      advanceStateFromNoHomePlanet,
-      advanceStateFromSpectating,
-      ethConnection,
-      browserCompatibleState,
-      syncSign,
-    ],
-  );
-
-  useEffect(() => {
-    const uiEmitter = UIEmitter.getInstance();
-    uiEmitter.emit(UIEmitterEvent.UIChange);
-  }, [initRenderState]);
-
-  useEffect(() => {
-    const gameUiManager = gameUIManagerRef.current;
-    if (!terminalVisible && gameUiManager) {
-      const tutorialManager = TutorialManager.getInstance(gameUiManager);
-      tutorialManager.acceptInput(TutorialState.Terminal);
-    }
-  }, [terminalVisible]);
-
-  useEffect(() => {
-    if (terminalHandle.current && topLevelContainer.current) {
-      advanceState(terminalHandle);
-    }
-  }, [terminalHandle, topLevelContainer, advanceState]);
-
-  useEffect(() => {
-    let stopped = false;
-    if (localGame) return;
-    loadWalletDirectory()
-      .then(async (handle) => {
-        if (stopped || !handle) {
-          return;
-        }
-        const permission = await directoryPermission(handle, false);
-        if (stopped) {
-          return;
-        }
-        if (permission !== "granted") {
-          rememberedFolderRef.current = handle;
-          setFolderCard({ folderName: handle.name });
-          return;
-        }
-        grantedFolderRef.current = handle;
-        setResumePending(shouldResumeGame());
-        const card = await readFolderCard(handle);
-        if (!stopped) setFolderCard(card);
-      })
-      .catch((error) => console.error(error));
-    return () => {
-      stopped = true;
-    };
-  }, []);
-
   useEffect(() => {
     if (
-      resumePending &&
-      syncSign &&
-      browserCompatibleState === "supported" &&
-      ethConnection &&
-      !importing &&
-      !folderSave
-    ) {
-      void openWalletFolder(false);
-    }
+      !syncSign ||
+      closed ||
+      gameManager ||
+      !folderSave ||
+      !ethConnection ||
+      !supported ||
+      !terminal.current ||
+      !topLevelContainer.current
+    )
+      return;
+    const session = sessionRef.current;
+    if (startupSession.current === session) return;
+    startupSession.current = session;
+    const start = async () => {
+      let manager: GameManager | undefined;
+      try {
+        manager = await GameManager.create({
+          mainAccount: folderSave.agent.address as EthAddress,
+          connection: ethConnection,
+          terminal,
+          contractAddress,
+          components,
+          spectate: true,
+          fileSave: folderSave,
+        });
+        if (session !== sessionRef.current) {
+          manager.destroy();
+          return;
+        }
+        const ui = await GameUIManager.create(manager, terminal, localVoyages);
+        if (session !== sessionRef.current) {
+          ui.destroy();
+          return;
+        }
+        gameUIManagerRef.current = ui;
+        window.df = manager;
+        window.ui = ui;
+        terminal.current?.clear();
+        setGameManager(manager);
+        setFolderLoad({ kind: "idle" });
+      } catch (error) {
+        console.error(error);
+        manager?.destroy();
+        if (session !== sessionRef.current) return;
+        leaveGame();
+        setImportNotice(t("无法载入游戏进度，请重试。"));
+      } finally {
+        if (startupSession.current === session)
+          startupSession.current = undefined;
+      }
+    };
+    void start();
   }, [
-    resumePending,
     syncSign,
-    browserCompatibleState,
-    ethConnection,
-    importing,
+    closed,
+    gameManager,
     folderSave,
-    openWalletFolder,
+    ethConnection,
+    supported,
+    contractAddress,
+    components,
+    localVoyages,
+    leaveGame,
   ]);
+
+  useEffect(() => {
+    UIEmitter.getInstance().emit(UIEmitterEvent.UIChange);
+    const ui = gameUIManagerRef.current;
+    if (ui) TutorialManager.getInstance(ui).acceptInput(TutorialState.Terminal);
+  }, [gameManager]);
 
   useEffect(() => {
     const handle = folderHandleRef.current;
@@ -1562,28 +514,21 @@ export function RedPillLandingPage() {
   }, [watchToken]);
 
   useEffect(() => {
-    if (
-      gameManager &&
-      initRenderState === InitRenderState.COMPLETE &&
-      folderLoad.kind === "busy"
-    ) {
-      setFolderLoad({ kind: "idle" });
-    }
-  }, [gameManager, initRenderState, folderLoad]);
+    if (!closed && gameManager && browserGame?.home) return runLocalGameClock();
+  }, [gameManager, browserGame, closed]);
 
   useEffect(() => {
-    if (gameManager && browserGame?.home) return runLocalGameClock();
-  }, [gameManager, browserGame]);
-
-  useEffect(() => {
-    if (!gameManager || !browserGame?.home) return;
+    if (closed || !gameManager || !browserGame?.home) return;
     const home = browserGame.home.coords;
     let stop: (() => void) | undefined;
-    function start() {
+    const start = () => {
       stop?.();
       const player = gameManager.getAccount();
       if (!player) return;
-      const game = { chainId: 31337, world: gameManager.getContractAddress() };
+      const game = {
+        chainId: getNetworkConfig().chainId,
+        world: gameManager.getContractAddress(),
+      };
       const settings = readExploration(game, player);
       if (settings.paused) return;
       const area =
@@ -1612,14 +557,20 @@ export function RedPillLandingPage() {
             gameManager.persistentChunkStore.hasMinedChunk(chunk),
         },
       );
-    }
+    };
     start();
     window.addEventListener("df-explore", start);
     return () => {
       stop?.();
       window.removeEventListener("df-explore", start);
     };
-  }, [gameManager, browserGame]);
+  }, [gameManager, browserGame, closed]);
+  let notice = importNotice;
+  if (!closed && connectionFailed)
+    notice = t("游戏网络暂时不可用，请刷新重试。");
+  if (!closed && supported === false)
+    notice = t("请使用支持本地存档的桌面浏览器进入游戏。");
+
   if (!syncSign && gameManager) {
     return (
       <LoadingContent>
@@ -1644,7 +595,7 @@ export function RedPillLandingPage() {
 
   return (
     <>
-      <Wrapper initRender={initRenderState} terminalEnabled={terminalVisible}>
+      <Wrapper>
         {folderLoad.kind !== "idle" && (
           <LoadingContent>
             <LoadingPanel role="status">
@@ -1681,104 +632,43 @@ export function RedPillLandingPage() {
           </LoadingContent>
         )}
         {!gameManager && (
-          <PairBrowser
-            world={getNetworkConfig().worldAddress}
-            onEnter={() => void openWalletFolder(false)}
-          />
-        )}
-        {!gameManager && (
           <HomeLobby
             enter={(game) => {
-              grantedFolderRef.current = game.dir;
               setBrowserGame(game);
-              void openWalletFolder(false);
+              void openWalletFolder(game.dir);
             }}
-            card={folderCard}
             assets={homeAssets}
-            notice={importNotice}
+            notice={notice}
             importing={importing}
-            syncing={!syncSign}
-            onImport={() => {
-              void openWalletFolder(false);
-            }}
-            onChangeFolder={() => {
-              void openWalletFolder(true);
-            }}
+            closed={syncSign ? closed : undefined}
+            syncing={!syncSign || (!closed && (!supported || !ethConnection))}
           />
         )}
-        <GameWindowWrapper
-          initRender={initRenderState}
-          terminalEnabled={terminalVisible}
-        >
-          {gameUIManagerRef.current &&
-            topLevelContainer.current &&
-            gameManager && (
+        {gameUIManagerRef.current &&
+          topLevelContainer.current &&
+          gameManager && (
+            <GameWindow>
               <TopLevelDivProvider value={topLevelContainer.current}>
                 <UIManagerProvider value={gameUIManagerRef.current}>
                   <GameWindowLayout
-                    showPublicStatus={spectate}
+                    showPublicStatus
                     homeReady={homeReady}
                     guideWallet={
-                      initRenderState === InitRenderState.COMPLETE &&
                       folderLoad.kind === "idle"
                         ? folderSave?.agent.address
                         : undefined
                     }
                     actions={actionLog}
-                    onReturnHome={spectate ? leaveGame : undefined}
+                    onReturnHome={leaveGame}
                   />
                 </UIManagerProvider>
               </TopLevelDivProvider>
-            )}
-
-          {!spectate && (
-            <TerminalToggler
-              terminalEnabled={terminalVisible}
-              setTerminalEnabled={setTerminalVisible}
-            />
+            </GameWindow>
           )}
-        </GameWindowWrapper>
-
-        <div style={{ display: gameManager ? "contents" : "none" }}>
-          <TerminalWrapper
-            initRender={initRenderState}
-            terminalEnabled={terminalVisible}
-          >
-            <MythicLabelText
-              text={`Welcome To ${WORLD_NAME} ${VERSION} `}
-              style={{
-                fontFamily: "'Start Press 2P', sans-serif",
-                display:
-                  initRenderState !== InitRenderState.COMPLETE
-                    ? "block"
-                    : "none",
-              }}
-            />
-            <div>
-              step: {syncProgress.step} percent: {syncProgress.percentage} %
-            </div>
-
-            <BrowserIssues
-              issues={browserIssues}
-              state={browserCompatibleState}
-            />
-            <Terminal
-              ref={terminalHandle}
-              promptCharacter={">"}
-              visible={browserCompatibleState === "supported"}
-              useCaretElement={initRenderState !== InitRenderState.COMPLETE}
-            />
-          </TerminalWrapper>
+        <div hidden>
+          <Terminal ref={attachTerminal} promptCharacter=">" visible={false} />
         </div>
-
-        <div ref={topLevelContainer}></div>
-        <div>
-          {isMiniMapOn && (
-            <div style={{ position: "fixed", right: "100px", top: "100px" }}>
-              <MiniMap ref={miniMapRef} />
-            </div>
-          )}
-        </div>
+        <div ref={topLevelContainer} />
       </Wrapper>
     </>
   );

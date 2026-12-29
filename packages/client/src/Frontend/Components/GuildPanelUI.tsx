@@ -3,10 +3,8 @@ import {
   guildWithMainWallet,
 } from "@backend/BrowserWallet/assetWalletActions";
 import { describeOrderError } from "@backend/BrowserWallet/orderFailure";
-import { localGame } from "@backend/BrowserWallet/tagai";
 import { GuildRole } from "@df/types";
 import { t } from "@frontend/i18n/locale";
-import { copyWithNotice } from "@frontend/Utils/copyNotice";
 import type { ButtonHTMLAttributes, ElementType } from "react";
 import { useState } from "react";
 import styled from "styled-components";
@@ -374,7 +372,7 @@ export function GuildTransactionButton({
     <OrderButton
       {...props}
       button={button ?? (primary ? PrimaryButton : ActionButton)}
-      action={localGame ? guildActionKey(call, target) : undefined}
+      action={guildActionKey(call, target)}
       pendingLabel={pendingLabel}
     />
   );
@@ -401,20 +399,16 @@ export function useGuildOrderCopy() {
   const [notice, setNotice] = useState("");
   const copy = async (order: string) => {
     setNotice("");
-    if (localGame) {
-      try {
-        await guildWithMainWallet(order);
-        setNotice(t("链上已确认"));
-      } catch (error) {
-        setNotice(
-          describeOrderError(
-            error instanceof Error ? error : Error(String(error)),
-          ),
-        );
-      }
-      return;
+    try {
+      await guildWithMainWallet(order);
+      setNotice(t("链上已确认"));
+    } catch (error) {
+      setNotice(
+        describeOrderError(
+          error instanceof Error ? error : Error(String(error)),
+        ),
+      );
     }
-    await copyWithNotice(order, t("已复制。请粘贴给 Agent 执行。"));
   };
   return { notice, setNotice, copy };
 }

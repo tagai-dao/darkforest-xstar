@@ -1,14 +1,10 @@
-import { beginAction } from "@backend/BrowserWallet/pending";
-import { OrderButton } from "./OrderSpinner";
-import {
-  openGameSigner,
-  type GameSigner,
-} from "@backend/BrowserWallet/spawnSigner";
 import { readSeasonNftAvailability } from "@backend/BrowserWallet/assetWalletActions";
-import { LocalStake } from "./LocalStake";
-import { localGame } from "@backend/BrowserWallet/tagai";
-import { encodeFunctionData as encodeClaim, parseAbi as claimAbi } from "viem";
 import { confirmedExchange } from "@backend/BrowserWallet/exchange";
+import { beginAction } from "@backend/BrowserWallet/pending";
+import {
+  type GameSigner,
+  openGameSigner,
+} from "@backend/BrowserWallet/spawnSigner";
 import { CONTRACT_PRECISION, EMPTY_ADDRESS } from "@df/constants";
 import { formatWholeToken, getMaterialScoreMultiplier } from "@df/gamelogic";
 import { locationIdFromHexStr } from "@df/serde";
@@ -20,33 +16,25 @@ import { singletonEntity } from "@latticexyz/store-sync/recs";
 import { useMUD } from "@mud/MUDContext";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import styled from "styled-components";
-import { type Address, formatUnits, isAddress, zeroAddress } from "viem";
+import { type Address, formatUnits, isAddress } from "viem";
 
-import {
-  copyText,
-  formatClaimCommunityOrder,
-  formatClaimRewardsOrder,
-} from "../../Backend/GameLogic/moveOrder";
 import { engineConsts } from "../../Shared/renderer/EngineConsts";
 import Viewport from "../Game/Viewport";
 import { HelpPane } from "../Panes/HelpPane";
 import { mapPanel, PanelBody } from "../Styles/mapPanel";
 import { useUIManager } from "../Utils/AppHooks";
+import { getMaterialColor } from "../Utils/materialColor";
 import { useGameShortcut } from "../Utils/useGameShortcut";
 import { usePanelSeen } from "../Utils/usePanelSeen";
 import type { PlanetShortcutControls } from "../Utils/usePlanetShortcuts";
-import { getMaterialColor } from "../Utils/materialColor";
-import UIEmitter, {
-  type GuidedOrderKind,
-  UIEmitterEvent,
-} from "../Utils/UIEmitter";
-import { StatusBar, StatusStack, WalletStatus } from "./BrowserWallet";
 import { NotificationsPane } from "../Views/Notifications";
+import { StatusBar, StatusStack, WalletStatus } from "./BrowserWallet";
 import { BuyJunkOrderPanel } from "./BuyJunkOrderPanel";
 import {
   readRewardClaimQuote,
   type RewardClaimKind,
   RewardClaimQuoteError,
+  sendRewardClaim,
 } from "./claimRewardOrder";
 import {
   formatNativeBalance,
@@ -55,6 +43,8 @@ import {
 } from "./gameAccountSnapshot";
 import { GuildOrderPanel, useCurrentGuild } from "./GuildOrderPanel";
 import { RippleText } from "./Labels/SpacetimeRipLabel";
+import { LocalStake } from "./LocalStake";
+import { OrderButton } from "./OrderSpinner";
 import {
   collectOwnedArtifacts,
   type OwnedArtifactLine,
@@ -66,12 +56,11 @@ import {
   OwnedPlanetsPanel,
   RevealedPlanetsPanel,
 } from "./OwnedPlanetsPanel";
-import { StakedNftPreview } from "./StakedNftPreview";
-import { TokenPurchase } from "./TokenPurchase";
-import { useLiveKills } from "./useLiveKills";
-import { useFinalArtifacts } from "./useFinalArtifacts";
 import { hasUnseenRevealedPlanet } from "./revealedPlanetAlerts";
+import { StakedNftPreview } from "./StakedNftPreview";
+import { useFinalArtifacts } from "./useFinalArtifacts";
 import { useGuildInviteAlerts } from "./useGuildInviteAlerts";
+import { useLiveKills } from "./useLiveKills";
 
 const InfoPanel = styled.div`
   box-sizing: border-box;
@@ -614,7 +603,6 @@ export function PublicGameStatus({
     [revealedPlanets],
   );
   const closeRevealed = useCallback(() => setRevealedOpen(false), []);
-  const manual = localGame;
   const star = useComponentValue(DFXStarConfig, singletonEntity);
   const ended = useComponentValue(GameEnded, singletonEntity)?.ended;
   const pass = useComponentValue(GamePassNFT, singletonEntity);
@@ -718,7 +706,7 @@ export function PublicGameStatus({
           pool,
           community,
         });
-        const nftAvailability =
+        const availability =
           !ended && snapshot.stakedNftId === null && locker && isAddress(locker)
             ? await readSeasonNftAvailability(
                 publicClient,
@@ -731,7 +719,11 @@ export function PublicGameStatus({
               })
             : undefined;
         if (!stopped && request === latestRequest) {
-          setAccountRead({ key: readKey, snapshot, nftAvailability });
+          setAccountRead({
+            key: readKey,
+            snapshot,
+            nftAvailability: availability,
+          });
         }
       } catch {
         if (!stopped && request === latestRequest) {
@@ -779,22 +771,11 @@ export function PublicGameStatus({
     });
   };
 
-  const copyOrder = (text: string, label: string, kind?: GuidedOrderKind) => {
-    void copyText(text).then((copied) => {
-      UIEmitter.getInstance().emit(UIEmitterEvent.MoveOrderCopied, {
-        text,
-        copied,
-        label,
-        kind,
-      });
-    });
-  };
-
-  const copyClaimOrder = async (kind: RewardClaimKind) => {
+  const claimReward = async (kind: RewardClaimKind) => {
     if (!account || !canCheckClaim || claimRequest.current) return;
 
-    const release = manual ? beginAction(`claim-reward:${kind}`) : undefined;
-    if (manual && !release) return;
+    const release = beginAction(`claim-reward:${kind}`);
+    if (!release) return;
     const request = Symbol();
     claimRequest.current = request;
     setClaimCopy({ key: claimKey, kind });
@@ -807,7 +788,7 @@ export function PublicGameStatus({
     try {
       if (!isActiveGame())
         throw new RewardClaimQuoteError(t("当前钱包或 World 已变化，请重试"));
-      if (manual) signer = openGameSigner();
+      signer = openGameSigner();
       const quote = await readRewardClaimQuote(publicClient, {
         kind,
         worldAddress: worldAddress as Address,
@@ -817,41 +798,8 @@ export function PublicGameStatus({
       if (!isActiveGame())
         throw new RewardClaimQuoteError(t("当前钱包或 World 已变化，请重试"));
 
-      if (signer) {
-        if (kind === "game")
-          await signer.send(
-            quote.pool,
-            encodeClaim({
-              abi: claimAbi(["function claimExternalRewards() payable"]),
-              functionName: "claimExternalRewards",
-            }),
-            quote.valueWei,
-          );
-        else
-          await signer.send(
-            quote.community,
-            encodeClaim({
-              abi: claimAbi([
-                "function withdrawPoolsRewards(address[]) payable",
-              ]),
-              functionName: "withdrawPoolsRewards",
-              args: [[quote.pool]],
-            }),
-            quote.valueWei,
-          );
-        refresh();
-      } else if (kind === "game") {
-        copyOrder(
-          formatClaimRewardsOrder(quote),
-          t("已复制游戏奖励领取单，直接粘贴给 agent"),
-          "claim-rewards",
-        );
-      } else {
-        copyOrder(
-          formatClaimCommunityOrder(quote),
-          t("已复制社区奖励领取单，直接粘贴给 agent"),
-        );
-      }
+      await sendRewardClaim(signer, kind, quote);
+      refresh();
       setClaimCopy(undefined);
     } catch (error) {
       if (claimRequest.current === request) {
@@ -956,6 +904,52 @@ export function PublicGameStatus({
     };
   }, [homeReady, uiManager]);
 
+  function stakePreview() {
+    if (showNftGuide)
+      return (
+        <a
+          href="/docs/pool#nft"
+          target="_blank"
+          rel="noreferrer"
+          style={{
+            color: "#8edff3",
+            textDecoration: "underline",
+            whiteSpace: "nowrap",
+          }}
+        >
+          {t("如何获取 NFT")} <span aria-hidden="true">↗</span>
+        </a>
+      );
+    if (
+      wallet &&
+      typeof stakedNftId === "bigint" &&
+      locker &&
+      isAddress(locker)
+    )
+      return (
+        <StakedNftPreview
+          key={`${claimKey}:${locker}:${stakedNftId}`}
+          publicClient={publicClient}
+          locker={locker}
+          tokenId={stakedNftId}
+          blockNumber={wallet.blockNumber}
+          renderTrigger={(open) => (
+            <WalletAction
+              type="button"
+              aria-haspopup="dialog"
+              aria-label={t("查看质押 NFT {0} 的图片", stakedNftLabel)}
+              onClick={open}
+            >
+              {stakedNftLabel} <span aria-hidden="true">↗</span>
+            </WalletAction>
+          )}
+        />
+      );
+    return !ended && stakedNftId === null && !nftAvailability
+      ? "—"
+      : stakedNftLabel;
+  }
+
   return (
     <>
       <Panel scope={playerScope}>
@@ -1003,11 +997,11 @@ export function PublicGameStatus({
                 </span>
                 <OrderButton
                   button={ClaimButton}
-                  action={manual ? "claim-reward:game" : undefined}
+                  action={"claim-reward:game"}
                   type="button"
                   data-guide-target="claim-game-rewards"
                   disabled={!canCheckClaim || currentClaim?.kind !== undefined}
-                  onClick={() => void copyClaimOrder("game")}
+                  onClick={() => void claimReward("game")}
                 >
                   {currentClaim?.kind === "game" ? t("核对中…") : t("领取")}
                 </OrderButton>
@@ -1022,10 +1016,10 @@ export function PublicGameStatus({
                 </span>
                 <OrderButton
                   button={ClaimButton}
-                  action={manual ? "claim-reward:community" : undefined}
+                  action={"claim-reward:community"}
                   type="button"
                   disabled={!canCheckClaim || currentClaim?.kind !== undefined}
-                  onClick={() => void copyClaimOrder("community")}
+                  onClick={() => void claimReward("community")}
                 >
                   {currentClaim?.kind === "community"
                     ? t("核对中…")
@@ -1047,35 +1041,7 @@ export function PublicGameStatus({
                     : undefined
                 }
               >
-                {wallet?.aipro &&
-                publicClient.chain?.id === 56 &&
-                aipro &&
-                isAddress(aipro) &&
-                aipro.toLowerCase() !== zeroAddress ? (
-                  <TokenPurchase
-                    key={`${claimKey}:${aipro}`}
-                    token={aipro}
-                    symbol={tokenSymbol}
-                    publicClient={publicClient}
-                    copyLabel={t("复制交易指令")}
-                    renderTrigger={(open) => (
-                      <WalletAction
-                        type="button"
-                        aria-haspopup="dialog"
-                        aria-label={t(
-                          "{0} 余额 {1}，点击购买",
-                          tokenSymbol,
-                          tokenBalance,
-                        )}
-                        onClick={open}
-                      >
-                        {tokenBalance} <span aria-hidden="true">↗</span>
-                      </WalletAction>
-                    )}
-                  />
-                ) : (
-                  tokenBalance
-                )}
+                {tokenBalance}
               </dd>
               <dt>
                 {nativeSymbol} {t("余额")}
@@ -1115,48 +1081,7 @@ export function PublicGameStatus({
               </dd>
               <dt>{t("质押 NFT ID")}</dt>
               <WalletNftDetails>
-                {showNftGuide ? (
-                  <a
-                    href="/docs/pool#nft"
-                    target="_blank"
-                    rel="noreferrer"
-                    style={{
-                      color: "#8edff3",
-                      textDecoration: "underline",
-                      whiteSpace: "nowrap",
-                    }}
-                  >
-                    {t("如何获取 NFT")} <span aria-hidden="true">↗</span>
-                  </a>
-                ) : wallet &&
-                  typeof stakedNftId === "bigint" &&
-                  locker &&
-                  isAddress(locker) ? (
-                  <StakedNftPreview
-                    key={`${claimKey}:${locker}:${stakedNftId}`}
-                    publicClient={publicClient}
-                    locker={locker}
-                    tokenId={stakedNftId}
-                    blockNumber={wallet.blockNumber}
-                    renderTrigger={(open) => (
-                      <WalletAction
-                        type="button"
-                        aria-haspopup="dialog"
-                        aria-label={t(
-                          "查看质押 NFT {0} 的图片",
-                          stakedNftLabel,
-                        )}
-                        onClick={open}
-                      >
-                        {stakedNftLabel} <span aria-hidden="true">↗</span>
-                      </WalletAction>
-                    )}
-                  />
-                ) : !ended && stakedNftId === null && !nftAvailability ? (
-                  "—"
-                ) : (
-                  stakedNftLabel
-                )}
+                {stakePreview()}
                 {account &&
                   locker &&
                   (typeof stakedNftId === "bigint" ||
@@ -1164,35 +1089,17 @@ export function PublicGameStatus({
                       stakedNftId === null &&
                       (nftAvailability === "held" ||
                         nftAvailability === "available"))) &&
-                  (manual ? (
-                    aipro ? (
-                      <LocalStake
-                        player={account}
-                        locker={locker as Address}
-                        token={aipro as Address}
-                        staked={stakedNftId}
-                        refresh={refresh}
-                        purchase={nftAvailability === "available"}
-                      />
-                    ) : (
-                      <span>{t("链上 DFXStar 配置未完成")}</span>
-                    )
+                  (aipro ? (
+                    <LocalStake
+                      player={account}
+                      locker={locker as Address}
+                      token={aipro as Address}
+                      staked={stakedNftId}
+                      refresh={refresh}
+                      purchase={nftAvailability === "available"}
+                    />
                   ) : (
-                    <WalletAction
-                      type="button"
-                      onClick={() =>
-                        copyOrder(
-                          `请核对 BSC World ${worldAddress}、钱包 ${account} 和保管合约 ${locker}，${typeof stakedNftId === "bigint" ? "取回 NFT #" + stakedNftId + "，矿池份额将清零，已赚奖励保留" : nftAvailability === "available" ? "预览购买一枚本局 NFT，优先检查铸造资格，无法铸造时检查 AMM，列出报价后等待确认" : "用当前游戏玩家的主钱包地址作为质押地址，预览质押一枚本局 NFT，确认后执行"}。`,
-                          t("已复制 NFT 操作指令"),
-                        )
-                      }
-                    >
-                      {typeof stakedNftId === "bigint"
-                        ? t("复制取回指令")
-                        : nftAvailability === "available"
-                          ? t("复制购买指令")
-                          : t("复制质押指令")}
-                    </WalletAction>
+                    <span>{t("链上 DFXStar 配置未完成")}</span>
                   ))}
               </WalletNftDetails>
             </WalletDetails>
@@ -1352,16 +1259,11 @@ export function PublicGameStatus({
       {junkBuyOpen && (
         <BuyJunkOrderPanel
           junkLimit={facts.junkLimit}
-          onCopy={(text, label) => copyOrder(text, label, "buy-junk")}
           onClose={() => setJunkBuyOpen(false)}
         />
       )}
       {!homeReady && (
-        <HomeNotice>
-          {t(
-            "家还没有初始化。请让 agent 先注册并出生，写好 homeLocations.json 之后，这一页会自动定位到家。",
-          )}
-        </HomeNotice>
+        <HomeNotice>{t("正在载入出生星球，完成后会自动定位到家。")}</HomeNotice>
       )}
     </>
   );

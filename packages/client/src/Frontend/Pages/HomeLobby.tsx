@@ -1,24 +1,17 @@
-import { TagEntry } from "./TagEntry";
-import { localGame } from "@backend/BrowserWallet/tagai";
-import type { GameFolder } from "@backend/Save/BrowserRound";
 import "./homeTypography.css";
 import "../Styles/reading.css";
 
-import type { FolderCard } from "@backend/Save/FolderCard";
+import type { GameFolder } from "@backend/Save/BrowserRound";
 import { language, t } from "@frontend/i18n/locale";
-import { copyWithNotice } from "@frontend/Utils/copyNotice";
-import { getNetworkConfig } from "@mud/getNetworkConfig";
 import { useMUD } from "@mud/MUDContext";
 import { Link } from "react-router-dom";
 import styled, { css } from "styled-components";
 
-import { TokenPurchase } from "../Components/TokenPurchase";
 import { FlipReadout } from "./FlipReadout";
 import { HomeArtifactMarket } from "./HomeArtifactMarket";
 import { HomeLeaderboardPanel } from "./HomeLeaderboardPanel";
-import { nftPurchaseInstructions } from "./homePurchases";
 import { LobbyScene } from "./LobbyScene";
-import { skillEntryPath } from "./skillPack";
+import { TagEntry } from "./TagEntry";
 import type { HomeAssets } from "./useHomeAssets";
 
 function WholeReadout({
@@ -63,46 +56,6 @@ function AddressLink({
   );
 }
 
-function CopyCommand({
-  label,
-  copiedLabel = t("已复制指令"),
-  instruction,
-}: {
-  label: string;
-  copiedLabel?: string;
-  instruction?: () => string;
-}) {
-  return (
-    <CopyArea>
-      <CopyButton
-        type="button"
-        disabled={!instruction}
-        onClick={() => {
-          if (instruction)
-            void copyWithNotice(
-              instruction(),
-              copiedLabel + " · " + t("粘贴到 Agent 对话中发送。"),
-            );
-        }}
-      >
-        {label}
-        <span aria-hidden="true">↗</span>
-      </CopyButton>
-    </CopyArea>
-  );
-}
-
-function openingInstructions() {
-  const url = new URL(skillEntryPath, window.location.origin).href;
-  return [
-    t("请学习 Dark Forest Punk 的游戏 Skill，并按其中的说明加载所需文件。"),
-    url,
-    t(
-      "请先读取本站 /round.json，再用我授权的钱包签名器核对地址和本局 World。和我确认后注册并出生，再告诉我存档目录。",
-    ),
-  ].join("\n");
-}
-
 const gameplay = [
   {
     title: t("探索与占领"),
@@ -112,57 +65,43 @@ const gameplay = [
   },
   {
     title: t("调度舰队"),
-    description: localGame
-      ? t("点选出发星，在右侧分配能量、银和材料，再拖向目标星球发起出航。")
-      : t(
-          "点选出发星，在右侧分配能量、银和材料。拖到目标星球生成出兵单，再粘贴给 agent 执行。",
-        ),
+    description: t(
+      "点选出发星，在右侧分配能量、银和材料，再拖向目标星球发起出航。",
+    ),
   },
   {
     title: t("探索神器"),
-    description: localGame
-      ? t(
-          "占领并登记铸造厂后，点击「获得神器」完成勘探和发现。虫洞神器可以缩短舰队航程。",
-        )
-      : t(
-          "占领并登记铸造厂，点「复制获得神器」，交给 Agent 完成勘探和发现。虫洞神器可以缩短舰队航程。",
-        ),
+    description: t(
+      "占领并登记铸造厂后，点击「获得神器」完成勘探和发现。虫洞神器可以缩短舰队航程。",
+    ),
   },
   {
     title: t("创建公会"),
     description: t(
-      "给公会起名，让 Agent 提交创建指令，再邀请其他玩家加入。同一公会的舰队可以互相增援。",
+      "给公会起名，在主钱包确认创建后，邀请其他玩家加入。同一公会的舰队可以互相增援。",
     ),
   },
   {
     title: t("换分与领奖"),
-    description: localGame
-      ? t(
-          "把银或材料运往已登记的时空裂隙，提取后增加分数。质押 NFT 后，积分会同步入池。奖励可在「游戏信息」领取。",
-        )
-      : t(
-          "把银或材料运到自己已登记的时空裂隙，提取后增加分数，已质押 NFT 时会同步补齐矿池质押。有待领奖励时，在「游戏信息」复制领取命令，交给 agent。",
-        ),
+    description: t(
+      "把银或材料运往已登记的时空裂隙，提取后增加分数。质押 NFT 后，积分会同步入池。奖励可在「游戏信息」领取。",
+    ),
   },
 ];
 
 export function HomeLobby({
-  card,
   assets,
   notice,
   importing,
   syncing = false,
-  onImport,
-  onChangeFolder,
+  closed,
   enter,
 }: {
-  card?: FolderCard;
   assets: HomeAssets;
   notice?: string;
   importing: boolean;
   syncing?: boolean;
-  onImport: () => void;
-  onChangeFolder: () => void;
+  closed?: "paused" | "ended";
   enter: (game: GameFolder) => void;
 }) {
   const { match } = assets;
@@ -173,118 +112,37 @@ export function HomeLobby({
   } = useMUD();
   const chainId = publicClient.chain?.id ?? 56;
   const canImport = !syncing && !importing;
-  let importLabel = t("载入游戏进度");
-  if (syncing) importLabel = t("正在同步进度");
-  if (importing) importLabel = t("正在读取进度");
-
   return (
     <Page>
       <LobbyScene>
-        {localGame ? (
-          <HeroActions>
-            <TagEntry ready={canImport} enter={enter} />
-          </HeroActions>
-        ) : (
-          <>
-            <HeroActions>
-              <ImportButton
-                title={importLabel}
-                type="button"
-                disabled={!canImport}
-                onClick={onImport}
-              >
-                {importLabel}
-                {canImport && <span aria-hidden="true">→</span>}
-              </ImportButton>
-              <StartLink href="#getting-started">
-                {t("初次游玩")} <span aria-hidden="true">↘</span>
-              </StartLink>
-            </HeroActions>
-            {card && (
-              <Folder>
-                <FolderInfo>
-                  <span>{t("当前存档")}</span>
-                  <strong title={card.folderName}>{card.folderName}</strong>
-                </FolderInfo>
-                <ChangeFolder
-                  type="button"
-                  disabled={!canImport}
-                  onClick={onChangeFolder}
-                >
-                  {t("更换文件夹")}
-                </ChangeFolder>
-              </Folder>
-            )}
-          </>
-        )}
+        <HeroActions>
+          <TagEntry
+            key={closed ?? "active"}
+            ready={canImport}
+            enter={enter}
+            closed={closed}
+          />
+        </HeroActions>
         {notice && <Notice role="status">{notice}</Notice>}
       </LobbyScene>
       <Sheet className="df-reading" lang={language}>
         <Section id="getting-started" aria-labelledby="start-title">
           <SectionTitle id="start-title">{t("如何开始")}</SectionTitle>
-          {localGame ? (
-            <StartSteps>
-              {[
-                ["登录 TagAI", "使用账号绑定的钱包地址进入本局。"],
-                [
-                  "选择游戏存放的根目录",
-                  "只需选一次。每局和每个账号会自动分开保存。",
-                ],
-                ["选择出生区域", "点击星云环，找到出生星球后确认。"],
-              ].map(([title, body]) => (
-                <StartStep key={title}>
-                  <h3>{title}</h3>
-                  <p>{body}</p>
-                </StartStep>
-              ))}
-            </StartSteps>
-          ) : (
-            <StartSteps>
-              <StartStep>
-                <h3>{t("让 Agent 学习游戏 Skill")}</h3>
-                <p>
-                  {t("将开局指令发给 Agent，里面包含本局游戏的 Skill 链接。")}
-                </p>
-                <CopyCommand
-                  label={t("复制开局指令")}
-                  copiedLabel={t("已复制开局指令")}
-                  instruction={openingInstructions}
-                />
+          <StartSteps>
+            {[
+              [t("登录 TagAI"), t("使用账号绑定的钱包地址进入本局。")],
+              [
+                t("选择游戏存放的根目录"),
+                t("只需选一次。每局和每个账号会自动分开保存。"),
+              ],
+              [t("选择出生区域"), t("点击星云环，找到出生星球后确认。")],
+            ].map(([title, body]) => (
+              <StartStep key={title}>
+                <h3>{title}</h3>
+                <p>{body}</p>
               </StartStep>
-              <StartStep>
-                <h3>{t("授权自己的钱包签名器")}</h3>
-                <p>
-                  {t(
-                    "任何能连接本局游戏链的钱包都可以。授权 Agent 使用签名器，核对地址后确认注册和出生。",
-                  )}
-                </p>
-                <CopyArea>
-                  <TextDocsLink to="/docs/overview#wallet-login">
-                    {t("查看签名器授权说明 ↗")}
-                  </TextDocsLink>
-                </CopyArea>
-              </StartStep>
-              <StartStep>
-                <h3>{t("导入这局的钱包目录")}</h3>
-                <p>
-                  {t(
-                    "选择 Agent 给出的钱包文件夹。进入星图后，可以跟着新手指引熟悉操作。",
-                  )}
-                </p>
-                <CopyArea>
-                  <StepImportButton
-                    title={importLabel}
-                    type="button"
-                    disabled={!canImport}
-                    onClick={onImport}
-                  >
-                    {importLabel}
-                    {canImport && <span aria-hidden="true">→</span>}
-                  </StepImportButton>
-                </CopyArea>
-              </StartStep>
-            </StartSteps>
-          )}
+            ))}
+          </StartSteps>
         </Section>
 
         <Section id="how-to-play" aria-labelledby="play-title">
@@ -417,21 +275,6 @@ export function HomeLobby({
                   <dt>FDV</dt>
                   <dd>{assets.tokenFdv ?? missing}</dd>
                 </Details>
-                {chainId === 56 && assets.tokenAddress && (
-                  <TokenPurchase
-                    key={assets.tokenAddress}
-                    token={assets.tokenAddress}
-                    symbol={assets.tokenSymbol}
-                    publicClient={publicClient}
-                    renderTrigger={(open) => (
-                      <CopyArea>
-                        <CopyButton type="button" onClick={open}>
-                          {t("购买游戏代币")}
-                        </CopyButton>
-                      </CopyArea>
-                    )}
-                  />
-                )}
               </DataPanel>
               <DataPanel>
                 <h3>{t("矿池资格 NFT")}</h3>
@@ -452,19 +295,6 @@ export function HomeLobby({
                       <dt>{t("铸造价格")}</dt>
                       <dd>{nft.mintPrice ?? t("暂无报价")}</dd>
                     </Details>
-                    {chainId === 56 && (
-                      <CopyCommand
-                        label={t("复制 NFT 购买指令")}
-                        instruction={() =>
-                          nftPurchaseInstructions(
-                            window.location.origin,
-                            getNetworkConfig().worldAddress,
-                            nft.address,
-                            assets.tokenAddress,
-                          )
-                        }
-                      />
-                    )}
                   </DataGroup>
                 ))}
               </DataPanel>
@@ -550,125 +380,6 @@ const HeroActions = styled.div`
   @media (max-width: 600px) {
     margin-top: 16px;
     gap: 8px;
-  }
-`;
-
-const buttonBase = css`
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  border: 1px solid transparent;
-  border-radius: 12px;
-  font: inherit;
-  font-size: 14px;
-  font-weight: 700;
-  cursor: pointer;
-  text-decoration: none;
-
-  &:disabled {
-    cursor: default;
-    opacity: 0.65;
-  }
-`;
-
-const ImportButton = styled.button`
-  ${buttonBase}
-  min-height: 56px;
-  border-radius: 38px;
-  padding: 8px 30px;
-  color: white;
-  background: linear-gradient(110deg, #6951fc, #9466ff);
-  box-shadow: 0 4px 24px #7754ff44;
-  font-size: 16px;
-  letter-spacing: 0.04em;
-
-  span {
-    font: 24px/1 system-ui;
-  }
-  &:hover:not(:disabled) {
-    box-shadow: 0 4px 30px #7754ff99;
-    transform: translateY(-2px);
-  }
-
-  @media (max-width: 600px) {
-    min-height: 48px;
-    padding: 6px 18px;
-    font-size: 14px;
-  }
-`;
-
-const StepImportButton = styled(ImportButton)`
-  min-height: 36px;
-  padding: 4px 14px;
-  font-size: 13px;
-`;
-
-const StartLink = styled.a`
-  ${buttonBase}
-  min-height: 54px;
-  padding: 0 25px;
-  color: white;
-  border: 1px solid #ffffff80;
-  border-radius: 36px;
-  background: #0b123c59;
-  font-size: 15px;
-
-  span {
-    font: 20px/1 system-ui;
-  }
-  &:hover {
-    background: #20204bb0;
-    border-color: white;
-  }
-
-  @media (max-width: 600px) {
-    min-height: 48px;
-    padding: 0 16px;
-    font-size: 14px;
-  }
-`;
-
-const Folder = styled.div`
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 14px;
-  max-width: 416px;
-  margin-top: 16px;
-  padding: 8px 10px;
-  border: 1px solid var(--lobby-line);
-  border-radius: 12px;
-  background: var(--lobby-panel);
-`;
-
-const FolderInfo = styled.div`
-  min-width: 0;
-  font-size: 12px;
-  overflow-wrap: anywhere;
-
-  span {
-    display: block;
-    color: var(--lobby-muted);
-  }
-
-  strong {
-    font-weight: 600;
-  }
-`;
-
-const ChangeFolder = styled.button`
-  padding: 5px 0;
-  flex: none;
-  color: var(--lobby-accent);
-  border: 0;
-  background: transparent;
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-
-  &:hover:not(:disabled) {
-    text-decoration: underline;
   }
 `;
 
@@ -764,25 +475,6 @@ const StartStep = styled.li`
       border-left: 0;
       border-top: 1px solid var(--lobby-line);
     }
-  }
-`;
-
-const CopyArea = styled.div`
-  margin-top: 12px;
-`;
-
-const CopyButton = styled.button`
-  ${buttonBase}
-  min-height: 36px;
-  padding: 4px 10px;
-  border-color: #496380;
-  color: var(--lobby-accent);
-  background: #1a2340;
-  font-size: 13px;
-
-  &:hover:not(:disabled) {
-    border-color: var(--lobby-accent);
-    background: #243856;
   }
 `;
 

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
 import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
 import {
   decodeFunctionData,
   encodeAbiParameters,
@@ -8,14 +9,22 @@ import {
   multicall3Abi,
   parseAbiParameters,
   toFunctionSelector,
-  zeroHash,
   zeroAddress,
+  zeroHash,
 } from "viem";
+
 import { planArtifact } from "../../../skills/darkforest-punk-player/artifact-plan.mjs";
 import {
+  bindRound,
   MULTICALL3,
   WORLD,
 } from "../../../skills/darkforest-punk-player/check-buy-silver.mjs";
+
+bindRound({
+  chainId: 56,
+  world: "0x" + "a".repeat(40),
+  rpc: "https://example.invalid",
+});
 
 const code = readFileSync(
   new URL("../../contracts/script/multicall3.bytecode", import.meta.url),
@@ -199,9 +208,9 @@ test("previews single-token approval before depositing, or a regular extraction"
 });
 
 import {
-  planMarket,
-  planCopiedMarket,
   parseMarketOrder,
+  planCopiedMarket,
+  planMarket,
 } from "../../../skills/darkforest-punk-player/artifact-market.mjs";
 test("pins market buy, rejects stale nonce, and validates the exact approval", async () => {
   const token = "0xfa81c13f979f0dff4a40b68c4aba147fa0723333";

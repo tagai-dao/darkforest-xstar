@@ -1,28 +1,34 @@
 import { t } from "@frontend/i18n/locale";
 import {
-  createTestClient,
+  type Address,
   encodeFunctionData,
-  http,
+  type Hex,
   keccak256,
   parseAbi,
-  parseEther,
   sliceHex,
   toHex,
-  type Address,
-  type Hex,
 } from "viem";
 import { foundry } from "viem/chains";
+
 import {
+  type InjectedProvider,
   injectedWallets,
   resolveInjectedWallet,
   sendInjectedTransaction,
-  type InjectedProvider,
 } from "./injectedWallet";
+import { type FundingProof, requireFundingBalance } from "./proxyFunding";
 import { chain } from "./session";
-import { identity, localGame, roundWorld } from "./tagai";
+
+type SendOptions = {
+  funding?: FundingProof;
+  beforeSubmit?: () => void;
+  onBroadcast?: (hash: Hex) => void;
+};
+import { identity, roundWorld } from "./tagai";
 
 const protocol = "df-game-sign-v1";
-const defaultTagAISignerUrl = "https://tagai.fun/assets/df-transaction-review.html";
+const defaultTagAISignerUrl =
+  "https://tagai.fun/assets/df-transaction-review.html";
 const approvalAbi = parseAbi([
   "function approve(address spender,uint256 amount) returns(bool)",
 ]);
@@ -44,6 +50,7 @@ function openPrivySigner(player: Address) {
     data: Hex,
     value: bigint,
     chainId: number,
+    funding?: FundingProof,
   ): Promise<Hex> {
     const id = crypto.randomUUID();
     return new Promise((resolve, reject) => {
@@ -56,6 +63,7 @@ function openPrivySigner(player: Address) {
         world: roundWorld,
         data,
         value: toHex(value),
+        ...(funding && { funding }),
         chainId,
       };
       let accepted = false;
@@ -95,11 +103,12 @@ function openPrivySigner(player: Address) {
 export function openGameSigner(
   player = identity()?.address,
   plugin?: InjectedProvider,
-  fundTestSpawn = false,
+  notifyFunding?: (message: string) => void,
 ) {
-  const rpc = import.meta.env.VITE_DEFAULT_RPC;
-  if (!localGame || !/^http:\/\/127\.0\.0\.1:\d+$/.test(rpc))
-    throw Error(t("本地测试链不匹配"));
+  const rpc =
+    import.meta.env.VITE_DEFAULT_RPC || chain.chain.rpcUrls.default.http[0];
+  if (chain.chain.id === foundry.id && !/^http:\/\/127\.0\.0\.1:\d+$/.test(rpc))
+    throw Error(t("游戏链不匹配"));
   const session = identity();
   if (
     !player ||
@@ -124,8 +133,16 @@ export function openGameSigner(
     data: Hex,
     value: bigint,
     chainId: number,
+    options: SendOptions,
   ) => {
-    if (privy) return privy.request(to, data, value, chainId);
+    const beforeSubmit = () => {
+      checkIdentity();
+      options.beforeSubmit?.();
+    };
+    if (privy) {
+      beforeSubmit();
+      return privy.request(to, data, value, chainId, options.funding);
+    }
     provider ??= await resolveInjectedWallet(await injectedWallets(), player);
     return sendInjectedTransaction(
       provider,
@@ -134,7 +151,7 @@ export function openGameSigner(
       data,
       value,
       rpc,
-      checkIdentity,
+      beforeSubmit,
     );
   };
 
@@ -143,12 +160,14 @@ export function openGameSigner(
     data: Hex,
     value: bigint,
     minimumApproval?: bigint,
+    options: SendOptions = {},
   ): Promise<Hex> => {
     checkIdentity();
     const chainId = await chain.getChainId();
-    if (chainId !== foundry.id) throw Error(t("本地测试链不匹配"));
+    if (chainId !== chain.chain.id) throw Error(t("游戏链不匹配"));
     const key = [
       "df.game.tx",
+      chainId,
       roundWorld,
       player.toLowerCase(),
       to.toLowerCase(),
@@ -157,19 +176,14 @@ export function openGameSigner(
     ].join(":");
     let hash = sessionStorage.getItem(key) as Hex | null;
     if (!hash) {
-      if (
-        !privy &&
-        fundTestSpawn &&
-        (await chain.getBalance({ address: player })) < parseEther("0.1")
-      )
-        await createTestClient({
-          chain: foundry,
-          mode: "anvil",
-          transport: http(rpc),
-        }).setBalance({ address: player, value: parseEther("10") });
-      hash = await request(to, data, value, chainId);
+      if (data === "0x" && value > 0n) {
+        await requireFundingBalance(chain, player, to, value);
+        notifyFunding?.(t("请在主钱包核对收款代理地址 {0}", to));
+      }
+      hash = await request(to, data, value, chainId, options);
       sessionStorage.setItem(key, hash);
     }
+    options.onBroadcast?.(hash);
     const receipt = await chain.waitForTransactionReceipt({
       hash,
       timeout: 45_000,
@@ -193,12 +207,13 @@ export function openGameSigner(
       throw Error(t("签名钱包返回的交易与本局请求不匹配"));
     }
     if (receipt.status !== "success")
-      throw Error(t("本地交易回滚 {0}", receipt.transactionHash));
+      throw Error(t("交易回滚 {0}", receipt.transactionHash));
     if (editedApproval && BigInt(sliceHex(actual, 36)) < minimumApproval)
       throw Error(t("钱包确认的 AIPRO 授权额度低于本次购银所需金额"));
     return receipt.transactionHash;
   };
-  const send = (to: Address, data: Hex, value = 0n) => submit(to, data, value);
+  const send = (to: Address, data: Hex, value = 0n, options?: SendOptions) =>
+    submit(to, data, value, undefined, options);
   const approveToken = (
     token: Address,
     spender: Address,
@@ -224,12 +239,19 @@ export function openGameSigner(
 export async function openSpawnSigner(
   player: Address,
   plugin?: InjectedProvider,
+  notifyFunding?: (message: string) => void,
 ) {
-  if ((await chain.getChainId()) !== foundry.id)
-    throw Error(t("本地测试链不匹配"));
+  if ((await chain.getChainId()) !== chain.chain.id)
+    throw Error(t("游戏链不匹配"));
   const balance = await chain.getBalance({ address: player });
   if (balance === 0n)
-    throw Error(t("当前钱包在本地链上的 Gas 余额为 0，请充值后再确认出生。"));
-  return openGameSigner(player, plugin, true);
+    throw Error(
+      t(
+        "主钱包 Gas 余额为 0。请先自行向主钱包 {0} 充值 {1}，再确认出生。",
+        player,
+        chain.chain.id === 56 ? "BNB" : "ETH",
+      ),
+    );
+  return openGameSigner(player, plugin, notifyFunding);
 }
 export type GameSigner = ReturnType<typeof openGameSigner>;

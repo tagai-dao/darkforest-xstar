@@ -1,6 +1,6 @@
 /** 游戏站点。主人发来的 Skill 链接优先；没有时用上线站点。 */
 export const GAME_ORIGIN = (
-  process.env.DF_GAME_ORIGIN || "https://starlinkdf.tagai.fun"
+  process.env.DF_GAME_ORIGIN || "https://df.tagai.fun"
 ).replace(/\/$/, "");
 
 function requireValue(condition, message) {

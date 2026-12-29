@@ -65,6 +65,12 @@ interface IGameCollection {
   function communityToken() external view returns (address);
 }
 
+// The high byte of an artifact ID identifies the round. Freshness is checked on the World itself.
+function checkedRoundNumber(uint256 number) pure returns (uint8) {
+  require(number != 0 && number <= type(uint8).max, "Invalid round number");
+  return uint8(number);
+}
+
 contract PostDeploy is Script, RoundReads {
   using stdToml for string;
   using Strings for uint256;
@@ -76,15 +82,16 @@ contract PostDeploy is Script, RoundReads {
     // Load the private key from the `PRIVATE_KEY` environment variable (in .env)
     uint256 deployerPrivateKey = vm.envUint("PRIVATE_KEY");
 
+    string memory toml = vm.readFile("df.config.toml");
+    uint8 roundNum = checkedRoundNumber(toml.readUint(".round.number"));
     if (block.chainid == 56) {
       require(vm.envOr("DF_AIPRO", false) && !vm.envOr("DF_FORK", false), "BSC requires the AIPRO release profile");
     }
     if (block.chainid == 56 || vm.envOr("DF_AIPRO", false)) {
-      string memory settings = vm.readFile("df.config.toml");
-      require(!settings.readBool(".temp.b_skip_proof_check") && !settings.readBool(".test.set_planets"), "Test settings");
-      require(settings.readUint(".snark.perlin_length_scale") == 8192, "Unexpected BLS map scale");
-      require(settings.readUint(".snark.perlin_mirror_x") == 0 && settings.readUint(".snark.perlin_mirror_y") == 0, "Unexpected BLS map mirrors");
-      require(settings.readAddress(".artifact_nft.address") == address(0) && settings.readBool(".artifact_nft.set_current_round"), "New artifact collection required");
+      require(!toml.readBool(".temp.b_skip_proof_check") && !toml.readBool(".test.set_planets"), "Test settings");
+      require(toml.readUint(".snark.perlin_length_scale") == 8192, "Unexpected BLS map scale");
+      require(toml.readUint(".snark.perlin_mirror_x") == 0 && toml.readUint(".snark.perlin_mirror_y") == 0, "Unexpected BLS map mirrors");
+      require(toml.readAddress(".artifact_nft.address") == address(0) && toml.readBool(".artifact_nft.set_current_round"), "New artifact collection required");
       _verifyAssets(worldAddress);
     }
     if (bytes(vm.envOr("DF_BLS_VERIFIER_KEYS", string(""))).length > 0) {
@@ -100,8 +107,6 @@ contract PostDeploy is Script, RoundReads {
     _setPlanetMetadata(worldAddress);
 
     // configure the universe
-    string memory tomlPath = "df.config.toml";
-    string memory toml = vm.readFile(tomlPath);
     UniverseConfig.set(abi.decode(toml.parseRaw(".universe"), (UniverseConfigData)));
     TempConfigSet.set(abi.decode(toml.parseRaw(".temp"), (TempConfigSetData)));
     SpaceTypeConfig.set(abi.decode(toml.parseRaw(".space_type"), (SpaceTypeConfigData)));
@@ -128,7 +133,6 @@ contract PostDeploy is Script, RoundReads {
       ArtifactConfig.set(ArtifactRarity(i), indexes, abi.decode(toml.parseRaw(key), (uint16[])));
     }
     JunkConfig.set(abi.decode(toml.parseRaw(".junk_config"), (JunkConfigData)));
-    uint8 roundNum = abi.decode(toml.parseRaw(".round.number"), (uint8));
     Round.set(roundNum);
     _registerArtifactPortal(IWorld(worldAddress));
     address artifactNftAddress = abi.decode(toml.parseRaw(".artifact_nft.address"), (address));
@@ -311,12 +315,10 @@ contract PostDeploy is Script, RoundReads {
 
   function _configureSeasonProofs(string memory toml) internal {
     string memory path = vm.envOr("DF_BLS_VERIFIER_KEYS", string(""));
-    uint256 roundNumber = toml.readUint(".round.number");
     if (bytes(path).length == 0) {
       require(!vm.envOr("DF_AIPRO", false) && block.chainid != 56, "New BSC season requires BLS keys");
       return;
     }
-    require(block.chainid == 31337 || roundNumber > 1, "BLS is only for a new season");
     require(toml.readUint(".universe.a_sparsity") == 16384, "Unexpected BLS planet rarity");
     require(!toml.readBool(".temp.b_skip_proof_check"), "BLS needs proof verification");
     require(!toml.readBool(".test.set_planets"), "Do not seed BLS from the old map");

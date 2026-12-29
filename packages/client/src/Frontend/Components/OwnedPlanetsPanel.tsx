@@ -1,6 +1,5 @@
 import { OrderButton } from "@frontend/Components/OrderSpinner";
 import { artifactActionKey } from "@backend/BrowserWallet/assetWalletActions";
-import { localGame } from "@backend/BrowserWallet/tagai";
 import {
   EMPTY_ADDRESS,
   MAX_ARTIFACT_TYPE,
@@ -825,24 +824,18 @@ export function OwnedArtifactsPanel({
                   return (
                     <OrderButton
                       button={ListButton}
-                      action={
-                        localGame
-                          ? artifactActionKey("claim", line.id)
-                          : undefined
-                      }
+                      action={artifactActionKey("claim", line.id)}
                       type="button"
                       onClick={() =>
                         void submitArtifactAction(
                           "claim",
-                          chainId,
                           worldAddress,
                           account,
                           line,
-                          t("神器取回指令已复制"),
                         )
                       }
                     >
-                      {localGame ? t("取回 NFT") : t("复制取回指令")}
+                      {t("取回 NFT")}
                     </OrderButton>
                   );
                 }
@@ -859,11 +852,7 @@ export function OwnedArtifactsPanel({
                       planet.owner === account && (
                         <OrderButton
                           button={ListButton}
-                          action={
-                            localGame
-                              ? artifactActionKey("withdraw", line.id)
-                              : undefined
-                          }
+                          action={artifactActionKey("withdraw", line.id)}
                           disabled={
                             planet.planetLevel <= artifact.rarity ||
                             artifact.status !== 0
@@ -872,11 +861,9 @@ export function OwnedArtifactsPanel({
                           onClick={() =>
                             void submitArtifactAction(
                               "withdraw",
-                              chainId,
                               worldAddress,
                               account,
                               line,
-                              t("指令已复制，请交给主钱包执行"),
                             )
                           }
                         >

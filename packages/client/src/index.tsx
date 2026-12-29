@@ -1,12 +1,9 @@
-import { MoveOrderNotice } from "@frontend/Panes/MoveOrderNotice";
 import { language } from "@frontend/i18n/locale";
-import { Providers } from "@wallet/Providers";
+import worlds from "contracts/worlds.json";
 import ReactDOM from "react-dom/client";
 
-import { App } from "./App";
+import { completeWebLogin } from "./Backend/BrowserWallet/webLogin";
 import { clearLegacyWallets } from "./mud/clearLegacyWallets";
-import { MUDProvider } from "./mud/MUDContext";
-import { setup } from "./mud/setup";
 
 const rootElement = document.getElementById("react-root");
 if (!rootElement) {
@@ -17,14 +14,45 @@ const root = ReactDOM.createRoot(rootElement);
 
 clearLegacyWallets();
 
-// TODO: figure out if we actually want this to be async or if we should render something else in the meantime
-setup().then((result) => {
+if (window.location.pathname === "/tagclaw/desktop/callback") {
+  root.render(<p role="status">正在验证 TagAI 账号…</p>);
+  void completeWebLogin().catch(() => {
+    root.render(
+      <p role="alert">
+        TagAI 登录验证失败，请<a href="/">返回首页</a>重试。
+      </p>,
+    );
+  });
+} else if (
+  (window.location.origin === "https://df.tagai.fun" ||
+    import.meta.env.VITE_CHAIN_ID === "56") &&
+  !Object.hasOwn(worlds, "56")
+) {
   root.render(
-    <MUDProvider value={result}>
-      <MoveOrderNotice />
-      <Providers>
-        <App />
-      </Providers>
-    </MUDProvider>,
+    <main
+      role="status"
+      style={{
+        display: "grid",
+        position: "fixed",
+        inset: 0,
+        overflow: "auto",
+        placeItems: "center",
+        background: "#080e20",
+        color: "#e6f9ff",
+        fontFamily: "system-ui",
+      }}
+    >
+      <div style={{ textAlign: "center" }}>
+        <img src="/darkforest-punk-logo-v2.png" alt="" width="96" />
+        <h1>Dark Forest Punk</h1>
+        <p>
+          {language === "en"
+            ? "Season 1 is not open yet."
+            : "第 1 局尚未开放，敬请期待。"}
+        </p>
+      </div>
+    </main>,
   );
-});
+} else {
+  void import("./startGame").then(({ startGame }) => startGame(root));
+}

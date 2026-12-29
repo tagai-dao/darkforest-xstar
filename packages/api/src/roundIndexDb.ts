@@ -34,6 +34,7 @@ export class RoundIndexDb {
           `INSERT INTO df_rounds (chain_id, round_number, world_address, initial_block)
            VALUES (?, ?, ?, ?)
            ON DUPLICATE KEY UPDATE
+             world_address = VALUES(world_address),
              round_number = VALUES(round_number),
              initial_block = VALUES(initial_block)`,
           [
@@ -48,6 +49,8 @@ export class RoundIndexDb {
   }
 
   async list(chainId: number): Promise<StoredRound[]> {
+    const catalog = catalogRounds(chainId)[0]?.rounds;
+    if (!catalog?.length) return [];
     const [rows] = await this.db.query<RowDataPacket[]>(
       `SELECT chain_id, round_number, world_address,
               CAST(initial_block AS CHAR) AS initial_block
@@ -56,12 +59,22 @@ export class RoundIndexDb {
        ORDER BY round_number DESC`,
       [chainId],
     );
-    return rows.map((row) => ({
-      chainId: Number(row.chain_id),
-      round: Number(row.round_number),
-      world: String(row.world_address),
-      initialBlock:
-        row.initial_block == null ? null : Number(row.initial_block),
-    }));
+    // A retired World can still exist in a reused database. Only publish catalogued rounds.
+    return rows
+      .filter((row) =>
+        catalog.some(
+          (round) =>
+            round.round === Number(row.round_number) &&
+            round.address.toLowerCase() ===
+              String(row.world_address).toLowerCase(),
+        ),
+      )
+      .map((row) => ({
+        chainId: Number(row.chain_id),
+        round: Number(row.round_number),
+        world: String(row.world_address),
+        initialBlock:
+          row.initial_block == null ? null : Number(row.initial_block),
+      }));
   }
 }

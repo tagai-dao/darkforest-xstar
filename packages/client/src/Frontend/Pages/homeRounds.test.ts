@@ -16,6 +16,12 @@ describe("home rounds", () => {
           chainId: 31337,
           currentRound: 2,
           rounds: [
+            { round: 3, world: "0x" + "b".repeat(40), gamePath: "/bbbbbbbb" },
+            {
+              round: 4,
+              world: "0x0bba61c9641f07a8c2b9291f0e88a942230d1b50",
+              gamePath: "https://example.invalid",
+            },
             {
               round: 2,
               world: "0x0bba61c9641f07a8c2b9291f0e88a942230d1b50",
@@ -35,9 +41,18 @@ describe("home rounds", () => {
       })),
     );
 
-    await expect(fetchHomeRounds(31337)).resolves.toMatchObject({
+    await expect(
+      fetchHomeRounds(31337, "0x0bba61c9641f07a8c2b9291f0e88a942230d1b50"),
+    ).resolves.toMatchObject({
       currentRound: 2,
       rounds: [{ round: 2 }, { round: 1 }],
     });
+  });
+
+  it("skips a potentially stale API list for a single new deployment", async () => {
+    const request = vi.fn();
+    vi.stubGlobal("fetch", request);
+    expect(await fetchHomeRounds(9999, "0x" + "f".repeat(40))).toBeUndefined();
+    expect(request).not.toHaveBeenCalled();
   });
 });

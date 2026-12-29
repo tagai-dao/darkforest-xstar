@@ -35,10 +35,10 @@ export const PlayPauseTickButton = () => {
     try {
       let receipt;
       if (isPaused) {
-        const tx = await externalWorldContract.write.df__unpause([]);
+        const tx = await externalWorldContract.write.df__unpause();
         receipt = await waitForTransaction(tx);
       } else {
-        const tx = await externalWorldContract.write.df__pause([]);
+        const tx = await externalWorldContract.write.df__pause();
         receipt = await waitForTransaction(tx);
       }
       console.log(isPaused ? "Unpaused" : "Paused", receipt);

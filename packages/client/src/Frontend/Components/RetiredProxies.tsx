@@ -1,7 +1,8 @@
-import { drainProxyGas } from "@backend/BrowserWallet/proxyGas";
+import { drainProxyGas, proxyBalances } from "@backend/BrowserWallet/proxyGas";
 import { chain, listKeys } from "@backend/BrowserWallet/session";
 import { useEffect, useState } from "react";
-import { formatEther, type Address } from "viem";
+import { type Address, formatEther } from "viem";
+
 import { t } from "../i18n/locale";
 import { useBrowserPending } from "../Utils/useBrowserMode";
 
@@ -11,9 +12,11 @@ type Retired = { delegate: Address; balance: bigint };
 export function RetiredProxies({
   player,
   current,
+  includeCurrent = false,
 }: {
   player: Address;
   current?: Address;
+  includeCurrent?: boolean;
 }) {
   const pending = useBrowserPending();
   const [retired, setRetired] = useState<Retired[]>([]);
@@ -21,32 +24,34 @@ export function RetiredProxies({
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [revision, setRevision] = useState(0);
 
   useEffect(() => {
     let live = true;
+    if (!includeCurrent && !current) return;
+    setFailed(false);
     void listKeys(player)
       .then((keys) =>
-        Promise.all(
+        proxyBalances(
           keys
-            .filter((key) => key.delegate !== current)
-            .map(async ({ delegate }) => ({
-              delegate,
-              balance: await chain.getBalance({ address: delegate }),
-            })),
+            .filter((key) => includeCurrent || key.delegate !== current)
+            .map(({ delegate }) => delegate),
         ),
       )
       .then((list) => {
         if (live) setRetired(list.filter((item) => item.balance > 0n));
       })
-      // 只是附加信息，读不到就先不显示。
       .catch(() => {
-        if (live) setRetired([]);
+        if (live) {
+          setRetired([]);
+          setFailed(true);
+        }
       });
     return () => {
       live = false;
     };
-  }, [player, current, revision]);
+  }, [player, current, revision, includeCurrent]);
 
   async function drain(delegate: Address) {
     setBusy(true);
@@ -56,13 +61,9 @@ export function RetiredProxies({
       setSelected(undefined);
       setMessage(t("已转回主钱包"));
     } catch (error) {
-      setMessage(
-        error instanceof DOMException && error.name === "OperationError"
-          ? t("本地密码错误")
-          : error instanceof Error
-            ? error.message
-            : String(error),
-      );
+      if (error instanceof DOMException && error.name === "OperationError")
+        setMessage(t("本地密码错误"));
+      else setMessage(error instanceof Error ? error.message : String(error));
     } finally {
       setPassword("");
       setBusy(false);
@@ -71,12 +72,23 @@ export function RetiredProxies({
   }
 
   // 没有旧余额时整块不显示；刚转完要留着结果提示。
-  if (!current || (!retired.length && !message)) return null;
+  if ((!current && !includeCurrent) || (!retired.length && !message && !failed))
+    return null;
+  const label = includeCurrent
+    ? t("取回代理钱包 Gas")
+    : t("其他代理地址的余额");
   return (
-    <section aria-label={t("其他代理地址的余额")}>
-      <strong>{t("其他代理地址的余额")}</strong>
+    <section aria-label={label}>
+      <strong>{label}</strong>
+      {failed && (
+        <button type="button" onClick={() => setRevision((value) => value + 1)}>
+          {t("读取失败，点击重试")}
+        </button>
+      )}
       <small>
-        {t("之前未结束的局可能还在用这些地址付 Gas，确认不再需要后再转回。")}
+        {t(
+          "代理余额由本机私钥转回主钱包，请确认其他游戏操作不再需要这些 Gas。",
+        )}
       </small>
       {retired.map(({ delegate, balance }) => (
         <div key={delegate} style={{ display: "grid", gap: 6 }}>

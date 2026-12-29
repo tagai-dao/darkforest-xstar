@@ -1,4 +1,3 @@
-import { localGame } from "@backend/BrowserWallet/tagai";
 import { isLocatable } from "@df/gamelogic";
 import { engineConsts } from "@df/renderer/EngineConsts";
 import type { LocatablePlanet } from "@df/types";
@@ -16,11 +15,7 @@ import { createPortal } from "react-dom";
 import styled, { keyframes } from "styled-components";
 
 import type { GameUIManager } from "../../Backend/GameLogic/GameUIManager";
-import UIEmitter, {
-  type GuidedOrderKind,
-  type OrderCopyResult,
-  UIEmitterEvent,
-} from "../Utils/UIEmitter";
+import UIEmitter, { UIEmitterEvent } from "../Utils/UIEmitter";
 
 const STORAGE_PREFIX = "df.newPlayerGuide.seen.";
 const seenGuides = new Set<string>();
@@ -129,7 +124,6 @@ const steps = [
     text: t(
       "点击「登记」生成登记单。登记成功后数字会变白，星球按类型恢复能量或生产资源。",
     ),
-    order: "add-junk",
     control: '[data-guide-target="add-junk"]',
     findPlanet: t("选择一颗能量数字呈琥珀色的己方星球。"),
     unavailable: t("需要一颗己方已占领、尚未登记的星球。"),
@@ -145,14 +139,9 @@ const steps = [
   {
     id: "move",
     title: t("拖动出兵"),
-    text: localGame
-      ? t(
-          "按住出发星，拖到目标星球上松开发起出航。拖到己方是支援，拖到无主或敌方星球可尝试占领。",
-        )
-      : t(
-          "按住出发星，拖到另一颗星球上松开，页面会复制出兵单。拖到己方是支援，拖到无主或敌方星球可尝试占领。",
-        ),
-    order: "move",
+    text: t(
+      "按住出发星，拖到目标星球上松开发起出航。拖到己方是支援，拖到无主或敌方星球可尝试占领。",
+    ),
     findPlanet: t("找到一颗有能量的己方星球，按住它拖到目标星球。"),
     unavailable: t("当前没有可用于出发的己方星球。"),
   },
@@ -162,10 +151,7 @@ const steps = [
     purpose: t(
       "银可用于升级行星的范围、速度或防御，也可以运到自己的时空裂隙换分。",
     ),
-    text: localGame
-      ? t("点击一档银量，在主钱包确认购银。按钮下方显示 AIPRO 价格。")
-      : t("点击一档银量，复制购银单。按钮下方显示 AIPRO 价格。"),
-    order: "buy-silver",
+    text: t("点击一档银量，在主钱包确认购银。按钮下方显示 AIPRO 价格。"),
     control: '[data-guide-target="buy-silver"] button:not(:disabled)',
     findPlanet: t("选择一颗有空余银容量、已登记的己方 1 级或以上星球。"),
     unavailable: t(
@@ -178,10 +164,7 @@ const steps = [
     purpose: t(
       "提高额度上限后，可以登记更多已占领的星球，让它们恢复能量或生产资源。",
     ),
-    text: localGame
-      ? t("查看各档的 BNB 价格，选一档后在主钱包确认购买。")
-      : t("查看各档的 BNB 价格，选一档复制购买命令。"),
-    order: "buy-junk",
+    text: t("查看各档的 BNB 价格，选一档后在主钱包确认购买。"),
     control: '[data-guide-target="buy-junk-tier"]:not(:disabled)',
     unavailable: t("没有可选的额度档位，或当前额度还在同步。"),
   },
@@ -189,7 +172,6 @@ const steps = [
     id: "upgrade",
     title: t("用银升级行星"),
     text: t("选择范围、速度或防御分支，点击「升级」。"),
-    order: "upgrade",
     control: '[data-guide-target="upgrade"] button:not(:disabled)',
     findPlanet: t("选择一颗已登记、有银可用的己方 1 级或以上普通行星。"),
     unavailable: t(
@@ -216,19 +198,14 @@ const steps = [
     purpose: t(
       "在自己的时空裂隙提取银或材料，会增加游戏分数。已质押 NFT 时，累计未入池积分会一起进入奖池。",
     ),
-    text: localGame
-      ? t(
-          "舰队抵达自己已登记的裂隙后，在「批量换分」中勾选银或材料，核对数量和预计分数，再确认换分。",
-        )
-      : t(
-          "舰队抵达自己已登记的裂隙后，在「批量换分」中勾选银或材料，核对数量和预计分数，再确认换分或复制换分单。",
-        ),
+    text: t(
+      "舰队抵达自己已登记的裂隙后，在「批量换分」中勾选银或材料，核对数量和预计分数，再确认换分。",
+    ),
     findPlanet: t("点击箭头指向的时空裂隙，查看右侧详情。"),
     unavailable: t(
       "地图上还没找到可定位的时空裂隙。在设置中开启探索，发现后就能在地图上查看。",
     ),
     control: '[data-guide-target="convert-score"]:not(:disabled)',
-    order: "convert-score",
   },
   {
     id: "rewards",
@@ -236,22 +213,16 @@ const steps = [
     purpose: t(
       "奖池里的 AIPRO 按质押份额分配。质押 NFT 时，你的当前积分立即入池。",
     ),
-    text: localGame
-      ? t(
-          "有待领取的奖励时，点「游戏信息」中「游戏奖励」旁的「领取」，在主钱包确认。",
-        )
-      : t(
-          "有待领取的奖励时，点「相关信息」中「游戏奖励」旁的「领取」，把命令粘贴给 agent。",
-        ),
+    text: t(
+      "有待领取的奖励时，点「游戏信息」中「游戏奖励」旁的「领取」，在主钱包确认。",
+    ),
     control: '[data-guide-target="claim-game-rewards"]:not(:disabled)',
-    order: "claim-rewards",
   },
 ] satisfies {
   id: string;
   title: string;
   text: string;
   purpose?: string;
-  order?: GuidedOrderKind;
   control?: string;
   findPlanet?: string;
   unavailable?: string;
@@ -611,11 +582,7 @@ export function NewPlayerGuide({
   const [anchor, setAnchor] = useState<Anchor>();
   const [position, setPosition] = useState<ReturnType<typeof placeCard>>();
   const [mapPressed, setMapPressed] = useState(false);
-  const [copyResult, setCopyResult] = useState<OrderCopyResult>();
   const step = steps[index];
-  const handoff =
-    !localGame && copyResult?.kind === step.order ? copyResult : undefined;
-  const awaitingAgent = handoff !== undefined;
 
   useEffect(() => {
     if (!walletAddress) return;
@@ -635,7 +602,6 @@ export function NewPlayerGuide({
   }, [index, startAt, uiManager, walletAddress]);
 
   useLayoutEffect(() => {
-    if (awaitingAgent) return;
     let revealed: Element | undefined;
     let lastRead = -Infinity;
     let owned: LocatablePlanet[] = [];
@@ -702,7 +668,7 @@ export function NewPlayerGuide({
       window.removeEventListener("resize", measure);
       window.removeEventListener("scroll", measure, true);
     };
-  }, [awaitingAgent, step, uiManager]);
+  }, [step, uiManager]);
 
   useLayoutEffect(() => {
     const element = card.current;
@@ -734,7 +700,6 @@ export function NewPlayerGuide({
   }, [anchor]);
 
   const advance = useCallback(() => {
-    setCopyResult(undefined);
     if (index === steps.length - 1) onClose();
     else setIndex(index + 1);
   }, [index, onClose]);
@@ -760,9 +725,6 @@ export function NewPlayerGuide({
       if (step.id === "select" && planet && uiManager.isOwnedByMe(planet))
         advance();
     };
-    const orderCopied = (result: OrderCopyResult) => {
-      if (result.kind && result.kind === step.order) setCopyResult(result);
-    };
     const adjustEnergy = (event: Event) => {
       if (step.id !== "energy" || !(event.target instanceof Element)) return;
       const selector = event.type === "input" ? "input" : "button";
@@ -787,13 +749,11 @@ export function NewPlayerGuide({
     };
 
     emitter.on(UIEmitterEvent.GamePlanetSelected, select);
-    emitter.on(UIEmitterEvent.MoveOrderCopied, orderCopied);
     document.addEventListener("click", adjustEnergy);
     document.addEventListener("input", adjustEnergy);
     window.addEventListener("keyup", closeOnEscape, true);
     return () => {
       emitter.off(UIEmitterEvent.GamePlanetSelected, select);
-      emitter.off(UIEmitterEvent.MoveOrderCopied, orderCopied);
       document.removeEventListener("click", adjustEnergy);
       document.removeEventListener("input", adjustEnergy);
       window.removeEventListener("keyup", closeOnEscape, true);
@@ -808,7 +768,7 @@ export function NewPlayerGuide({
     : t("先完成注册和出生。地图同步后，就能点击己方星球打开详情。");
   const text =
     choosePlanet && !anchor?.arrow ? selectHint : (anchor?.hint ?? step.text);
-  const showArrow = anchor?.arrow && !awaitingAgent;
+  const showArrow = anchor?.arrow;
   const nextLabel = index === steps.length - 1 ? t("完成") : t("下一步");
 
   return createPortal(
@@ -844,32 +804,9 @@ export function NewPlayerGuide({
           </Action>
         </Header>
         <Body aria-live="polite">
-          <Title id={headingId}>
-            {handoff ? t("粘贴命令给 agent") : step.title}
-          </Title>
-          {handoff ? (
-            <>
-              <p>
-                {handoff.copied
-                  ? t("命令已复制。请切换到 agent，把命令粘贴并发送。")
-                  : t("请手动复制下面的命令，粘贴给 agent 并发送。")}
-              </p>
-              {!handoff.copied && (
-                <CommandText
-                  aria-label={t("待复制的命令")}
-                  value={handoff.text}
-                  readOnly
-                  onFocus={(event) => event.currentTarget.select()}
-                />
-              )}
-              <p>{t("等 agent 确认执行成功后，再点「{0}」。", nextLabel)}</p>
-            </>
-          ) : (
-            <>
-              {step.purpose && <p>{step.purpose}</p>}
-              <p>{text}</p>
-            </>
-          )}
+          <Title id={headingId}>{step.title}</Title>
+          {step.purpose && <p>{step.purpose}</p>}
+          <p>{text}</p>
           {choosePlanet && (
             <Legend aria-label={t("星球能量数字颜色")}>
               <span style={{ color: `rgb(${barbsA.slice(0, 3).join(",")})` }}>
@@ -886,11 +823,7 @@ export function NewPlayerGuide({
             </Legend>
           )}
           {step.id === "move" && showArrow && !anchor.hint && (
-            <p>
-              {localGame
-                ? t("未能发起出航时，试试更近的目标，或加大出发能量。")
-                : t("没有生成出兵单时，试试更近的目标，或加大出发能量。")}
-            </p>
+            <p>{t("未能发起出航时，试试更近的目标，或加大出发能量。")}</p>
           )}
         </Body>
         <Footer>
@@ -898,8 +831,7 @@ export function NewPlayerGuide({
             type="button"
             disabled={index === startAt}
             onClick={() => {
-              if (handoff) setCopyResult(undefined);
-              else setIndex(index - 1);
+              setIndex(index - 1);
             }}
           >
             {t("上一步")}
@@ -1007,21 +939,6 @@ const Body = styled.div`
     margin-top: 4px;
     color: #a8bbcb;
   }
-`;
-
-const CommandText = styled.textarea`
-  display: block;
-  box-sizing: border-box;
-  width: 100%;
-  height: 74px;
-  margin: 6px 0;
-  padding: 5px 7px;
-  border: 1px solid #43566a;
-  background: #152130;
-  color: inherit;
-  font: 12px/1.4 monospace;
-  resize: none;
-  pointer-events: auto;
 `;
 
 const Legend = styled.div`

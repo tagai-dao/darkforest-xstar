@@ -1,4 +1,3 @@
-import { localGame } from "@backend/BrowserWallet/tagai";
 import { GuildRole, GuildStatus } from "@df/types";
 import { t } from "@frontend/i18n/locale";
 import { useComponentValue, useEntityQuery } from "@latticexyz/react";
@@ -454,11 +453,7 @@ function GuildInvitations({
       </CardTitle>
       {guildIds.length ? (
         <>
-          <Hint>
-            {localGame
-              ? t("点击「接受邀请」，在主钱包确认。")
-              : t("点击「接受邀请」后，将指令粘贴给 Agent 执行。")}
-          </Hint>
+          <Hint>{t("点击「接受邀请」，在主钱包确认。")}</Hint>
           <div>
             {guildIds.map((id) => (
               <GuildInvitationRow
@@ -582,10 +577,10 @@ function CreateGuildForm({
         call="df__createGuild"
         type="submit"
         primary
-        pendingLabel={localGame ? t("创建中...") : undefined}
+        pendingLabel={t("创建中...")}
         disabled={!hasName || typeof quote !== "bigint" || insufficient}
       >
-        {localGame ? t("创建公会") : t("复制创建指令")}
+        {t("创建公会")}
       </GuildTransactionButton>
       {insufficient && <Hint role="status">{t("钱包余额低于创建费用。")}</Hint>}
       {notice && <Hint role="status">{notice}</Hint>}
@@ -648,7 +643,7 @@ function InviteGuildForm({
           type="submit"
           disabled={!valid}
         >
-          {localGame ? t("邀请") : t("复制邀请指令")}
+          {t("邀请")}
         </GuildTransactionButton>
       </InviteBar>
       <Hint>{t("可邀请已注册且未加入公会的玩家。")}</Hint>

@@ -21,6 +21,7 @@ import SnarkArgsHelper from "../Utils/SnarkArgsHelper";
 import * as history from "./history";
 import {
   cancelQueuedAction,
+  detachQueuedOrders,
   queuedGameActions,
   resetOrderQueue,
 } from "./orderQueue";
@@ -35,18 +36,15 @@ import { beginAction, pendingAction, subscribePending } from "./pending";
 import * as sessions from "./session";
 import * as gameSigner from "./spawnSigner";
 
-const localRound = vi.hoisted(() => ({
-  enabled: false,
+const gameSession = vi.hoisted(() => ({
+  enabled: true,
   player: "0x1111111111111111111111111111111111111111" as const,
   world: "0x2222222222222222222222222222222222222222" as const,
 }));
 vi.mock("./tagai", () => ({
-  get localGame() {
-    return localRound.enabled;
-  },
-  roundWorld: localRound.world,
+  roundWorld: gameSession.world,
   identity: () =>
-    localRound.enabled ? { address: localRound.player } : undefined,
+    gameSession.enabled ? { address: gameSession.player } : undefined,
 }));
 
 const player = getAddress("0x1111111111111111111111111111111111111111");
@@ -58,6 +56,7 @@ const ui = {
 const upgrade =
   'DARKFOREST_UPGRADE\n{"call":"df__upgradePlanet","planetHash":"42","rangeTimes":1,"speedTimes":0,"defenseTimes":0,"entryFeeWei":"123"}';
 beforeEach(() => {
+  gameSession.enabled = true;
   vi.spyOn(sessions.chain, "estimateContractGas").mockResolvedValue(527642n);
   vi.spyOn(sessions.chain, "getGasPrice").mockResolvedValue(1_000_000_000n);
   vi.spyOn(sessions.chain, "readContract").mockRejectedValue(
@@ -67,7 +66,6 @@ beforeEach(() => {
 afterEach(() => {
   resetOrderQueue();
   sessions.switchSession();
-  localRound.enabled = false;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -75,12 +73,12 @@ afterEach(() => {
 it.each([true, false])(
   "checks a local round proxy before signing an upgrade (authorized=%s)",
   async (authorized) => {
-    localRound.enabled = true;
     const account = privateKeyToAccount(generatePrivateKey());
     sessions.switchSession({ player, world, account, expires: 123 });
     const mainWallet = vi.spyOn(gameSigner, "openGameSigner");
     const grant = vi.spyOn(sessions, "grantState").mockResolvedValue({
       control: world,
+      burner: authorized ? account.address : player,
       authorized,
       balance: 10n ** 18n,
       expires: 123,
@@ -122,12 +120,12 @@ it.each([true, false])(
 );
 
 it("submits a guild planet order as the planet owner", async () => {
-  localRound.enabled = true;
   const owner = getAddress("0x4444444444444444444444444444444444444444");
   const account = privateKeyToAccount(generatePrivateKey());
   sessions.switchSession({ player, world, account, expires: 0 });
   vi.spyOn(sessions, "grantState").mockResolvedValue({
     control: world,
+    burner: sessions.session()?.account.address ?? player,
     authorized: true,
     balance: 10n ** 18n,
     expires: 0,
@@ -159,7 +157,6 @@ it("submits a guild planet order as the planet owner", async () => {
 it.each([false, true])(
   "records a direct TagAI-wallet action as TagAI (proxy paused=%s)",
   async (paused) => {
-    localRound.enabled = true;
     if (paused) {
       const account = privateKeyToAccount(generatePrivateKey());
       sessions.switchSession({ player, world, account, expires: 123 });
@@ -174,9 +171,7 @@ it.each([false, true])(
       sign: vi.fn(),
       close: vi.fn(),
     });
-    const recorded = vi
-      .spyOn(history, "waitForAction")
-      .mockResolvedValue({ status: "success" } as never);
+    const recorded = vi.spyOn(history, "recordConfirmedAction");
     expect(submitBrowserOrder(ui, upgrade)).toBe(true);
     await vi.waitFor(() => expect(pendingAction()).toBeUndefined());
     expect(signer).toHaveBeenCalledExactlyOnceWith(player);
@@ -188,24 +183,23 @@ it.each([false, true])(
 );
 
 it("handles an invalid local order in the game without falling through to command copying", () => {
-  localRound.enabled = true;
   const signer = vi.spyOn(gameSigner, "openGameSigner");
   expect(
     submitBrowserOrder(
       ui,
       'DARKFOREST_MOVE\n{"call":"df__moveBls","population":"0","artifactId":"0"}',
     ),
-  ).toBe(true);
+  ).toBe(false);
   expect(sessions.getNotice()).toBe("操作参数已变化，请重新发起操作。");
   expect(signer).not.toHaveBeenCalled();
 });
 
 it("records a paired Agent action as Agent even though the proxy signs it", async () => {
-  localRound.enabled = true;
   const account = privateKeyToAccount(generatePrivateKey());
   sessions.switchSession({ player, world, account, expires: 123 });
   vi.spyOn(sessions, "grantState").mockResolvedValue({
     control: world,
+    burner: sessions.session()?.account.address ?? player,
     authorized: true,
     balance: 10n ** 18n,
     expires: 123,
@@ -225,7 +219,6 @@ it("records a paired Agent action as Agent even though the proxy signs it", asyn
 });
 
 it("reports a local proxy's required Gas budget before trying callFrom", async () => {
-  localRound.enabled = true;
   sessions.switchSession({
     player,
     world,
@@ -234,6 +227,7 @@ it("reports a local proxy's required Gas budget before trying callFrom", async (
   });
   vi.spyOn(sessions, "grantState").mockResolvedValue({
     control: world,
+    burner: sessions.session()?.account.address ?? player,
     authorized: true,
     balance: 700_000_000_000_000n,
     expires: 123,
@@ -249,7 +243,10 @@ it("reports a local proxy's required Gas budget before trying callFrom", async (
   expect(write).not.toHaveBeenCalled();
 });
 it("routes eligible orders only from a matching, unlocked device through World.callFrom", async () => {
+  gameSession.enabled = false;
   expect(submitBrowserOrder(ui, upgrade)).toBe(false);
+  expect(sessions.getNotice()).toBe("当前钱包或 World 已变化，请重试");
+  gameSession.enabled = true;
   const account = privateKeyToAccount(generatePrivateKey());
   sessions.switchSession({ player, world, account, expires: 123 });
   expect(
@@ -272,8 +269,9 @@ it("routes eligible orders only from a matching, unlocked device through World.c
   ).toBe(false);
   vi.spyOn(sessions, "grantState").mockResolvedValue({
     control: world,
+    burner: sessions.session()?.account.address ?? player,
     authorized: true,
-    balance: 999n,
+    balance: 10n ** 18n,
     expires: 123,
   });
   const simulated = vi
@@ -317,8 +315,9 @@ it.each([
     sessions.switchSession({ player, world, account, expires: 123 });
     vi.spyOn(sessions, "grantState").mockResolvedValue({
       control: world,
+      burner: sessions.session()?.account.address ?? player,
       authorized: true,
-      balance: 1n,
+      balance: 10n ** 18n,
       expires: 123,
     } as Awaited<ReturnType<typeof sessions.grantState>>);
     vi.spyOn(sessions.chain, "simulateContract").mockResolvedValue({
@@ -376,8 +375,9 @@ it.each(["success", "reverted"] as const)(
     sessions.switchSession({ player, world, account, expires: 123 });
     vi.spyOn(sessions, "grantState").mockResolvedValue({
       control: world,
+      burner: sessions.session()?.account.address ?? player,
       authorized: true,
-      balance: 1n,
+      balance: 10n ** 18n,
       expires: 123,
     });
     vi.spyOn(sessions.chain, "simulateContract").mockResolvedValue({
@@ -425,8 +425,9 @@ it("cancels a queued upgrade before it is broadcast", async () => {
   sessions.switchSession({ player, world, account, expires: 123 });
   vi.spyOn(sessions, "grantState").mockResolvedValue({
     control: world,
+    burner: sessions.session()?.account.address ?? player,
     authorized: true,
-    balance: 1n,
+    balance: 10n ** 18n,
     expires: 123,
   });
   vi.spyOn(sessions.chain, "simulateContract").mockResolvedValue({
@@ -459,8 +460,9 @@ it("keeps an absolute silver withdrawal and fails it when the planet no longer h
   sessions.switchSession({ player, world, account, expires: 123 });
   vi.spyOn(sessions, "grantState").mockResolvedValue({
     control: world,
+    burner: sessions.session()?.account.address ?? player,
     authorized: true,
-    balance: 1n,
+    balance: 10n ** 18n,
     expires: 123,
   });
   const write = vi
@@ -528,8 +530,9 @@ it("builds BLS session moves with the new assets, ordered Fp2 limbs and encoded 
   } as Awaited<ReturnType<typeof SnarkArgsHelper.proveCircuit>>);
   vi.spyOn(sessions, "grantState").mockResolvedValue({
     control: world,
+    burner: sessions.session()?.account.address ?? player,
     authorized: true,
-    balance: 1n,
+    balance: 10n ** 18n,
     expires: 123,
   } as Awaited<ReturnType<typeof sessions.grantState>>);
   const simulated = vi
@@ -619,8 +622,9 @@ it("requires confirmation before delegating clearJunk and never copies on cancel
   vi.stubGlobal("window", { confirm });
   const auth = vi.spyOn(sessions, "grantState").mockResolvedValue({
     control: world,
+    burner: sessions.session()?.account.address ?? player,
     authorized: true,
-    balance: 1n,
+    balance: 10n ** 18n,
     expires: 123,
   });
   const sim = vi
@@ -660,8 +664,9 @@ it.each([true, false])("buffers both foundry steps (BLS %s)", async (bls) => {
   sessions.switchSession({ player, world, account, expires: 123 });
   vi.spyOn(sessions, "grantState").mockResolvedValue({
     control: world,
+    burner: sessions.session()?.account.address ?? player,
     authorized: true,
-    balance: 1n,
+    balance: 10n ** 18n,
     expires: 123,
   });
   vi.spyOn(SnarkArgsHelper, "proveCircuit").mockResolvedValue({
@@ -744,8 +749,9 @@ it.each([
     } as Awaited<ReturnType<typeof SnarkArgsHelper.proveCircuit>>);
     vi.spyOn(sessions, "grantState").mockResolvedValue({
       control: world,
+      burner: sessions.session()?.account.address ?? player,
       authorized: true,
-      balance: 1n,
+      balance: 10n ** 18n,
       expires: 123,
     });
     const sim = vi
@@ -825,7 +831,6 @@ const pairedBombImpact = {
 it.each([false, true])(
   "dispatches a paired BLS bomb impact with zero value (cached: %s)",
   async (cached) => {
-    localRound.enabled = true;
     const account = privateKeyToAccount(generatePrivateKey());
     sessions.switchSession({ player, world, account, expires: 123 });
     const prove = vi.spyOn(SnarkArgsHelper, "proveCircuit").mockResolvedValue({
@@ -842,6 +847,7 @@ it.each([false, true])(
     } as Awaited<ReturnType<typeof SnarkArgsHelper.proveCircuit>>);
     vi.spyOn(sessions, "grantState").mockResolvedValue({
       control: world,
+      burner: sessions.session()?.account.address ?? player,
       authorized: true,
       balance: 10n ** 18n,
       expires: 123,
@@ -911,7 +917,6 @@ it.each([
 ])(
   "rejects a paired Agent bomb impact with invalid parameters %o",
   async (patch) => {
-    localRound.enabled = true;
     sessions.switchSession({
       player,
       world,
@@ -926,3 +931,118 @@ it.each([
     expect(pendingAction()).toBeUndefined();
   },
 );
+
+it("stops cancellation at the wallet handoff and records the hash before the receipt", async () => {
+  const release = Promise.withResolvers<void>();
+  const broadcast = Promise.withResolvers<void>();
+  const sent = vi.spyOn(history, "recordSubmittedAction");
+  const confirmed = vi.spyOn(history, "recordConfirmedAction");
+  const send: gameSigner.GameSigner["send"] = async (
+    _to,
+    _data,
+    _value,
+    options,
+  ) => {
+    options?.beforeSubmit?.();
+    await broadcast.promise;
+    options?.onBroadcast?.(zeroHash);
+    await release.promise;
+    return zeroHash;
+  };
+  vi.spyOn(gameSigner, "openGameSigner").mockReturnValue({
+    approveToken: vi.fn(),
+    sign: vi.fn(),
+    send,
+    close: vi.fn(),
+  });
+  try {
+    submitBrowserOrder(ui, upgrade);
+    await vi.waitFor(() =>
+      expect(queuedGameActions()[0]?.status).toBe("submitting"),
+    );
+    const item = queuedGameActions()[0];
+    expect(cancelQueuedAction(item.id)).toBe(false);
+    broadcast.resolve();
+    await vi.waitFor(() => expect(sent).toHaveBeenCalledOnce());
+    expect(queuedGameActions()).toEqual([]);
+    expect(cancelQueuedAction(item.id)).toBe(false);
+    expect(confirmed).not.toHaveBeenCalled();
+    expect(pendingAction()).toBeDefined();
+  } finally {
+    broadcast.resolve();
+    release.resolve();
+    await vi.waitFor(() => expect(pendingAction()).toBeUndefined());
+  }
+  expect(confirmed).toHaveBeenCalledOnce();
+});
+
+it("discards preparation and queued calls when leaving without dropping another game's queue", async () => {
+  const gate = Promise.withResolvers<void>();
+  const sent = vi.fn();
+  const send: gameSigner.GameSigner["send"] = async (
+    _to,
+    _data,
+    _value,
+    options,
+  ) => {
+    await gate.promise;
+    options?.beforeSubmit?.();
+    sent();
+    options?.onBroadcast?.(zeroHash);
+    return zeroHash;
+  };
+  vi.spyOn(gameSigner, "openGameSigner").mockReturnValue({
+    approveToken: vi.fn(),
+    sign: vi.fn(),
+    send,
+    close: vi.fn(),
+  });
+  submitBrowserOrder(ui, upgrade);
+  submitBrowserOrder(ui, upgrade);
+  const nextUI = { ...ui } as GameUIManager;
+  submitBrowserOrder(nextUI, upgrade);
+  detachQueuedOrders(ui);
+  expect(queuedGameActions()).toHaveLength(1);
+  gate.resolve();
+  await vi.waitFor(() => expect(pendingAction()).toBeUndefined());
+  expect(sent).toHaveBeenCalledOnce();
+  expect(queuedGameActions()).toEqual([]);
+});
+
+it("keeps a submitted transaction pending on exit and never runs the follow-up leg", async () => {
+  const gate = Promise.withResolvers<void>();
+  const send = vi.fn<gameSigner.GameSigner["send"]>(
+    async (_to, _data, _value, options) => {
+      options?.beforeSubmit?.();
+      options?.onBroadcast?.(zeroHash);
+      await gate.promise;
+      return zeroHash;
+    },
+  );
+  vi.spyOn(gameSigner, "openGameSigner").mockReturnValue({
+    approveToken: vi.fn(),
+    sign: vi.fn(),
+    send,
+    close: vi.fn(),
+  });
+  const game = { ...ui, getHashConfig: () => ({ bls: true }) } as GameUIManager;
+  const text =
+    "DARKFOREST_FIND_ARTIFACT\n" +
+    JSON.stringify({
+      call: "df__findArtifactBls",
+      phase: "prospect-then-find",
+      proofSystem: "groth16-bls12-381",
+      planetHash: "11",
+      biomebase: "18",
+      circuit: { x: "1" },
+    });
+  submitBrowserOrder(game, text);
+  await vi.waitFor(() => expect(send).toHaveBeenCalledOnce());
+  submitBrowserOrder(game, upgrade);
+  detachQueuedOrders(game);
+  expect(queuedGameActions()).toEqual([]);
+  expect(pendingAction()).toBeDefined();
+  gate.resolve();
+  await vi.waitFor(() => expect(pendingAction()).toBeUndefined());
+  expect(send).toHaveBeenCalledOnce();
+});

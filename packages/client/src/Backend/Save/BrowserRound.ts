@@ -49,7 +49,8 @@ export async function snapshot(
   client = chain,
   world = roundWorld,
 ) {
-  if ((await client.getChainId()) !== 31337) throw Error("本地测试链不匹配");
+  if ((await client.getChainId()) !== chain.chain.id)
+    throw Error("游戏链不匹配");
   const blockNumber = await client.getBlockNumber({ cacheTime: 0 });
   const multicallAddress = bsc.contracts.multicall3.address;
   const code = await client.getCode({ address: multicallAddress, blockNumber });
@@ -161,7 +162,7 @@ function roundDirectories() {
 }
 
 function saveLocation(player: Address) {
-  const game = { chainId: 31337, world: roundWorld.toLowerCase() };
+  const game = { chainId: chain.chain.id, world: roundWorld.toLowerCase() };
   return {
     game,
     key: walletFolderName({ game, wallet: player }),
@@ -195,7 +196,7 @@ async function readBinding(dir: FileSystemDirectoryHandle, player: Address) {
   const agent = await read(dir, "agent.json");
   if (
     (game &&
-      (game.chainId !== 31337 ||
+      (game.chainId !== chain.chain.id ||
         game.world?.toLowerCase() !== roundWorld.toLowerCase())) ||
     (agent && agent.address?.toLowerCase() !== player.toLowerCase())
   )

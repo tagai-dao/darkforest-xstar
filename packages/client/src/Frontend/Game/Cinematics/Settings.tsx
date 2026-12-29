@@ -3,9 +3,7 @@ import {
   readExploration,
   saveExploration,
 } from "@backend/Save/ExplorationSettings";
-import { localGame } from "@backend/BrowserWallet/tagai";
 import UIEmitter, { UIEmitterEvent } from "../../Utils/UIEmitter";
-import { WalletSettings } from "../../Components/BrowserWallet";
 import { RoundControls } from "../RoundControls";
 import { changeLanguage, language, reloadGame, t } from "@frontend/i18n/locale";
 import { getNetworkConfig } from "@mud/getNetworkConfig";
@@ -324,7 +322,10 @@ type AudioControl = {
 };
 function MapSettings({ close }: { close: () => void }) {
   const ui = useUIManager();
-  const game = { chainId: 31337, world: ui.getContractAddress() };
+  const game = {
+    chainId: getNetworkConfig().chainId,
+    world: ui.getContractAddress(),
+  };
   const player = ui.getAccount() ?? zeroAddress;
   const [settings, update] = useState(() => readExploration(game, player));
   function change(next: Partial<typeof settings>) {
@@ -343,7 +344,7 @@ function MapSettings({ close }: { close: () => void }) {
   }
   return (
     <div className="map-settings">
-      {localGame && (
+      {
         <>
           <label>
             {t("探索线程")}
@@ -389,7 +390,7 @@ function MapSettings({ close }: { close: () => void }) {
             {settings.paused ? t("继续探索") : t("暂停探索")}
           </button>
         </>
-      )}
+      }
       <div className="map-actions">
         <button onClick={() => start(UIEmitterEvent.ShareMap)}>
           {t("分享地图")}
@@ -668,17 +669,13 @@ export function Settings({
           {t("钱包与授权")}
           {caret}
         </button>
-        {localGame ? (
-          <RoundControls visible={open && showWallet} />
-        ) : (
-          open && showWallet && <WalletSettings />
-        )}
+        {<RoundControls visible={open && showWallet} />}
         <button
           className="section"
           aria-expanded={showMap}
           onClick={() => setShowMap(!showMap)}
         >
-          {localGame ? t("地图探索") : t("地图")}
+          {t("地图探索")}
           {caret}
         </button>
         {open && showMap && <MapSettings close={close} />}

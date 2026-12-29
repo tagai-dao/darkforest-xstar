@@ -5,13 +5,11 @@ import {
   handleMainWalletError,
   junkPurchaseAction,
 } from "@backend/BrowserWallet/mainWalletActions";
-import { localGame } from "@backend/BrowserWallet/tagai";
 import { t } from "@frontend/i18n/locale";
 import { useId, useState } from "react";
 import styled from "styled-components";
 import { formatEther } from "viem";
 
-import { formatBuyJunkOrder } from "../../Backend/GameLogic/moveOrder";
 import { useUIManager } from "../Utils/AppHooks";
 import {
   GameListPanel,
@@ -105,12 +103,10 @@ const QuoteFeedback = styled.div<{ $invalid: boolean }>`
  */
 export function BuyJunkOrderPanel({
   junkLimit,
-  onCopy,
   onClose,
 }: {
   /** 这只钱包现在的额度上限。链上存的是档位乘以 1000。 */
   junkLimit: number | undefined;
-  onCopy: (text: string, label: string) => void;
   onClose: () => void;
 }) {
   const uiManager = useUIManager();
@@ -135,30 +131,16 @@ export function BuyJunkOrderPanel({
     currentAllocation === undefined
       ? {}
       : customJunkQuote(customLimit, currentAllocation, maxAllocation, feeOf);
-  const handleCopyQuote = (quote: JunkTierQuote, custom = false) => {
+  const submitQuote = (quote: JunkTierQuote, custom = false) => {
     if (currentAllocation === undefined) return;
-    if (localGame) {
-      void buyJunkWithMainWallet(
-        game.getContractAddress(),
-        uiManager.getAccount(),
-        currentAllocation,
-        quote.allocation,
-        quote.priceWei,
-        custom,
-      ).catch(handleMainWalletError);
-      return;
-    }
-    onCopy(
-      formatBuyJunkOrder({
-        currentAllocation,
-        allocation: quote.allocation,
-        valueWei: quote.priceWei,
-      }),
-      t(
-        "已复制购买 {0} 额度的命令，直接粘贴给 agent",
-        quote.limit.toLocaleString("zh-CN"),
-      ),
-    );
+    void buyJunkWithMainWallet(
+      game.getContractAddress(),
+      uiManager.getAccount(),
+      currentAllocation,
+      quote.allocation,
+      quote.priceWei,
+      custom,
+    ).catch(handleMainWalletError);
   };
 
   return (
@@ -174,13 +156,7 @@ export function BuyJunkOrderPanel({
       guidePanel="buy-junk"
       toolbar={
         currentAllocation !== undefined && (
-          <Hint>
-            {localGame
-              ? t("价格为升到该档所需的 BNB。购买时请在主钱包确认。")
-              : t(
-                  "价格为升到该档所需的 BNB。点击购买后，将复制的命令粘贴给 agent。",
-                )}
-          </Hint>
+          <Hint>{t("价格为升到该档所需的 BNB。购买时请在主钱包确认。")}</Hint>
         )
       }
     >
@@ -208,14 +184,10 @@ export function BuyJunkOrderPanel({
                       ) : (
                         <OrderButton
                           button={ListButton}
-                          action={
-                            localGame
-                              ? junkPurchaseAction(quote.allocation)
-                              : undefined
-                          }
+                          action={junkPurchaseAction(quote.allocation)}
                           type="button"
                           data-guide-target="buy-junk-tier"
-                          onClick={() => handleCopyQuote(quote)}
+                          onClick={() => submitQuote(quote)}
                         >
                           {t("购买")}
                         </OrderButton>
@@ -238,9 +210,7 @@ export function BuyJunkOrderPanel({
                 max={maxAllocation * JUNK_LIMIT_STEP}
                 step={JUNK_LIMIT_STEP}
                 value={customLimit}
-                disabled={
-                  currentAllocation >= maxAllocation || (localGame && !!pending)
-                }
+                disabled={currentAllocation >= maxAllocation || !!pending}
                 aria-describedby={feedbackId}
                 aria-invalid={Boolean(customError)}
                 onChange={(event) => setCustomLimit(event.currentTarget.value)}
@@ -248,7 +218,7 @@ export function BuyJunkOrderPanel({
               <OrderButton
                 button={ListButton}
                 action={
-                  localGame && customQuote
+                  customQuote
                     ? junkPurchaseAction(customQuote.allocation, true)
                     : undefined
                 }
@@ -257,7 +227,7 @@ export function BuyJunkOrderPanel({
                 data-guide-target="buy-junk-tier"
                 disabled={!customQuote}
                 onClick={() => {
-                  if (customQuote) handleCopyQuote(customQuote, true);
+                  if (customQuote) submitQuote(customQuote, true);
                 }}
               >
                 {t("购买")}

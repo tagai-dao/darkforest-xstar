@@ -1,5 +1,5 @@
 import { OrderSpinner } from "@frontend/Components/OrderSpinner";
-import { useBrowserMode, useBrowserPending } from "../Utils/useBrowserMode";
+import { useBrowserPending } from "../Utils/useBrowserMode";
 import { submitBrowserOrder } from "@backend/BrowserWallet/orders";
 import { formatNumber, isLocatable } from "@df/gamelogic";
 import { getPlanetName } from "@df/procedural";
@@ -10,7 +10,6 @@ import React, { useCallback, useRef, useState } from "react";
 import styled from "styled-components";
 
 import {
-  copyText,
   formatRevertMoveOrder,
   revertStillInFirstHalf,
 } from "../../Backend/GameLogic/moveOrder";
@@ -31,7 +30,6 @@ import {
 import { materialNames } from "../Utils/materialColor";
 import { ownedArtifactName } from "./ownedArtifacts";
 import { useUIManager } from "../Utils/AppHooks";
-import UIEmitter, { UIEmitterEvent } from "../Utils/UIEmitter";
 
 const VoyageCardContainer = styled.section<{ $hover: boolean }>`
   ${mapPanel}
@@ -220,7 +218,6 @@ export function SelectedVoyagePane({
   onPositionChange,
 }: SelectedVoyagePaneProps) {
   const uiManager = useUIManager();
-  const direct = useBrowserMode();
   const cannon = uiManager.localVoyages?.cannons.rarity(voyage);
   const pending = useBrowserPending();
 
@@ -316,14 +313,7 @@ export function SelectedVoyagePane({
       toPlanetId: voyage.toPlanet,
       entryFeeWei: uiManager.getGameManager().getTransactionFee(),
     });
-    if (submitBrowserOrder(uiManager, text, `revert:${voyage.eventId}`)) return;
-    void copyText(text).then((copied) => {
-      UIEmitter.getInstance().emit(UIEmitterEvent.MoveOrderCopied, {
-        text,
-        copied,
-        label: t("已复制取消航行单，直接粘贴给 agent"),
-      });
-    });
+    submitBrowserOrder(uiManager, text, `revert:${voyage.eventId}`);
   };
 
   const materials =
@@ -570,10 +560,8 @@ export function SelectedVoyagePane({
                 >
                   {pending === `revert:${voyage.eventId}` ? (
                     <OrderSpinner />
-                  ) : direct ? (
-                    t("取消航行")
                   ) : (
-                    t("复制取消航行")
+                    t("取消航行")
                   )}
                 </RevertButton>
                 <small>{revertNote}</small>

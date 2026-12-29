@@ -31,29 +31,11 @@ export async function loadArtifactNFTContract<T extends Contract>(
 }
 
 export async function getEthConnection(): Promise<EthConnection> {
-  const isProd = import.meta.env.VITE_NODE_ENV === "production";
-  const defaultUrl = import.meta.env.VITE_DEFAULT_RPC as string;
-  const faucetServiceUrl = process.env.FAUCET_SERVICE_URL as string;
-
-  let url: string;
-
-  if (import.meta.env.VITE_TAGAI_LOCAL === "true") {
-    url = defaultUrl;
-  } else if (isProd) {
-    url = defaultUrl;
-  } else {
-    url = "http://localhost:8545";
-  }
-
-  console.log(`GAME METADATA:`);
-  console.log(`rpc url: ${url}`);
-  console.log(`is production: ${isProd}`);
-  console.log(`webserver url: ${import.meta.env.VITE_WEBSERVER_URL}`);
-  console.log(`leaderboard url: ${process.env.LEADER_BOARD_URL}`);
-  console.log(`faucet service url:${faucetServiceUrl}`);
+  const network = getNetworkConfig();
+  const url = network.provider.jsonRpcUrl;
 
   // 和游戏其他连接一样，优先用玩家在设置里填的节点，连不上再用默认节点。
-  const custom = savedRpc(getNetworkConfig().chainId);
+  const custom = savedRpc(network.chainId);
   if (custom) {
     try {
       return await createEthConnection(custom);

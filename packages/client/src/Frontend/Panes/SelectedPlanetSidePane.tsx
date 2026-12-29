@@ -4,7 +4,6 @@ import {
   silverPurchaseAction,
 } from "@backend/BrowserWallet/mainWalletActions";
 import { submitBrowserOrder } from "@backend/BrowserWallet/orders";
-import { localGame } from "@backend/BrowserWallet/tagai";
 import { EMPTY_ADDRESS } from "@df/constants";
 import { isLocatable } from "@df/gamelogic";
 import { getPlanetName } from "@df/procedural";
@@ -22,7 +21,6 @@ import styled from "styled-components";
 import {
   copyText,
   formatAddJunkOrder,
-  formatBuySilverOrder,
   formatClearJunkOrder,
   formatFindArtifactOrder,
   formatUpgradeOrder,
@@ -51,7 +49,7 @@ import { useNumberSetting } from "../Utils/SettingsHooks";
 import { DFZIndex } from "../Utils/constants";
 import { useEmitterSubscribe } from "../Utils/EmitterHooks";
 import UIEmitter, { UIEmitterEvent } from "../Utils/UIEmitter";
-import { useBrowserMode, useBrowserPending } from "../Utils/useBrowserMode";
+import { useBrowserPending } from "../Utils/useBrowserMode";
 import type { PlanetShortcutControls } from "../Utils/usePlanetShortcuts";
 import {
   DestroyedLabel,
@@ -344,22 +342,11 @@ function UpgradeCopy({ planet }: { planet: LocatablePlanet }) {
       defenseTimes: branch.defenseTimes,
       entryFeeWei: uiManager.getGameManager().getTransactionFee(),
     });
-    if (
-      submitBrowserOrder(
-        uiManager,
-        text,
-        `upgrade:${planet.locationId}:${branch.index}`,
-      )
-    )
-      return;
-    void copyText(text).then((copied) => {
-      UIEmitter.getInstance().emit(UIEmitterEvent.MoveOrderCopied, {
-        text,
-        copied,
-        kind: "upgrade",
-        label: t("已复制升级单，直接粘贴给 agent"),
-      });
-    });
+    submitBrowserOrder(
+      uiManager,
+      text,
+      `upgrade:${planet.locationId}:${branch.index}`,
+    );
   };
 
   return (
@@ -435,16 +422,7 @@ function JunkCopy({ planet }: { planet: LocatablePlanet }) {
       mirrorY: hashConfig.perlinMirrorY,
       entryFeeWei: uiManager.getGameManager().getTransactionFee(),
     });
-    if (submitBrowserOrder(uiManager, text, `junk:${planet.locationId}`))
-      return;
-    void copyText(text).then((copied) => {
-      UIEmitter.getInstance().emit(UIEmitterEvent.MoveOrderCopied, {
-        text,
-        copied,
-        kind: "add-junk",
-        label: t("已复制登记单，直接粘贴给 agent"),
-      });
-    });
+    submitBrowserOrder(uiManager, text, `junk:${planet.locationId}`);
   };
   const copyClear = () => {
     if (!junkIsMine) return;
@@ -453,15 +431,7 @@ function JunkCopy({ planet }: { planet: LocatablePlanet }) {
       ownsPlanet: owned,
       entryFeeWei: uiManager.getGameManager().getTransactionFee(),
     });
-    if (submitBrowserOrder(uiManager, text, "clear:" + planet.locationId))
-      return;
-    void copyText(text).then((copied) => {
-      UIEmitter.getInstance().emit(UIEmitterEvent.MoveOrderCopied, {
-        text,
-        copied,
-        label: t("已复制清除单，直接粘贴给 agent"),
-      });
-    });
+    submitBrowserOrder(uiManager, text, "clear:" + planet.locationId);
   };
 
   return (
@@ -542,7 +512,6 @@ function artifactPhase(
  */
 function ArtifactCopy({ planet }: { planet: LocatablePlanet }) {
   const uiManager = useUIManager();
-  const direct = useBrowserMode();
   const pending = useBrowserPending();
   const [blockNumber, setBlockNumber] = useState<number>();
   const blocks = uiManager.getEthConnection().blockNumber$;
@@ -570,15 +539,7 @@ function ArtifactCopy({ planet }: { planet: LocatablePlanet }) {
       phase,
       entryFeeWei: uiManager.getGameManager().getTransactionFee(),
     });
-    if (submitBrowserOrder(uiManager, text, `find:${planet.locationId}`))
-      return;
-    void copyText(text).then((copied) => {
-      UIEmitter.getInstance().emit(UIEmitterEvent.MoveOrderCopied, {
-        text,
-        copied,
-        label: t("已复制神器单，直接粘贴给 agent"),
-      });
-    });
+    submitBrowserOrder(uiManager, text, `find:${planet.locationId}`);
   };
 
   return (
@@ -597,10 +558,8 @@ function ArtifactCopy({ planet }: { planet: LocatablePlanet }) {
           >
             {pending === `find:${planet.locationId}` ? (
               <OrderSpinner />
-            ) : direct ? (
-              t("获得神器")
             ) : (
-              t("复制获得神器")
+              t("获得神器")
             )}
           </CopyScore>
         </TierLine>
@@ -664,19 +623,7 @@ function SilverBuyCopy({ planet }: { planet: LocatablePlanet }) {
       buySilverSystem,
       entryFeeWei: gameManager.getTransactionFee(),
     };
-    if (localGame) {
-      void buySilverWithMainWallet(account, input).catch(handleMainWalletError);
-      return;
-    }
-    const text = formatBuySilverOrder(input);
-    void copyText(text).then((copied) => {
-      UIEmitter.getInstance().emit(UIEmitterEvent.MoveOrderCopied, {
-        text,
-        copied,
-        kind: "buy-silver",
-        label: t("已复制购银单，直接粘贴给 agent"),
-      });
-    });
+    void buySilverWithMainWallet(account, input).catch(handleMainWalletError);
   };
 
   return (
@@ -688,17 +635,14 @@ function SilverBuyCopy({ planet }: { planet: LocatablePlanet }) {
           const overCap =
             planet.silver + quote.silverDisplay > planet.silverCap;
           const loading =
-            localGame &&
             pending === silverPurchaseAction(planet.locationId, tier);
           return (
             <SilverTierButton
               key={tier}
               type="button"
-              disabled={overCap || (localGame && !!pending)}
+              disabled={overCap || !!pending}
               aria-busy={loading}
-              title={
-                overCap ? t("容量不足") : localGame ? t("购买") : t("复制购买")
-              }
+              title={overCap ? t("容量不足") : t("购买")}
               onClick={() => copyTier(tier)}
             >
               <SilverTierAmount>

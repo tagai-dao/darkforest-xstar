@@ -9763,16 +9763,7 @@ const tp = /* @__PURE__ */ ul({
       blockCreated: 15921452
     }
   }
-}), np = "dfp.language";
-function rp() {
-  try {
-    return typeof window < "u" && window.localStorage.getItem(np) === "en" ? "en" : "zh-CN";
-  } catch {
-    return "zh-CN";
-  }
-}
-rp();
-const sp = "0xcd4e721Fc418f4D723C04c71e8d8EcCb75C3CD34", Io = "0xfA81C13f979f0dff4A40B68c4aba147fA0723333", op = "0x97f35B4631F4FFBF8050B17fAd6579D6F60A289D", ip = "0x76f91d77f19a305f7d87590baf1a12abd7b3ec071550fe4cee45b1f6040835db", ap = "0x95C086d7fE28AdD842ee220fef225a777474d781", Va = "0x1906c1d672b88cd1b9ac7593301ca990f94eae07", cp = "0xd9C500DfF816a1Da21A48A732d3498Bf09dc9AEB", So = da("650000000"), ko = "0xa0FfB9c1CE1Fe56963B0321B32E7A0302114058b", To = "0xd0737C9762912dD34c3271197E362Aa736Df0926", up = "0x3F7146D3D234Ed4C2021DE1A5B14da8754e6C577", ct = Te([
+}), np = "0xcd4e721Fc418f4D723C04c71e8d8EcCb75C3CD34", Io = "0xfA81C13f979f0dff4A40B68c4aba147fA0723333", rp = "0x97f35B4631F4FFBF8050B17fAd6579D6F60A289D", sp = "0x76f91d77f19a305f7d87590baf1a12abd7b3ec071550fe4cee45b1f6040835db", op = "0x95C086d7fE28AdD842ee220fef225a777474d781", Va = "0x1906c1d672b88cd1b9ac7593301ca990f94eae07", ip = "0xd9C500DfF816a1Da21A48A732d3498Bf09dc9AEB", So = da("650000000"), ko = "0xa0FfB9c1CE1Fe56963B0321B32E7A0302114058b", To = "0xd0737C9762912dD34c3271197E362Aa736Df0926", ap = "0x3F7146D3D234Ed4C2021DE1A5B14da8754e6C577", ct = Te([
   "function listed() view returns (bool)",
   "function listingPending() view returns (bool)",
   "function bondingCurveSupply() view returns (uint256)",
@@ -9782,10 +9773,10 @@ const sp = "0xcd4e721Fc418f4D723C04c71e8d8EcCb75C3CD34", Io = "0xfA81C13f979f0df
 ]), No = Te([
   "function createdTokens(address token) view returns (bool)",
   "function getBuyAmountByValue(uint256 supply, uint256 value) view returns (uint256)"
-]), un = "address currency0, address currency1, address hooks, address poolManager, uint24 fee, bytes32 parameters", fp = Te([
+]), un = "address currency0, address currency1, address hooks, address poolManager, uint24 fee, bytes32 parameters", cp = Te([
   `function poolIdToPoolKey(bytes32 id) view returns ((${un}))`
 ]), Oo = Ue(`(${un})`), _r = "address currency0, address currency1, uint24 fee, int24 tickSpacing, address hooks";
-function dp(e, t, n) {
+function up(e, t, n) {
   const r = e.route;
   if (!r || t <= 0n || t > e.out || n <= 0n)
     throw new Error("Invalid direct buy");
@@ -9816,13 +9807,13 @@ function dp(e, t, n) {
     })
   };
 }
-const lp = Ue(
+const fp = Ue(
   `(address quoter, (${un}) pool)`
-), hp = Te([
+), dp = Te([
   "function quoteBuy(address token, uint8 sourceType, bytes sourceData, uint256 amount) returns (uint256)"
 ]);
-async function pp(e, t, n, r = !1) {
-  const s = Ae(t, Io) ? op : sp, o = e.chain?.contracts?.multicall3;
+async function lp(e, t, n, r = !1) {
+  const s = Ae(t, Io) ? rp : np, o = e.chain?.contracts?.multicall3;
   if (e.chain?.id !== 56 || o?.address.toLowerCase() !== "0xca11bde05977b3631167028862be2a173976ca11")
     throw new Error("BSC Multicall3 is required");
   const i = await e.getBlockNumber({ cacheTime: 0 });
@@ -9869,12 +9860,12 @@ async function pp(e, t, n, r = !1) {
     }, w = J(Ue(`(${_r})`), [
       g
     ]);
-    if (G(w) !== ip) throw new Error("Unexpected Uniswap pool");
+    if (G(w) !== sp) throw new Error("Unexpected Uniswap pool");
     const [[E]] = await e.multicall({
       ...a,
       contracts: [
         {
-          address: ap,
+          address: op,
           abi: Te([
             `function quoteExactInputSingle(((${_r}),bool,uint128,bytes)) returns (uint256,uint256)`
           ]),
@@ -9908,7 +9899,7 @@ async function pp(e, t, n, r = !1) {
     contracts: [
       {
         address: ko,
-        abi: fp,
+        abi: cp,
         functionName: "poolIdToPoolKey",
         args: [b]
       }
@@ -9935,7 +9926,7 @@ async function pp(e, t, n, r = !1) {
       out: g,
       decimals: f,
       route: {
-        router: cp,
+        router: ip,
         key: J(Oo, [p]),
         token: t,
         amount: n
@@ -9946,13 +9937,13 @@ async function pp(e, t, n, r = !1) {
     ...a,
     contracts: [
       {
-        address: up,
-        abi: hp,
+        address: ap,
+        abi: dp,
         functionName: "quoteBuy",
         args: [
           t,
           3,
-          J(lp, [{ quoter: To, pool: p }]),
+          J(fp, [{ quoter: To, pool: p }]),
           n
         ]
       }
@@ -9960,7 +9951,7 @@ async function pp(e, t, n, r = !1) {
   });
   return { out: m, decimals: f };
 }
-const [bp, mp, Hr] = process.argv.slice(2), Ps = ii(bp);
+const [hp, pp, Hr] = process.argv.slice(2), Ps = ii(hp);
 if (![
   "0xfa81c13f979f0dff4a40b68c4aba147fa0723333",
   "0x935fb3d106c259840d4abe96351867fb63123333"
@@ -9971,9 +9962,9 @@ const Za = ep({
   transport: Od(process.env.BSC_RPC_URL || "https://bsc-rpc.publicnode.com")
 });
 if (await Za.getChainId() !== 56) throw new Error("Wrong chain");
-const As = da(mp);
+const As = da(pp);
 if (As <= 0n) throw new Error("Positive BNB required");
-const yn = await pp(Za, Ps, As, !0), Wa = BigInt(Math.floor(Date.now() / 1e3) + 180), yp = Hr ? dp(yn, BigInt(Hr), Wa) : void 0;
+const yn = await lp(Za, Ps, As, !0), Wa = BigInt(Math.floor(Date.now() / 1e3) + 180), bp = Hr ? up(yn, BigInt(Hr), Wa) : void 0;
 console.log(
   JSON.stringify(
     {
@@ -9985,7 +9976,7 @@ console.log(
       router: yn.route?.router,
       minimumRaw: Hr,
       deadline: Wa,
-      transaction: yp
+      transaction: bp
     },
     (e, t) => typeof t == "bigint" ? String(t) : t
   )

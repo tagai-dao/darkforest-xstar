@@ -1,4 +1,3 @@
-import { localGame } from "@backend/BrowserWallet/tagai";
 import { CONTRACT_PRECISION } from "@df/constants";
 import { GuildRole, GuildStatus } from "@df/types";
 import { t } from "@frontend/i18n/locale";
@@ -311,7 +310,7 @@ export function GuildDetails({
             disabled={guild.number !== 1}
             onClick={() => manage({ call: "df__disbandGuild", args: [] })}
           >
-            {localGame ? t("解散公会") : t("复制解散指令")}
+            {t("解散公会")}
           </GuildTransactionButton>
         </Fold>
       )}
@@ -331,7 +330,7 @@ export function GuildDetails({
               type="button"
               onClick={() => submit({ call: "df__leaveGuild", args: [] })}
             >
-              {localGame ? t("退出公会") : t("复制退出指令")}
+              {t("退出公会")}
             </GuildTransactionButton>
           </Fold>
         )}

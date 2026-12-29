@@ -8,7 +8,6 @@ import {
 import { asActionRecord, parseCompleteJsonLines } from "./FileChunkSource";
 
 vi.mock("@backend/BrowserWallet/tagai", () => ({
-  localGame: false,
   identity: () => undefined,
 }));
 

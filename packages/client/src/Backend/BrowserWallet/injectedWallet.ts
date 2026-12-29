@@ -266,7 +266,7 @@ export async function sendInjectedTransaction(
   rpc: string,
   checkIdentity: () => void,
 ): Promise<Hex> {
-  const chainId = toHex(foundry.id);
+  const chainId = toHex(chain.chain.id);
   const current = () => readWallet(provider, { method: "eth_chainId" });
   const switchChain = () =>
     provider.request({
@@ -291,8 +291,11 @@ export async function sendInjectedTransaction(
         params: [
           {
             chainId,
-            chainName: t("Dark Forest 本地测试链"),
-            nativeCurrency: foundry.nativeCurrency,
+            chainName:
+              chain.chain.id === foundry.id
+                ? t("Dark Forest 本地测试链")
+                : chain.chain.name,
+            nativeCurrency: chain.chain.nativeCurrency,
             rpcUrls: [rpc.replace("127.0.0.1", "localhost")],
           },
         ],
@@ -300,8 +303,7 @@ export async function sendInjectedTransaction(
       if ((await current()) !== chainId) await switchChain();
     }
   }
-  if ((await current()) !== chainId)
-    throw Error(t("插件钱包未切换到 DF 本地链"));
+  if ((await current()) !== chainId) throw Error(t("插件钱包未切换到游戏链"));
   const block = await chain.getBlock();
   const walletBlock = await readWallet(provider, {
     method: "eth_getBlockByNumber",
@@ -315,7 +317,7 @@ export async function sendInjectedTransaction(
   )
     throw Error(
       t(
-        "插件钱包连接的不是当前 DF 测试链，请检查网络 RPC {0}",
+        "插件钱包连接的不是当前 DF 游戏链，请检查网络 RPC {0}",
         rpc.replace("127.0.0.1", "localhost"),
       ),
     );

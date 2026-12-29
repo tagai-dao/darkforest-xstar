@@ -3,7 +3,7 @@ a_sparsity = 16384
 b_radius = 100000
 
 [round]
-number = 2
+number = 1
 
 [entry_fee]
 value = 1000000000000

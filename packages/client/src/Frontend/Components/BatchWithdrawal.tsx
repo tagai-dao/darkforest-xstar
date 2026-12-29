@@ -16,13 +16,9 @@ import { PlanetPanel } from "../Styles/mapPanel";
 import { formatUnits } from "viem";
 import { ScoreStakeNotice } from "./ScoreStakeNotice";
 import { useUIManager } from "../Utils/AppHooks";
-import {
-  copyText,
-  formatWithdrawSilverOrder,
-} from "@backend/GameLogic/moveOrder";
-import UIEmitter, { UIEmitterEvent } from "../Utils/UIEmitter";
+import { formatWithdrawSilverOrder } from "@backend/GameLogic/moveOrder";
 import { materialNames } from "../Utils/materialColor";
-import { useBrowserMode, useBrowserPending } from "../Utils/useBrowserMode";
+import { useBrowserPending } from "../Utils/useBrowserMode";
 
 const Panel = styled(PlanetPanel)`
   header,
@@ -133,7 +129,6 @@ const show = (v: bigint) => formatUnits(v, 3);
 
 export function BatchWithdrawal({ planet }: { planet: Planet }) {
   const ui = useUIManager(),
-    direct = useBrowserMode(),
     pending = useBrowserPending();
   const [values, set] = useState<Record<number, string>>({});
   const account = ui.getAccount();
@@ -208,15 +203,7 @@ export function BatchWithdrawal({ planet }: { planet: Planet }) {
   const action = "batch:" + planet.locationId;
   const submit = () => {
     if (!order) return;
-    if (submitBrowserOrder(ui, order.text, action)) return;
-    void copyText(order.text).then((copied) => {
-      UIEmitter.getInstance().emit(UIEmitterEvent.MoveOrderCopied, {
-        copied,
-        text: copied ? "" : order.text,
-        kind: "convert-score",
-        label: t("批量换分单已复制，请交给 Agent 执行"),
-      });
-    });
+    submitBrowserOrder(ui, order.text, action);
   };
   const all =
     eligible.length > 0 &&
@@ -321,13 +308,7 @@ export function BatchWithdrawal({ planet }: { planet: Planet }) {
           disabled={!order}
           aria-busy={pending === action}
         >
-          {pending === action ? (
-            <OrderSpinner />
-          ) : direct ? (
-            t("确认换分")
-          ) : (
-            t("复制批量换分单")
-          )}
+          {pending === action ? <OrderSpinner /> : t("确认换分")}
         </button>
       </footer>
     </Panel>

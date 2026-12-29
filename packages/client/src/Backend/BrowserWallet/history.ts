@@ -1,5 +1,6 @@
 import { openDB } from "idb";
-import { padHex, toFunctionSelector, type Hex, type Transaction } from "viem";
+import { type Hex, padHex, toFunctionSelector, type Transaction } from "viem";
+
 import type { ActionRecord, ActionSource } from "../Save/FileChunkSource";
 import type { Order } from "./orders";
 import { chain, type Scope } from "./session";
@@ -59,8 +60,11 @@ export function browserAction(
     record.amount = o.population;
     if (o.artifactId && o.artifactId !== "0") record.item = o.artifactId;
   }
-  if (name === "upgradePlanet")
-    record.branch = o.rangeTimes ? "射程" : o.speedTimes ? "速度" : "防御";
+  if (name === "upgradePlanet") {
+    record.branch = "防御";
+    if (o.rangeTimes) record.branch = "射程";
+    else if (o.speedTimes) record.branch = "速度";
+  }
   if (name === "withdrawMaterial" || name === "withdrawSilver") {
     record.amount = o.amount;
     record.material = name === "withdrawMaterial" ? o.materialType : 0;
@@ -150,6 +154,10 @@ export async function waitForAction(scope: Scope, row: BrowserAction) {
   }
 }
 
+export function recordSubmittedAction(scope: Scope, row: BrowserAction) {
+  publish(historyKey(scope), row);
+}
+
 export function recordConfirmedAction(scope: Scope, row: BrowserAction) {
   publish(historyKey(scope), { ...row, status: "success" });
 }
@@ -209,20 +217,10 @@ export function watchActions(
   void database()
     .then(async (db) => {
       try {
-        const load = (scope: string): Promise<BrowserAction[]> =>
-          db.getAll("actions", IDBKeyRange.bound([scope], [scope, []]));
-        const saved = await load(key);
-        // A local trial build wrote fork actions under the BSC prefix.
-        // Only recover those entries on the dedicated local trial origins.
-        if (
-          import.meta.env.VITE_BSC_FORK === "true" &&
-          key.startsWith("31337:") &&
-          ["http://127.0.0.1:18549", "http://127.0.0.1:18555"].includes(
-            location.origin,
-          )
-        ) {
-          saved.push(...(await load(key.replace(/^31337:/, "56:"))));
-        }
+        const saved: BrowserAction[] = await db.getAll(
+          "actions",
+          IDBKeyRange.bound([key], [key, []]),
+        );
         if (stopped) return;
         for (const row of saved) if (!rows.has(row.tx)) rows.set(row.tx, row);
         receive(Array.from(rows.values()));

@@ -1,5 +1,9 @@
 import { orderRelay } from "./local-orders";
-import { tagaiPlayerName } from "../src/Backend/BrowserWallet/tagaiPlayerName";
+import {
+  exchangeTagAI,
+  tagaiProfileForAddress,
+  walletPattern,
+} from "./tagai-profile";
 import type { Plugin } from "vite";
 import { createReadStream, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -36,57 +40,6 @@ function requestedRoundSlug(path: string) {
   const direct = path.match(/^\/((?:0x)?[0-9a-f]{8}|(?:0x)?[0-9a-f]{40})\/?$/i);
   const raw = redpill?.[1] || direct?.[1];
   return raw ? roundSlug(raw) : undefined;
-}
-
-const tagaiApi = "https://bsc-api.tagai.fun";
-const walletPattern = /^0x[0-9a-f]{40}$/i;
-
-async function tagaiProfileForAddress(address: string, accountId?: string) {
-  const profile = async (path: string, params: Record<string, string>) => {
-    const response = await fetch(
-      tagaiApi + path + "?" + new URLSearchParams(params),
-      {
-        redirect: "error",
-        signal: AbortSignal.timeout(10000),
-      },
-    );
-    if (!response.ok) throw Error();
-    const payload = await response.json();
-    return payload.data ?? payload;
-  };
-  const matched = await profile("/user/checkEthUsed", { ethAddr: address });
-  if (
-    !matched?.twitterId ||
-    matched.ethAddr?.toLowerCase() !== address.toLowerCase()
-  )
-    throw Error();
-  const user = await profile("/user/getUserProfile", {
-    twitterId: String(matched.twitterId),
-  });
-  if (
-    (accountId !== undefined && String(user.accountId) !== accountId) ||
-    String(user.twitterId) !== String(matched.twitterId) ||
-    Number(user.isDel) !== 0 ||
-    user.ethAddr?.toLowerCase() !== address.toLowerCase() ||
-    !["0", "1"].includes(String(user.walletType))
-  )
-    throw Error();
-  // TagAI 资料里头像字段是 profile，通常是 Twitter 头像地址。
-  const picture = [
-    user.profile,
-    user.avatar,
-    user.twitterAvatar,
-    user.profileImage,
-  ].find((value) => typeof value === "string" && value.startsWith("https://"));
-  return {
-    walletType: String(user.walletType) === "1" ? "privy" : "injected",
-    playerName: tagaiPlayerName(
-      address,
-      user.twitterUsername,
-      user.twitterName,
-    ),
-    ...(picture ? { avatar: picture } : {}),
-  };
 }
 
 export function localTagAI(): Plugin {
@@ -221,37 +174,7 @@ export function localTagAI(): Plugin {
             !/^[a-f0-9]{64}$/.test(code)
           )
             throw Error();
-          const response = await fetch(
-            "https://bsc-api.tagai.fun/tagclaw/desktop/exchange",
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              redirect: "error",
-              signal: AbortSignal.timeout(20000),
-              body: JSON.stringify({ code, verifier: attempt.verifier }),
-            },
-          );
-          if (!response.ok) throw Error();
-          const result = await response.json();
-          const { account, expiresAt } = result.data ?? result;
-          if (
-            !account?.id ||
-            !(expiresAt > Date.now()) ||
-            !/^0x[0-9a-f]{40}$/i.test(account.walletAddress)
-          )
-            throw Error();
-          const profile = await tagaiProfileForAddress(
-            account.walletAddress,
-            String(account.id),
-          );
-          res.end(
-            JSON.stringify({
-              name: account.name,
-              address: account.walletAddress,
-              expiresAt,
-              ...profile,
-            }),
-          );
+          res.end(JSON.stringify(await exchangeTagAI(code, attempt.verifier)));
         } catch {
           res.statusCode = 400;
           res.end("TagAI 登录验证失败，请确认已绑定钱包并返回游戏重试。");

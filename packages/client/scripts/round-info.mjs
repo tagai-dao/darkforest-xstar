@@ -11,7 +11,7 @@ const roundsCatalog = JSON.parse(
 );
 
 function address(value) {
-  if (!/^0x[0-9a-fA-F]{40}$/.test(value || ""))
+  if (!/^0x[0-9a-fA-F]{40}$/.test(value || "") || /^0x0{40}$/.test(value))
     throw new Error("Missing World address");
   return value.toLowerCase();
 }
@@ -27,14 +27,16 @@ export function buildRoundInfo({
   rpc,
   world,
   initialBlock,
+  catalog = roundsCatalog[String(chainId)] ?? [],
 } = {}) {
   const site = new URL(origin);
   const liveWorld = address(world);
-  const previousRounds = (roundsCatalog[String(chainId)] ?? [])
+  const previousRounds = catalog
     .filter((round) => address(round.address) !== liveWorld)
     .map((round) => ({
       world: address(round.address),
-      initialBlock: round.blockNumber == null ? null : Number(round.blockNumber),
+      initialBlock:
+        round.blockNumber == null ? null : Number(round.blockNumber),
       gamePath: "/" + slug(round.address),
       gameUrl: site.origin + "/" + slug(round.address),
     }));
@@ -54,15 +56,41 @@ export function buildRoundInfo({
 }
 
 export function productionRoundInfo(
-  origin = process.env.DF_GAME_ORIGIN || "https://starlinkdf.tagai.fun",
+  origin = process.env.DF_GAME_ORIGIN || "https://df.tagai.fun",
 ) {
-  const live = worlds["56"];
+  return bscRoundInfo(origin, worlds["56"], roundsCatalog["56"] ?? []);
+}
+
+export function bscRoundInfo(origin, live, catalog) {
+  if (!live && !catalog.length) {
+    return {
+      origin: new URL(origin).origin,
+      chainId: 56,
+      status: "pending",
+      previousRounds: [],
+    };
+  }
+  const latest = catalog[0];
+  if (
+    !live ||
+    !latest ||
+    address(latest.address) !== address(live.address) ||
+    !Number.isSafeInteger(live.blockNumber) ||
+    live.blockNumber < 1 ||
+    latest.blockNumber !== live.blockNumber ||
+    latest.round !== catalog.length ||
+    !catalog.every((entry, i) => entry.round === catalog.length - i)
+  )
+    throw Error(
+      "BSC World, deployment block and rounds.json must agree before release",
+    );
   return buildRoundInfo({
     origin,
     chainId: 56,
     rpc: process.env.VITE_DEFAULT_RPC || "https://bsc.publicnode.com",
     world: live.address,
     initialBlock: live.blockNumber,
+    catalog,
   });
 }
 
