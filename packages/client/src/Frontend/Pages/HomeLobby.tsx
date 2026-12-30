@@ -193,7 +193,9 @@ export function HomeLobby({
               </dd>
             </div>
             <div>
-              <dt>{t("累计奖励")}</dt>
+              <dt title={t("本局矿池直接注入额 + 社区应分配奖励")}>
+                {t("累计奖励")}
+              </dt>
               <dd>
                 {assets.totalRewards !== undefined ? (
                   <TokenReadout

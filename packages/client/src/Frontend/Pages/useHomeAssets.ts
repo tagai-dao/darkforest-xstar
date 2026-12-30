@@ -42,7 +42,6 @@ const WORLD_TABLES = {
 
 const communityAbi = parseAbi([
   "function rewardCalculator() view returns (address)",
-  "function getShareAcc(address pool) view returns (uint256)",
   "function getCommunityToken() view returns (address)",
 ]);
 
@@ -417,15 +416,6 @@ export async function loadHomeAssets(
       abi: marketAbi,
       functionName: "totalBurned",
     });
-  if (community && scorePool && sameToken) {
-    round2.push({
-      slot: "communityShares",
-      address: community,
-      abi: communityAbi,
-      functionName: "getShareAcc",
-      args: [scorePool],
-    });
-  }
   if (calculator && community && sameToken) {
     round2.push({
       slot: "rate",
@@ -505,14 +495,11 @@ export async function loadHomeAssets(
   onMetadata?.({ ...next });
 
   const indexed = await poolRewards;
-  // A zero per-share accumulator proves this pool has no credited community
-  // rewards. A positive accumulator alone cannot tell us the cumulative amount.
-  const communityShares = second.get("communityShares");
-  if (indexed && communityShares === 0n && decimals !== undefined) {
-    next.totalRewards = formatUnits(indexed.amount, decimals).replace(
-      /^\d+/,
-      grouped,
-    );
+  if (indexed && decimals !== undefined) {
+    next.totalRewards = formatUnits(
+      indexed.amount + (sameToken ? indexed.communityAllocatedAmount : 0n),
+      decimals,
+    ).replace(/^\d+/, grouped);
   }
   next.rewardsUnavailable = next.totalRewards === undefined;
   onMetadata?.({ ...next });

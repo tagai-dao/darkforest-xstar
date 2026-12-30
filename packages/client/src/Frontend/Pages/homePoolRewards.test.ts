@@ -25,6 +25,7 @@ describe("indexed pool rewards", () => {
     vi.stubGlobal("fetch", request);
     await expect(fetchPoolRewards(scope)).resolves.toEqual({
       amount: 700000000000000001n,
+      communityAllocatedAmount: 0n,
       startBlock: 140000001n,
       throughBlock: 140000050n,
     });

@@ -1,6 +1,7 @@
 import { createPublicClient, http } from "viem";
 import { bsc } from "viem/chains";
 
+import { CommunityAllocation } from "./communityAllocation";
 import { loadProjectConfig } from "./config";
 import { LeaderboardDb } from "./db";
 import { LeaderboardProjector } from "./projector";
@@ -32,6 +33,7 @@ const main = async () => {
     process.env.DFX_POOL_CREATION_BLOCK
       ? BigInt(process.env.DFX_POOL_CREATION_BLOCK)
       : undefined,
+    new CommunityAllocation(db.communityAllocations, client),
   );
   await Promise.all([projector.run(), rewards.run()]);
 };

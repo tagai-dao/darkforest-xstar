@@ -11,6 +11,7 @@ import {
   type PublicClient,
 } from "viem";
 
+import type { CommunityAllocation } from "./communityAllocation";
 import type { Injection, RewardIndexDb, RewardScope } from "./rewardIndexDb";
 
 const configTable =
@@ -38,6 +39,7 @@ export class RewardProjector {
     private readonly client: PublicClient,
     private readonly world: Address,
     private readonly creationBlock?: bigint,
+    private readonly communityAllocation?: CommunityAllocation,
   ) {}
 
   async syncOnce() {
@@ -157,6 +159,14 @@ export class RewardProjector {
       if (!(await this.db.apply(scope, state, toBlock, [...events.values()])))
         return;
       state = { ...state, throughBlock: toBlock };
+    }
+    if (this.communityAllocation && this.creationBlock !== undefined) {
+      await this.communityAllocation.sync(
+        scope,
+        community,
+        this.creationBlock,
+        blockNumber,
+      );
     }
   }
 

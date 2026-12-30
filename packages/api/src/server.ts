@@ -123,6 +123,9 @@ export class LeaderboardServer {
               .json({ error: "Rewards have not been indexed yet" });
             return;
           }
+          const allocation = await this.db.communityAllocations
+            .read({ chainId, world, pool })
+            .catch(() => undefined);
           response.json({
             chainId,
             world: world.toLowerCase(),
@@ -131,6 +134,8 @@ export class LeaderboardServer {
             amount: String(row.amount),
             startBlock: String(row.startBlock),
             throughBlock: String(row.throughBlock),
+            communityAllocatedAmount: allocation?.amount ?? null,
+            communityAllocationThroughBlock: allocation?.throughBlock ?? null,
           });
         } catch (error) {
           next(error);

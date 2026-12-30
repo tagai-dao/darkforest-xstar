@@ -97,3 +97,7 @@ BSC 投影进程在 `RPC_HTTP_URL` 已配置时也会同步当前 World 的分�
 当 NodeReal 响应明确包含 monthly quota limit 时，进程用 Infura 重发原请求，保留区块范围和 Multicall 参数。随后一小时直接用 Infura。到期后下一次请求试用 NodeReal，月度额度仍不足时再切换一小时。重启时先用主节点。普通限速和其他 RPC 错误交回原有重试逻辑。没有配置备用地址时只使用主节点。
 
 更换 World 必须使用新 SQLite 文件或在停服后移走旧库及其附属文件。已有链进度优先于 START_BLOCK。更换 RPC 不需要清库。测试命令为 node --test packages/indexer/rpc-failover.test.mjs。
+
+### 社区应分配奖励
+
+奖励投影每 10 分钟从 TagAI API 获取调权记录，对新交易按哈希读取回执。它按建池及调权交易的整点边界计算各段社区释放量与本池权重的乘积，并在同一确认区块通过 Multicall3 读取合约。已结束的区间缓存到 MySQL。此统计不扣手续费，不判断是否有质押。奖励 API 从 MySQL 返回 communityAllocatedAmount，未同步时返回空值，前端按 0 处理。使用现有 DFX_POOL_CREATION_BLOCK 配置，投影和 API 更新后自动创建表，SQLite 和旧奖励记录无需清理。
