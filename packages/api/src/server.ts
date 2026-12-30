@@ -4,6 +4,7 @@ import express from "express";
 import { WebSocketServer } from "ws";
 
 import { browserPairing } from "./browserPairing";
+import { claimsDeployment } from "./communityClaimsProjector";
 import type { LeaderboardDb } from "./db";
 import type { LeaderboardMode } from "./types";
 
@@ -116,13 +117,18 @@ export class LeaderboardServer {
           return;
         }
         try {
-          const row = await this.db.rewards.read({ chainId, world, pool });
+          const scope = { chainId, world, pool };
+          const row = await this.db.rewards.read(scope);
           if (!row || row.throughBlock < row.startBlock) {
             response
               .status(404)
               .json({ error: "Rewards have not been indexed yet" });
             return;
           }
+          const claims = await this.db.communityClaims.read(
+            scope,
+            claimsDeployment,
+          );
           response.json({
             chainId,
             world: world.toLowerCase(),
@@ -131,6 +137,9 @@ export class LeaderboardServer {
             amount: String(row.amount),
             startBlock: String(row.startBlock),
             throughBlock: String(row.throughBlock),
+            communityClaimedAmount:
+              claims?.throughBlock == null ? null : String(claims.amount),
+            communityClaimsThroughBlock: claims?.throughBlock ?? null,
           });
         } catch (error) {
           next(error);

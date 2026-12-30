@@ -11,6 +11,7 @@ import {
   type PublicClient,
 } from "viem";
 
+import type { CommunityClaimsProjector } from "./communityClaimsProjector";
 import type { Injection, RewardIndexDb, RewardScope } from "./rewardIndexDb";
 
 const configTable =
@@ -38,6 +39,7 @@ export class RewardProjector {
     private readonly client: PublicClient,
     private readonly world: Address,
     private readonly creationBlock?: bigint,
+    private readonly communityClaims?: CommunityClaimsProjector,
   ) {}
 
   async syncOnce() {
@@ -157,6 +159,16 @@ export class RewardProjector {
       if (!(await this.db.apply(scope, state, toBlock, [...events.values()])))
         return;
       state = { ...state, throughBlock: toBlock };
+    }
+    if (this.communityClaims && this.creationBlock !== undefined) {
+      const factory = getAddress(sliceHex(record, 40, 60));
+      if (factory === zeroAddress)
+        throw new Error("Missing factory for Graph claims");
+      await this.communityClaims.sync(
+        { ...scope, community, token, factory },
+        this.creationBlock,
+        blockNumber,
+      );
     }
   }
 

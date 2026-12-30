@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import mysql, { type Pool, type PoolConnection } from "mysql2/promise";
 
+import { CommunityClaimsDb } from "./communityClaimsDb";
 import { RewardIndexDb } from "./rewardIndexDb";
 import { RoundIndexDb } from "./roundIndexDb";
 import type {
@@ -54,17 +55,20 @@ async function syncTable<Value>(
 
 export class LeaderboardDb {
   private readonly pool: Pool;
+  readonly communityClaims: CommunityClaimsDb;
   readonly rewards: RewardIndexDb;
   readonly rounds: RoundIndexDb;
 
   public constructor(databaseUrl: string) {
     this.pool = mysql.createPool(databaseUrl);
+    this.communityClaims = new CommunityClaimsDb(this.pool);
     this.rewards = new RewardIndexDb(this.pool);
     this.rounds = new RoundIndexDb(this.pool);
   }
 
   public async init() {
     await this.rewards.init();
+    await this.communityClaims.init();
     await this.rounds.init();
     await this.rounds.seedFromCatalog();
     await this.pool.query(`

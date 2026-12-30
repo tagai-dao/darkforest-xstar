@@ -193,7 +193,9 @@ export function HomeLobby({
               </dd>
             </div>
             <div>
-              <dt>{t("累计奖励")}</dt>
+              <dt title={t("本局矿池直接注入额 + 本局社区单池已领取额")}>
+                {t("累计奖励")}
+              </dt>
               <dd>
                 {assets.totalRewards !== undefined ? (
                   <TokenReadout
@@ -202,9 +204,11 @@ export function HomeLobby({
                   />
                 ) : (
                   <small>
-                    {assets.rewardsUnavailable
-                      ? t("暂时无法读取")
-                      : t("读取中")}
+                    {assets.communityClaimsPending
+                      ? t("社区领取同步中")
+                      : assets.rewardsUnavailable
+                        ? t("暂时无法读取")
+                        : t("读取中")}
                   </small>
                 )}
               </dd>

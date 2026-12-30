@@ -67,7 +67,7 @@ type Query = {
 };
 
 function assetClient(
-  released?: bigint,
+  _released?: bigint,
   rewardToken = TOKEN,
   burned = parseEther("5000"),
   overrides: Record<string, unknown> = {},
@@ -95,7 +95,6 @@ function assetClient(
     maxSupply: 100n,
     communityTokenPrice: parseEther("100000"),
     nativePrice: parseEther("0.001"),
-    getShareAcc: released,
     [CONFIG_TABLE]: [
       concatHex([
         POOL,
@@ -163,6 +162,8 @@ describe("home assets", () => {
                     pool: POOL.toLowerCase(),
                     token: TOKEN.toLowerCase(),
                     amount: String(parseEther("250.65")),
+                    communityClaimedAmount: String(parseEther("2.45")),
+                    communityClaimsThroughBlock: Number(BLOCK),
                     communityAmount: String(parseEther("2.45")),
                     communityStartBlock: String(BLOCK - 1n),
                     communityThroughBlock: String(BLOCK),
@@ -192,7 +193,7 @@ describe("home assets", () => {
     expect(assets.names).toEqual(new Map([[PLAYER, "tagai_player"]]));
 
     expect(assets.burnedAmount).toBe("5,000");
-    expect(assets.totalRewards).toBe("250.65");
+    expect(assets.totalRewards).toBe("253.1");
     expect(assets.rewardsUnavailable).toBe(false);
     expect(assets.nfts[0]).toMatchObject({
       address: NFT,
@@ -230,7 +231,6 @@ describe("home assets", () => {
       ],
       [
         [PLAYER, "totalBurned", []],
-        [COMMUNITY, "getShareAcc", [POOL]],
         [CALCULATOR, "getCurrentRewardRate", [COMMUNITY]],
         ...[
           "name",
@@ -304,6 +304,8 @@ describe("home assets", () => {
             pool: POOL.toLowerCase(),
             token: TOKEN.toLowerCase(),
             amount: "0",
+            communityClaimedAmount: "0",
+            communityClaimsThroughBlock: Number(BLOCK),
             startBlock: String(BLOCK - 1n),
             throughBlock: String(BLOCK),
           }),
@@ -311,10 +313,6 @@ describe("home assets", () => {
     );
     const client = assetClient(0n) as unknown as PublicClient;
     expect((await loadHomeAssets(client, WORLD)).totalRewards).toBe("0");
-    const credited = assetClient(1n) as unknown as PublicClient;
-    const incomplete = await loadHomeAssets(credited, WORLD);
-    expect(incomplete.totalRewards).toBeUndefined();
-    expect(incomplete.rewardsUnavailable).toBe(true);
   });
 
   it("does not display a community reward amount in a different payment token", async () => {
@@ -327,7 +325,7 @@ describe("home assets", () => {
     expect(
       mock.multicall.mock.calls.flatMap(([call]) => call.contracts),
     ).not.toContainEqual(
-      expect.objectContaining({ functionName: "getShareAcc" }),
+      expect.objectContaining({ functionName: "calculateReward" }),
     );
     expect(mock.getLogs).not.toHaveBeenCalled();
   });
