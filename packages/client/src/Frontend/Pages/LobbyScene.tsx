@@ -187,46 +187,51 @@ function AccountMenu() {
       </button>
       {open && (
         <div className={styles.accountMenu} role="menu">
-          <div className={styles.accountAddress}>
-            {user ? (
-              <>
-                {/* 菜单里只显示缩写，完整地址交给复制按钮。 */}
-                <code title={user.address}>
-                  {user.address.slice(0, 6)}…{user.address.slice(-4)}
-                </code>
-                <button
-                  type="button"
-                  aria-label={t("点击复制地址")}
-                  onClick={() => {
-                    void copyWithNotice(user.address, t("地址已复制")).then(
-                      () => setCopied(true),
-                    );
-                  }}
-                >
-                  {copied ? (
-                    t("已复制")
-                  ) : (
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <rect x="8" y="8" width="11" height="11" rx="2" />
-                      <path d="M6 16H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-                    </svg>
-                  )}
-                </button>
-              </>
-            ) : (
+          {user ? (
+            <div className={styles.accountAddress}>
+              {/* 菜单里只显示缩写，完整地址交给复制按钮。 */}
+              <code title={user.address}>
+                {user.address.slice(0, 6)}…{user.address.slice(-4)}
+              </code>
               <button
                 type="button"
-                role="menuitem"
-                onClick={() => void login().catch(() => {})}
+                aria-label={t("点击复制地址")}
+                onClick={() => {
+                  void copyWithNotice(user.address, t("地址已复制")).then(() =>
+                    setCopied(true),
+                  );
+                }}
               >
-                {t("登录")}
+                {copied ? (
+                  t("已复制")
+                ) : (
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <rect x="8" y="8" width="11" height="11" rx="2" />
+                    <path d="M6 16H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                  </svg>
+                )}
               </button>
-            )}
+            </div>
+          ) : (
+            <button
+              className={styles.accountLogin}
+              type="button"
+              role="menuitem"
+              onClick={() => void login().catch(() => {})}
+            >
+              {t("登录")}
+            </button>
+          )}
+          <div className={styles.accountOptions}>
+            <Link
+              to="/docs/overview"
+              role="menuitem"
+              onClick={() => setOpen(false)}
+            >
+              {t("游戏文档")}
+            </Link>
+            <LanguageSelect />
           </div>
-          <Link to="/docs/overview" role="menuitem">
-            {t("游戏文档")}
-          </Link>
-          <LanguageSelect compact />
           {user && (
             <button type="button" role="menuitem" onClick={logout}>
               {t("退出登录")}
