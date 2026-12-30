@@ -89,3 +89,11 @@ BSC 投影进程在 `RPC_HTTP_URL` 已配置时也会同步当前 World 的分�
 新局设置 DFX_POOL_CREATION_BLOCK 为本局建池回执区块，首次运行从该块开始统计。已保存的游标优先。未配置时，第一次发现积分池只保存起点。统计起点是该次已最终确认区块加一，和 MUD 索引的 `START_BLOCK` 无关，也不会回补旧池历史。后续每次只读数据库水位之后已最终确认的增量。MySQL 在同一事务保存日志、累计金额及新水位。重启保留原水位，排行榜重置不清理奖励记录。更换池地址时另建一份统计。
 
 `GET /api/rewards/:chainId/:world/:pool` 只读 MySQL。返回 `token`、以最小单位计的十进制字符串 `amount`，以及含首尾的 `startBlock` 和 `throughBlock`。首批区块尚未验证时返回 404。此版本的数字只覆盖返回的区间，不代表开服以来的总额。
+
+## NodeReal 月度额度切换
+
+在服务器的 packages/indexer/.env 保留 NodeReal 的 RPC_HTTP_URL，另外设置 RPC_HTTP_FALLBACK_URL 为完整的 Infura BSC Mainnet HTTPS 地址。不要设置 RPC_WS_URL。不要提交密钥或粘贴完整日志。通过 start.sh 和 start-project.sh 启动，索引器和奖励投影各自独立判断额度。
+
+当 NodeReal 响应明确包含 monthly quota limit 时，进程用 Infura 重发原请求，保留区块范围和 Multicall 参数。随后一小时直接用 Infura。到期后下一次请求试用 NodeReal，月度额度仍不足时再切换一小时。重启时先用主节点。普通限速和其他 RPC 错误交回原有重试逻辑。没有配置备用地址时只使用主节点。
+
+更换 World 必须使用新 SQLite 文件或在停服后移走旧库及其附属文件。已有链进度优先于 START_BLOCK。更换 RPC 不需要清库。测试命令为 node --test packages/indexer/rpc-failover.test.mjs。

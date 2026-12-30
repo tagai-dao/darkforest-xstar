@@ -47,4 +47,4 @@ echo "  SQLITE_FILENAME=$SQLITE_FILENAME"
 echo "  listen=http://${HOST}:${PORT}"
 
 cd "$REPO"
-exec pnpm exec sqlite-indexer
+exec node --import "$ROOT/load-rpc.mjs" "$REPO/node_modules/@latticexyz/store-indexer/bin/sqlite-indexer.js"

@@ -34,5 +34,5 @@ echo "  INDEXER_URL=$INDEXER_URL"
 echo "  WORLD_ADDRESS=$WORLD_ADDRESS"
 echo "  INITIAL_BLOCK_NUMBER=$INITIAL_BLOCK_NUMBER"
 
-cd "$REPO"
-exec pnpm --filter api project
+cd "$REPO/packages/api"
+exec node --import "$ROOT/load-rpc.mjs" --import tsx src/projectMain.ts
