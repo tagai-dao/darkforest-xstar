@@ -1,6 +1,14 @@
 import { tagaiPlayerName } from "../src/Backend/BrowserWallet/tagaiPlayerName";
 const tagaiApi = "https://bsc-api.tagai.fun";
+// Older Pages runtimes reject redirect: "error" before sending the request.
+// Manual mode leaves redirects to the non-2xx checks below.
 export const walletPattern = /^0x[0-9a-f]{40}$/i;
+
+export class TagAILoginError extends Error {
+  constructor(readonly status: 401 | 422 | 429) {
+    super("TagAI login rejected");
+  }
+}
 
 export async function tagaiProfileForAddress(
   address: string,
@@ -10,10 +18,11 @@ export async function tagaiProfileForAddress(
     const response = await fetch(
       tagaiApi + path + "?" + new URLSearchParams(params),
       {
-        redirect: "error",
+        redirect: "manual",
         signal: AbortSignal.timeout(10000),
       },
     );
+    if (response.status === 429) throw new TagAILoginError(429);
     if (!response.ok) throw Error();
     const payload = await response.json();
     return payload.data ?? payload;
@@ -23,7 +32,7 @@ export async function tagaiProfileForAddress(
     !matched?.twitterId ||
     matched.ethAddr?.toLowerCase() !== address.toLowerCase()
   )
-    throw Error();
+    throw new TagAILoginError(422);
   const user = await profile("/user/getUserProfile", {
     twitterId: String(matched.twitterId),
   });
@@ -34,7 +43,7 @@ export async function tagaiProfileForAddress(
     user.ethAddr?.toLowerCase() !== address.toLowerCase() ||
     !["0", "1"].includes(String(user.walletType))
   )
-    throw Error();
+    throw new TagAILoginError(422);
   // TagAI 资料里头像字段是 profile，通常是 Twitter 头像地址。
   const picture = [
     user.profile,
@@ -59,20 +68,19 @@ export async function exchangeTagAI(code: string, verifier: string) {
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      redirect: "error",
+      redirect: "manual",
       signal: AbortSignal.timeout(20000),
       body: JSON.stringify({ code, verifier }),
     },
   );
+  if (response.status === 401 || response.status === 429)
+    throw new TagAILoginError(response.status);
   if (!response.ok) throw Error();
   const result = await response.json();
   const { account, expiresAt } = result.data ?? result;
-  if (
-    !account?.id ||
-    !(expiresAt > Date.now()) ||
-    !/^0x[0-9a-f]{40}$/i.test(account.walletAddress)
-  )
-    throw Error();
+  if (!account?.id || !(expiresAt > Date.now())) throw Error();
+  if (!walletPattern.test(account.walletAddress))
+    throw new TagAILoginError(422);
   const profile = await tagaiProfileForAddress(
     account.walletAddress,
     String(account.id),

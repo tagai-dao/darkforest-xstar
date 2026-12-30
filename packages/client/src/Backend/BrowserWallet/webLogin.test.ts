@@ -73,6 +73,11 @@ it("exchanges the one-time web callback and returns to the selected round", asyn
     walletType: "privy",
     playerName: "Alice",
   });
+  expect(api.mock.calls.map(([, options]) => options.redirect)).toEqual([
+    "manual",
+    "manual",
+    "manual",
+  ]);
   expect(location.replace).toHaveBeenCalledWith(origin + "/fad1cdda");
   await expect(completeWebLogin()).rejects.toThrow("不匹配");
 });
@@ -89,4 +94,49 @@ it("rejects mismatched state and requests from other origins before exchange", a
   await expect(completeWebLogin()).rejects.toThrow("不匹配");
   expect((await onRequest({ request })).status).toBe(403);
   expect(fetch).not.toHaveBeenCalled();
+});
+
+it.each([
+  [401, 401, "授权已失效"],
+  [429, 429, "请求过多"],
+  [500, 502, "暂时无法验证"],
+  [307, 502, "暂时无法验证"],
+])("maps TagAI exchange status %i to %i", async (upstream, status, message) => {
+  const params = webLoginParams();
+  location.hash = "#state=" + params.studio_state + "&code=" + code;
+  vi.stubGlobal("fetch", async (path: string, options: RequestInit) => {
+    if (path.startsWith("https://bsc-api.tagai.fun/"))
+      return new Response(null, { status: upstream });
+    const response = await onRequest({
+      request: new Request(origin + path, {
+        ...options,
+        headers: { Origin: origin },
+      }),
+    });
+    expect(response.status).toBe(status);
+    return response;
+  });
+  await expect(completeWebLogin()).rejects.toThrow(message);
+  expect(sessionStorage.getItem("df.tagai")).toBeNull();
+});
+
+it("reports an unbound wallet after a successful exchange", async () => {
+  const api = vi
+    .fn()
+    .mockResolvedValue(
+      Response.json({
+        account: { id: "1", walletAddress: null },
+        expiresAt: Date.now() + 60000,
+      }),
+    );
+  vi.stubGlobal("fetch", api);
+  const response = await onRequest({
+    request: new Request(origin + "/df-auth/exchange", {
+      method: "POST",
+      headers: { Origin: origin },
+      body: new URLSearchParams({ code, verifier: "3".repeat(64) }),
+    }),
+  });
+  expect(response.status).toBe(422);
+  expect(api).toHaveBeenCalledTimes(1);
 });

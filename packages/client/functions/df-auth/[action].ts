@@ -1,6 +1,7 @@
 import {
   exchangeTagAI,
   tagaiProfileForAddress,
+  TagAILoginError,
   walletPattern,
 } from "../../scripts/tagai-profile";
 
@@ -26,8 +27,13 @@ export async function onRequest({ request }: { request: Request }) {
       const code = params.get("code") ?? "";
       const verifier = params.get("verifier") ?? "";
       if (!/^[a-f0-9]{64}$/.test(code) || !/^[a-f0-9]{64}$/.test(verifier))
-        throw Error();
-      return Response.json(await exchangeTagAI(code, verifier), { headers });
+        return new Response(null, { status: 400, headers });
+      try {
+        return Response.json(await exchangeTagAI(code, verifier), { headers });
+      } catch (error) {
+        const status = error instanceof TagAILoginError ? error.status : 502;
+        return new Response(null, { status, headers });
+      }
     }
     return new Response(null, { status: 404, headers });
   } catch {

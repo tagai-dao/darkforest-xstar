@@ -2,7 +2,10 @@ import { language } from "@frontend/i18n/locale";
 import worlds from "contracts/worlds.json";
 import ReactDOM from "react-dom/client";
 
-import { completeWebLogin } from "./Backend/BrowserWallet/webLogin";
+import {
+  completeWebLogin,
+  WebLoginError,
+} from "./Backend/BrowserWallet/webLogin";
 import { clearLegacyWallets } from "./mud/clearLegacyWallets";
 
 const rootElement = document.getElementById("react-root");
@@ -16,10 +19,13 @@ clearLegacyWallets();
 
 if (window.location.pathname === "/tagclaw/desktop/callback") {
   root.render(<p role="status">正在验证 TagAI 账号…</p>);
-  void completeWebLogin().catch(() => {
+  void completeWebLogin().catch((error: unknown) => {
     root.render(
       <p role="alert">
-        TagAI 登录验证失败，请<a href="/">返回首页</a>重试。
+        {error instanceof WebLoginError
+          ? error.message
+          : "TagAI 登录验证失败。"}{" "}
+        <a href="/">返回首页</a>
       </p>,
     );
   });

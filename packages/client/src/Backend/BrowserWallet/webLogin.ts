@@ -1,4 +1,4 @@
-import { toHex, sha256, stringToHex, isAddress, zeroAddress } from "viem";
+import { isAddress, sha256, stringToHex, toHex, zeroAddress } from "viem";
 
 const gameOrigin = "https://df.tagai.fun";
 const pendingKey = "df.webLogin";
@@ -26,6 +26,8 @@ export function webLoginParams() {
   };
 }
 
+export class WebLoginError extends Error {}
+
 export async function completeWebLogin() {
   const params = new URLSearchParams(location.hash.slice(1));
   history.replaceState(null, "", location.pathname);
@@ -41,13 +43,21 @@ export async function completeWebLogin() {
     params.get("state") !== attempt.state ||
     !/^[a-f0-9]{64}$/.test(code)
   )
-    throw Error("登录请求已过期或不匹配，请返回首页重试。");
+    throw new WebLoginError("登录请求已过期或不匹配。");
   const response = await fetch("/df-auth/exchange", {
     method: "POST",
     redirect: "error",
     body: new URLSearchParams({ code, verifier: attempt.verifier }),
   });
-  if (!response.ok) throw Error("TagAI 登录验证失败，请返回首页重试。");
+  if (response.status === 401)
+    throw new WebLoginError("TagAI 授权已失效，请重新登录。");
+  if (response.status === 422)
+    throw new WebLoginError(
+      "无法核对 TagAI 钱包，请在 TagAI 检查账号绑定的钱包。",
+    );
+  if (response.status === 429)
+    throw new WebLoginError("TagAI 登录请求过多，请稍后重试。");
+  if (!response.ok) throw new WebLoginError("暂时无法验证 TagAI 登录。");
   const user = await response.json();
   if (
     !isAddress(user?.address) ||
@@ -56,7 +66,7 @@ export async function completeWebLogin() {
     !user.playerName ||
     !["privy", "injected"].includes(user.walletType)
   )
-    throw Error("TagAI 登录信息无效");
+    throw new WebLoginError("TagAI 返回的登录信息无效。");
   sessionStorage.setItem("df.tagai", JSON.stringify(user));
   const target = new URL(attempt.returnPath, gameOrigin);
   location.replace(target.origin === gameOrigin ? target.href : gameOrigin);
