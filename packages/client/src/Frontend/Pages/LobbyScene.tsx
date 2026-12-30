@@ -163,74 +163,75 @@ function AccountMenu() {
       window.removeEventListener("keydown", onKey);
     };
   }, [open]);
-  // 未登录时右上角只留默认头像，点击直接走 TagAI 登录。
-  if (!user)
-    return (
-      <div className={styles.account}>
-        <button
-          type="button"
-          aria-label={t("登录")}
-          onClick={() => void login().catch(() => {})}
-        >
-          <span aria-hidden="true">
-            <GuestAvatar />
-          </span>
-        </button>
-      </div>
-    );
-  const username = tagaiMenuName(user);
+  const username = user ? tagaiMenuName(user) : undefined;
   return (
     <div className={styles.account} ref={box}>
       <button
         type="button"
         aria-expanded={open}
         aria-haspopup="menu"
-        aria-label={username}
+        aria-label={username ?? t("账户菜单")}
         onClick={() => {
           setOpen((value) => !value);
           setCopied(false);
         }}
       >
-        {user.avatar && portrait ? (
+        {user?.avatar && portrait ? (
           <img src={user.avatar} alt="" onError={() => setPortrait(false)} />
         ) : (
-          <span aria-hidden="true">{username.slice(0, 1).toUpperCase()}</span>
+          <span aria-hidden="true">
+            {username ? username.slice(0, 1).toUpperCase() : <GuestAvatar />}
+          </span>
         )}
-        <b>{username}</b>
+        {username && <b>{username}</b>}
       </button>
       {open && (
         <div className={styles.accountMenu} role="menu">
           <div className={styles.accountAddress}>
-            {/* 菜单里只显示缩写，完整地址交给复制按钮。 */}
-            <code title={user.address}>
-              {user.address.slice(0, 6)}…{user.address.slice(-4)}
-            </code>
-            <button
-              type="button"
-              aria-label={t("点击复制地址")}
-              onClick={() => {
-                void copyWithNotice(user.address, t("地址已复制")).then(() =>
-                  setCopied(true),
-                );
-              }}
-            >
-              {copied ? (
-                t("已复制")
-              ) : (
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <rect x="8" y="8" width="11" height="11" rx="2" />
-                  <path d="M6 16H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-                </svg>
-              )}
-            </button>
+            {user ? (
+              <>
+                {/* 菜单里只显示缩写，完整地址交给复制按钮。 */}
+                <code title={user.address}>
+                  {user.address.slice(0, 6)}…{user.address.slice(-4)}
+                </code>
+                <button
+                  type="button"
+                  aria-label={t("点击复制地址")}
+                  onClick={() => {
+                    void copyWithNotice(user.address, t("地址已复制")).then(
+                      () => setCopied(true),
+                    );
+                  }}
+                >
+                  {copied ? (
+                    t("已复制")
+                  ) : (
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <rect x="8" y="8" width="11" height="11" rx="2" />
+                      <path d="M6 16H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                    </svg>
+                  )}
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => void login().catch(() => {})}
+              >
+                {t("登录")}
+              </button>
+            )}
           </div>
           <Link to="/docs/overview" role="menuitem">
             {t("游戏文档")}
           </Link>
           <LanguageSelect compact />
-          <button type="button" role="menuitem" onClick={logout}>
-            {t("退出登录")}
-          </button>
+          {user && (
+            <button type="button" role="menuitem" onClick={logout}>
+              {t("退出登录")}
+            </button>
+          )}
         </div>
       )}
     </div>

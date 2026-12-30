@@ -312,7 +312,7 @@ export function TagEntry({
       });
   }, [legacyWallet]);
   useEffect(() => {
-    if (!player || closed) return;
+    if (!player || closed === "ended") return;
     let active = true;
     void savedRoundDirectory(player)
       .then((saved) => {
@@ -459,31 +459,31 @@ export function TagEntry({
         <span role="status">正在核对 TagAI 登录信息</span>
       </Box>
     );
-  if (!user || !player)
-    return (
-      <Box>
-        <button className="primary" onClick={() => login().catch(failed)}>
-          {closed ? t("登录查看本局资产") : t("开始游戏")}
-        </button>
-        {message}
-      </Box>
-    );
+  const canEnter = !!user && !!player;
+  const entryLabel = directory?.directory ? t("进入游戏") : t("开始游戏");
   if (closed)
     return (
       <Box>
-        <button
-          className="primary"
-          disabled={!ready}
-          onClick={() => setSettling(true)}
-        >
-          {closed === "ended" ? t("取回本局资产") : t("查看本局资产")}
-        </button>
+        {closed === "paused" && (
+          <button className="primary" disabled>
+            {entryLabel}
+          </button>
+        )}
         <small>
           {closed === "ended"
             ? t("本局已结束，无需本地存档。")
-            : t("游戏暂停中，仍可取回 NFT 和领取奖励。")}
+            : t("游戏暂停中")}
         </small>
-        {settling && (
+        {canEnter && (
+          <button
+            type="button"
+            disabled={!ready}
+            onClick={() => setSettling(true)}
+          >
+            {closed === "ended" ? t("取回本局资产") : t("查看本局资产")}
+          </button>
+        )}
+        {settling && player && (
           <RoundSettlement
             key={player}
             player={player}
@@ -493,6 +493,15 @@ export function TagEntry({
         )}
       </Box>
     );
+  if (!canEnter)
+    return (
+      <Box>
+        <button className="primary" onClick={() => login().catch(failed)}>
+          {entryLabel}
+        </button>
+        {message}
+      </Box>
+    );
   return (
     <Box>
       <button
@@ -500,8 +509,7 @@ export function TagEntry({
         disabled={!ready || busy || !directory}
         onClick={open}
       >
-        {/* 没有本局存档是第一次进入；已有存档则直接回到这局。 */}
-        {directory?.directory ? "进入游戏" : "开始游戏"}
+        {entryLabel}
       </button>
       {directory && !directory.directory && !directory.previousRoot && (
         <small>接下来请选择游戏存放的根目录，以后每局都会存到这里。</small>
