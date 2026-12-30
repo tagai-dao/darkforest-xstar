@@ -42,12 +42,12 @@ const WORLD_TABLES = {
 
 const communityAbi = parseAbi([
   "function rewardCalculator() view returns (address)",
+  "function getShareAcc(address pool) view returns (uint256)",
   "function getCommunityToken() view returns (address)",
 ]);
 
 const calculatorAbi = parseAbi([
   "function getCurrentRewardRate(address community) view returns (uint256)",
-  "function calculateReward(address community, uint256 start, uint256 end) view returns (uint256)",
 ]);
 
 const poolAbi = parseAbi([
@@ -262,7 +262,7 @@ export async function loadHomeAssets(
   boardPromise?: Promise<HomeBoards>,
   onMetadata?: (assets: HomeAssets) => void,
 ): Promise<HomeAssets> {
-  const { number: blockNumber, timestamp } = await publicClient.getBlock({
+  const { number: blockNumber } = await publicClient.getBlock({
     blockTag: "finalized",
   });
   const records = await readAssetStage(
@@ -417,6 +417,15 @@ export async function loadHomeAssets(
       abi: marketAbi,
       functionName: "totalBurned",
     });
+  if (community && scorePool && sameToken) {
+    round2.push({
+      slot: "communityShares",
+      address: community,
+      abi: communityAbi,
+      functionName: "getShareAcc",
+      args: [scorePool],
+    });
+  }
   if (calculator && community && sameToken) {
     round2.push({
       slot: "rate",
@@ -424,14 +433,6 @@ export async function loadHomeAssets(
       abi: calculatorAbi,
       functionName: "getCurrentRewardRate",
       args: [community],
-    });
-    const rewardHead = timestamp - (timestamp % 3600n);
-    round2.push({
-      slot: "released",
-      address: calculator,
-      abi: calculatorAbi,
-      functionName: "calculateReward",
-      args: [community, 0n, rewardHead],
     });
   }
   if (passNft) {
@@ -501,17 +502,17 @@ export async function loadHomeAssets(
     });
   }
 
-  const released = second.get("released") as bigint | undefined;
   onMetadata?.({ ...next });
 
   const indexed = await poolRewards;
-  // Empty-pool purchases enter the community release schedule. Only the
-  // current DFX pool's InjectedRewards events contribute to indexed.amount.
-  if (indexed && released !== undefined && decimals !== undefined) {
-    next.totalRewards = formatUnits(
-      released + indexed.amount,
-      decimals,
-    ).replace(/^\d+/, grouped);
+  // A zero per-share accumulator proves this pool has no credited community
+  // rewards. A positive accumulator alone cannot tell us the cumulative amount.
+  const communityShares = second.get("communityShares");
+  if (indexed && communityShares === 0n && decimals !== undefined) {
+    next.totalRewards = formatUnits(indexed.amount, decimals).replace(
+      /^\d+/,
+      grouped,
+    );
   }
   next.rewardsUnavailable = next.totalRewards === undefined;
   onMetadata?.({ ...next });

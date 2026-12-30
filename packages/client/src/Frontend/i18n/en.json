@@ -181,7 +181,7 @@
   "核对钱包地址和本局 World。游戏所有者开局后，确认让 Agent 帮你注册并创建母星。已有本局存档时可直接继续。": "Verify the wallet and World. Once the owner starts the round, confirm registration and home planet creation with your agent. You can resume an existing save for this World.",
   "在首页导入 Agent 返回的钱包存档目录，即可进入星图。": "Import the wallet save folder from your agent on the homepage to enter the star map.",
   "使用 Binance Agent Wallet 的玩家可查看官方登录说明 ↗": "Optional sign-in instructions for Binance Agent Wallet users ↗",
-  "首页「累计奖励」等于社区累计已释放的代币加上本局 DFX 矿池实际收到的奖励。空池购银款随社区释放进度计入一次，已销毁的代币不计入奖励。个人待领金额请查看「游戏信息」。": "Total rewards combine community releases with direct injections into this round’s DFX pool. Silver purchases made while the pool is empty count once as the community releases them. Burned tokens are excluded. See Game Info for claimable rewards.",
+  "首页「累计奖励」仅使用本局 DFX 矿池的数据。社区奖励已入账但合约无法提供本池累计金额时，首页会显示「暂时无法读取」。个人待领金额请查看「游戏信息」。": "Total Rewards uses data from this round’s DFX pool. When community rewards have been credited and the contract cannot provide a cumulative amount for the pool, the total is shown as unavailable. See Game Info for claimable rewards.",
   "游戏 API 只累计本局 DFX 矿池已确认的 InjectedRewards 事件。新局从配置的建池区块开始统计，旧局沿用已有索引进度。": "The API counts only confirmed InjectedRewards events from this round’s DFX pool. New rounds start at the configured pool creation block. Existing rounds resume at their saved cursor.",
   "当前积分仅计入游戏。质押 NFT 后，全部积分立即入池。取回后停止新增奖励，已赚奖励保留。": "Your points enter the pool immediately when you stake an NFT. Withdrawal stops new rewards and preserves earned rewards.",
   "购买 NFT": "Buy NFT",

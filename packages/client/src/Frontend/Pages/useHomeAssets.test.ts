@@ -95,7 +95,7 @@ function assetClient(
     maxSupply: 100n,
     communityTokenPrice: parseEther("100000"),
     nativePrice: parseEther("0.001"),
-    calculateReward: released,
+    getShareAcc: released,
     [CONFIG_TABLE]: [
       concatHex([
         POOL,
@@ -163,6 +163,9 @@ describe("home assets", () => {
                     pool: POOL.toLowerCase(),
                     token: TOKEN.toLowerCase(),
                     amount: String(parseEther("250.65")),
+                    communityAmount: String(parseEther("2.45")),
+                    communityStartBlock: String(BLOCK - 1n),
+                    communityThroughBlock: String(BLOCK),
                     startBlock: String(BLOCK - 1n),
                     throughBlock: String(BLOCK),
                   }),
@@ -171,12 +174,9 @@ describe("home assets", () => {
         ),
       ),
     );
-    const mock = assetClient(
-      parseEther("60000.45"),
-      TOKEN,
-      parseEther("4990"),
-      { totalBurned: parseEther("10") },
-    );
+    const mock = assetClient(0n, TOKEN, parseEther("4990"), {
+      totalBurned: parseEther("10"),
+    });
     const client = mock as unknown as PublicClient;
     const rows = [
       { address: PLAYER, score: "12000", kills: "4000", rank: 1 },
@@ -192,7 +192,7 @@ describe("home assets", () => {
     expect(assets.names).toEqual(new Map([[PLAYER, "tagai_player"]]));
 
     expect(assets.burnedAmount).toBe("5,000");
-    expect(assets.totalRewards).toBe("60,251.1");
+    expect(assets.totalRewards).toBe("250.65");
     expect(assets.rewardsUnavailable).toBe(false);
     expect(assets.nfts[0]).toMatchObject({
       address: NFT,
@@ -230,8 +230,8 @@ describe("home assets", () => {
       ],
       [
         [PLAYER, "totalBurned", []],
+        [COMMUNITY, "getShareAcc", [POOL]],
         [CALCULATOR, "getCurrentRewardRate", [COMMUNITY]],
-        [CALCULATOR, "calculateReward", [COMMUNITY, 0n, HEAD]],
         ...[
           "name",
           "symbol",
@@ -292,7 +292,7 @@ describe("home assets", () => {
     expect(client.multicall).toHaveBeenCalledTimes(1);
   });
 
-  it("counts only released community tokens when no DFX injection has occurred", async () => {
+  it("shows zero for the current pool before either source has accrued", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue({
@@ -309,8 +309,12 @@ describe("home assets", () => {
           }),
       }),
     );
-    const client = assetClient(parseEther("12.25")) as unknown as PublicClient;
-    expect((await loadHomeAssets(client, WORLD)).totalRewards).toBe("12.25");
+    const client = assetClient(0n) as unknown as PublicClient;
+    expect((await loadHomeAssets(client, WORLD)).totalRewards).toBe("0");
+    const credited = assetClient(1n) as unknown as PublicClient;
+    const incomplete = await loadHomeAssets(credited, WORLD);
+    expect(incomplete.totalRewards).toBeUndefined();
+    expect(incomplete.rewardsUnavailable).toBe(true);
   });
 
   it("does not display a community reward amount in a different payment token", async () => {
@@ -323,12 +327,12 @@ describe("home assets", () => {
     expect(
       mock.multicall.mock.calls.flatMap(([call]) => call.contracts),
     ).not.toContainEqual(
-      expect.objectContaining({ functionName: "calculateReward" }),
+      expect.objectContaining({ functionName: "getShareAcc" }),
     );
     expect(mock.getLogs).not.toHaveBeenCalled();
   });
 
-  it("marks community releases unavailable when the calculator read fails", async () => {
+  it("keeps the NFT data available when rewards cannot be loaded", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false }));
     const mock = assetClient();
     const assets = await loadHomeAssets(mock as unknown as PublicClient, WORLD);
