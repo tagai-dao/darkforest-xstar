@@ -97,9 +97,3 @@ BSC 投影进程在 `RPC_HTTP_URL` 已配置时也会同步当前 World 的分�
 当 NodeReal 响应明确包含 monthly quota limit 时，进程用 Infura 重发原请求，保留区块范围和 Multicall 参数。随后一小时直接用 Infura。到期后下一次请求试用 NodeReal，月度额度仍不足时再切换一小时。重启时先用主节点。普通限速和其他 RPC 错误交回原有重试逻辑。没有配置备用地址时只使用主节点。
 
 更换 World 必须使用新 SQLite 文件或在停服后移走旧库及其附属文件。已有链进度优先于 START_BLOCK。更换 RPC 不需要清库。测试命令为 node --test packages/indexer/rpc-failover.test.mjs。
-
-### 社区单池已领取奖励
-
-在投影进程的环境中设置 DFX_GRAPH_API_KEY 为 The Graph 网关密钥，并设置 DFX_POOL_CREATION_BLOCK 为本局建池区块。保持密钥在服务器环境中。重启投影和 API 即可，MySQL 自动创建 df_community_claim_events 和 df_community_claim_totals，已有数据库无需清理。
-
-投影只向已发布的 V3 子图查询当前池的单池领取，利用同一 Graph 区块上的 DFX 游戏领奖事件 ID 排除游戏奖励。社区查询不扫描链上日志。每页保存事件及游标，首页只读取已经完成同步的数据库累计值。子图没追到建池块时，社区金额为空，首页显示同步中。奖励 API 的 amount 仍是直接注入金额，communityClaimedAmount 与 communityClaimsThroughBlock 单独返回。多池合领和待领取社区奖励均不计入。

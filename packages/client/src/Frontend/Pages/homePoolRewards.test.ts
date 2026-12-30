@@ -18,8 +18,6 @@ describe("indexed pool rewards", () => {
       json: async () => ({
         ...scope,
         amount: "700000000000000001",
-        communityClaimedAmount: "23",
-        communityClaimsThroughBlock: 140000041,
         startBlock: "140000001",
         throughBlock: "140000050",
       }),
@@ -27,7 +25,6 @@ describe("indexed pool rewards", () => {
     vi.stubGlobal("fetch", request);
     await expect(fetchPoolRewards(scope)).resolves.toEqual({
       amount: 700000000000000001n,
-      communityClaimedAmount: 23n,
       startBlock: 140000001n,
       throughBlock: 140000050n,
     });
