@@ -1,0 +1,48 @@
+{
+  "blockNumber": 142317383,
+  "blockHash": "0x7d3783eecffd8d93752d4a08fa2ddb6816d22c8c325622ad0148fc34d5c530a0",
+  "chainId": 56,
+  "world": "0xBd330f0C3A7Bc0Dd61Ab7F51c1923e8606731d57",
+  "round": 1,
+  "admin": "0x78C2aF38330C5b41Ae7946A313e43cDCEEaf8611",
+  "paused": true,
+  "tick": 0,
+  "tickRate": 1,
+  "ended": false,
+  "scorePool": "0x0000000000000000000000000000000000000000",
+  "entryFeeWei": "1000000000000",
+  "silverBurnBps": 2000,
+  "marketBurnBps": 500,
+  "depositDelaysSeconds": [
+    300,
+    900,
+    1800,
+    3600,
+    7200
+  ],
+  "universe": [
+    16384,
+    100000
+  ],
+  "innerCircle": [
+    75000,
+    75000000,
+    87
+  ],
+  "snark": [
+    399038659650142,
+    1122667274712785,
+    707368944681347,
+    8192
+  ],
+  "proofCheck": true,
+  "communityOwner": "0xe28FEb30a3d3FAd8A980a52ee5455332935Be44B",
+  "settingsFee": "0",
+  "pools": [
+    "0x8588eCE8046377981851caf379bb7C6129CdEd43",
+    "0x04654F23d10116063C04a731f049140c915f5016",
+    "0x551Dfc54289f72fD8Abc422f8827BAd4DF01368d",
+    "0xe86c2E52A5Ebaf4afd18020834D5c771Aff59cDE",
+    "0x4706431CB8255771B57dA6a88cBb03ad1A73A1b3"
+  ]
+}

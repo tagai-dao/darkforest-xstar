@@ -1,6 +1,13 @@
 {
   "origin": "https://df.tagai.fun",
   "chainId": 56,
-  "status": "pending",
+  "rpc": "https://bsc.publicnode.com",
+  "world": "0xbd330f0c3a7bc0dd61ab7f51c1923e8606731d57",
+  "initialBlock": 142315609,
+  "gamePath": "/bd330f0c",
+  "gameUrl": "https://df.tagai.fun/bd330f0c",
+  "docsUrl": "https://df.tagai.fun/docs/overview",
+  "skillUrl": "https://df.tagai.fun/skills/darkforest-punk-player/SKILL.md",
+  "roundUrl": "https://df.tagai.fun/round.json",
   "previousRounds": []
 }

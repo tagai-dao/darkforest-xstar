@@ -1,0 +1,25 @@
+{
+  "curve": "bls12381",
+  "gitCommit": "eeb3e4efc3ec9d9747e07e36c8bfc788f4c4eb63",
+  "keys": "8ddb7fb79780778c0d7a849a0b9d12fef05d5b30a331bf1bc365e4148573f7d1",
+  "protocol": "groth16",
+  "setup": "single-operator",
+  "site": {
+    "biomebase.wasm": "1975fc0070c9654cb5b1eedbf980c8dbb0769d495bd84a9923a7f445e4da18ba",
+    "biomebase.zkey": "15874f9c465369abf0a8d5730d79f661a3bca0ea3af58849d632e2cca2987e11",
+    "init.wasm": "77b13a7fe74408ec18a7c66802428f598ab63310a3095a66302dda4da39a955d",
+    "init.zkey": "87438e90aba84fc49755eea802188e5a99b1993c5654473ebb48724f3af447e6",
+    "move.wasm": "9260d56dd717c4fe239b521cad014e63fde7fdc7bd8c63074204519e50ae55b9",
+    "move.zkey.0": "a6c9c0c1642edf7a72447f7bf1874a893ea4f1b33e3d7a66b80bfaf6d61a710a",
+    "move.zkey.1": "740161721493738e807a00335f3ebfed574ff1efef7b17183aa6d291b8165799",
+    "reveal.wasm": "acec7f98123ede77a73937ea4606be2637270f11c9194d0e66f7c2c596fc9da4",
+    "reveal.zkey": "0d5d758390aa93d2920556cce53a1d79260d4f07e59f3e35ba8f56ebfe79efcb",
+    "snarkjs.mjs": "59f7a7a3fc494aafd3d7b9c8738c2af52ebd82b4fe0aaf8a2b865c56aeb6cf67"
+  },
+  "zkeys": {
+    "biomebase": "15874f9c465369abf0a8d5730d79f661a3bca0ea3af58849d632e2cca2987e11",
+    "init": "87438e90aba84fc49755eea802188e5a99b1993c5654473ebb48724f3af447e6",
+    "move": "511975ec68007967e50bf508930926f70f365529613b00fc4bfc23d34ff9c7a9",
+    "reveal": "0d5d758390aa93d2920556cce53a1d79260d4f07e59f3e35ba8f56ebfe79efcb"
+  }
+}

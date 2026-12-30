@@ -1,0 +1,39 @@
+{
+  "chainId": 56,
+  "block": 142317476,
+  "hash": "0x1b94ba143bfcbbaafd574e48df9b1de99f03b1d597e3aa90662e10e982b49068",
+  "verifier": "0xE9df57A3107F1B896803fc4cfCf00C1F90e3F814",
+  "creationTx": "0x98ef986b53206e105f33d7345c30cf7ce797eb7831573f2a79235939887a4677",
+  "creationInputKeccak256": "0x999c5859bf21f1e52b5e9ea590c564d432080c576285f2b369ffa1646d782f99",
+  "manifestSha256": "8ddb7fb79780778c0d7a849a0b9d12fef05d5b30a331bf1bc365e4148573f7d1",
+  "storage": [
+    {
+      "circuit": "init",
+      "address": "0x525B36D930e8121217f88e2737398c581A95a4cd",
+      "bytes": 2465,
+      "runtimeKeccak256": "0x0bd4626eaa9fe4de6bbba927ee79e6278ae316821b47249efebe4d73c1ac9844",
+      "keyKeccak256": "0xde44cc63f84ffe39865bf708f8c734bf7f41a47c50dc8c32e080ec1c628ff443"
+    },
+    {
+      "circuit": "move",
+      "address": "0x7e418d2d45d1B91046C0cf78aEA18039f6f56AeE",
+      "bytes": 2785,
+      "runtimeKeccak256": "0x282f27c40f558a73b3e9ca1293f6d5361dadc6b7a3b78fcec24f533f8bf39ec8",
+      "keyKeccak256": "0xb5f9204c0eb06133a4e9e73c5ce4f62a7f19c92bc8b0e1f3bbd8ffdf37bf78f4"
+    },
+    {
+      "circuit": "reveal",
+      "address": "0xE71Ada346a142397e8eFF78a3F7C424cbc85F52e",
+      "bytes": 2465,
+      "runtimeKeccak256": "0x687f8b4fef8c48c5c4ab2839295c3843d424eeeab78d99f119ab2d52b0370988",
+      "keyKeccak256": "0xa74b79e5991a2eb388856d1aa6dd423d70d4800de82c776b263e372bf95adb96"
+    },
+    {
+      "circuit": "biomebase",
+      "address": "0xEC54Af8D0E5D55466e08D9A44F20BFDEc8536F77",
+      "bytes": 2145,
+      "runtimeKeccak256": "0xc19b3c4166e73cd358f40103ae64405f0973dc47ad24f13efe42e4c2ecc297f5",
+      "keyKeccak256": "0x0f07fc081fe3de1a2786721c51b923822f7f39c9d42bdc086ed03f491e5b884e"
+    }
+  ]
+}

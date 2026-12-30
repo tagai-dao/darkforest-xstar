@@ -1,0 +1,40 @@
+{
+  "creation": {
+    "transaction": "0x43880b758ed99fcf46d97a75ccb07ac12ef519e8d31905127c07cbfa8412d48f",
+    "block": 142321510,
+    "community": "0x67DdB10B8F15a1D87a2237d9b51b97fc00e1FC7F",
+    "manager": "0xe28FEb30a3d3FAd8A980a52ee5455332935Be44B",
+    "factory": "0xca4F83fC1964545c3e8D658F5fa213e6428c0feE",
+    "world": "0xBd330f0C3A7Bc0Dd61Ab7F51c1923e8606731d57",
+    "pool": "0xd0fc74Ea4aFb4F003627D328390E41A47A449663",
+    "pools": [
+      "0x8588eCE8046377981851caf379bb7C6129CdEd43",
+      "0x04654F23d10116063C04a731f049140c915f5016",
+      "0x551Dfc54289f72fD8Abc422f8827BAd4DF01368d",
+      "0xe86c2E52A5Ebaf4afd18020834D5c771Aff59cDE",
+      "0x4706431CB8255771B57dA6a88cBb03ad1A73A1b3",
+      "0xd0fc74Ea4aFb4F003627D328390E41A47A449663"
+    ],
+    "ratios": [
+      1000,
+      2000,
+      1500,
+      2500,
+      1000,
+      2000
+    ]
+  },
+  "binding": {
+    "eventEmitter": "0x101B27B1691b4bf542c4AFB2480F3D6515651a64",
+    "transaction": "0x5ace246674a6ae06d24dd000215389b0463648d490b95e8b72f33f486ef88ae7",
+    "block": 142321746,
+    "admin": "0x78C2aF38330C5b41Ae7946A313e43cDCEEaf8611",
+    "world": "0xBd330f0C3A7Bc0Dd61Ab7F51c1923e8606731d57",
+    "pool": "0xd0fc74Ea4aFb4F003627D328390E41A47A449663",
+    "gasUsed": 130844,
+    "feeBNB": "0.0000065422"
+  },
+  "checkedBlock": 142321993,
+  "paused": true,
+  "tick": 0
+}

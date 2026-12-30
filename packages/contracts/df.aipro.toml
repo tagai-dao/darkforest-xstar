@@ -4,11 +4,11 @@
 nft = "0xe86c2E52A5Ebaf4afd18020834D5c771Aff59cDE"
 token = "0xfa81c13f979f0dff4a40b68c4aba147fa0723333"
 community = "0x67DdB10B8F15a1D87a2237d9b51b97fc00e1FC7F"
-# 开局前替换为已获社区许可、stakeLifecycleVersion() 返回 3 的新版工厂。
-factory = "0xC3C8180A675E9Fd83Cb0deB15b4af3e95613820F"
+# BSC DFXStar V3 工厂，部署区块 142149715。建池前复核 Committee 许可。
+factory = "0xca4F83fC1964545c3e8D658F5fa213e6428c0feE"
 # 这个社区专属的 World。创建时写入池子，之后不能改。填 0 会失败。
-world = "0x0000000000000000000000000000000000000000"
-# 区块 139652634 的活跃池顺序。正式提案须核对当前顺序和费用，变动时脚本会停止。
+world = "0xBd330f0C3A7Bc0Dd61Ab7F51c1923e8606731d57"
+# 区块 142312395 复核的活跃池顺序。正式提案须核对当前顺序和费用，变动时脚本会停止。
 active_pools = [
   "0x8588eCE8046377981851caf379bb7C6129CdEd43",
   "0x04654F23d10116063C04a731f049140c915f5016",
