@@ -20,7 +20,7 @@ const PUMP_V15 = "0x97f35B4631F4FFBF8050B17fAd6579D6F60A289D";
 const UNI_ID =
   "0x76f91d77f19a305f7d87590baf1a12abd7b3ec071550fe4cee45b1f6040835db";
 const UNI_QUOTER = "0x95C086d7fE28AdD842ee220fef225a777474d781";
-const UNI_ROUTER = "0x1906c1d672b88cd1b9ac7593301ca990f94eae07";
+export const UNI_ROUTER = "0x1906c1d672b88cd1b9ac7593301ca990f94eae07";
 const PCS_ROUTER = "0xd9C500DfF816a1Da21A48A732d3498Bf09dc9AEB";
 const CURVE_CAP = parseEther("650000000");
 const MANAGER: Address = "0xa0FfB9c1CE1Fe56963B0321B32E7A0302114058b";
@@ -111,6 +111,7 @@ export async function quoteHomeTokenBuy(
   token: Address,
   amount: bigint,
   ordinary = false,
+  atBlock?: bigint,
 ): Promise<Quote> {
   const pump = isAddressEqual(token, AIPRO) ? PUMP_V15 : PUMP_V14;
   const multicall = publicClient.chain?.contracts?.multicall3;
@@ -121,7 +122,8 @@ export async function quoteHomeTokenBuy(
   ) {
     throw new Error("BSC Multicall3 is required");
   }
-  const blockNumber = await publicClient.getBlockNumber({ cacheTime: 0 });
+  const blockNumber =
+    atBlock ?? (await publicClient.getBlockNumber({ cacheTime: 0 }));
   if (BigInt(multicall.blockCreated ?? 0) > blockNumber) {
     throw new Error("Multicall3 is unavailable at the current block");
   }

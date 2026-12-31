@@ -71,6 +71,7 @@ export function WalletActionDialog({
   onClose,
   children,
   wide,
+  busy = false,
 }: {
   title: string;
   className?: string;
@@ -78,6 +79,7 @@ export function WalletActionDialog({
   onClose: () => void;
   children: ReactNode;
   wide?: boolean;
+  busy?: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -96,11 +98,18 @@ export function WalletActionDialog({
       className={className}
       aria-labelledby={titleId}
       onClose={onClose}
+      onCancel={(event) => {
+        if (busy) event.preventDefault();
+      }}
       $wide={wide}
     >
       <Header>
         <h2 id={titleId}>{title}</h2>
-        <Close type="button" onClick={() => dialog.current?.close()}>
+        <Close
+          type="button"
+          disabled={busy}
+          onClick={() => dialog.current?.close()}
+        >
           {t("关闭")}
         </Close>
       </Header>

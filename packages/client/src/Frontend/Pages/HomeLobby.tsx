@@ -4,12 +4,15 @@ import "../Styles/reading.css";
 import type { GameFolder } from "@backend/Save/BrowserRound";
 import { language, t } from "@frontend/i18n/locale";
 import { useMUD } from "@mud/MUDContext";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import styled, { css } from "styled-components";
+import { type Address, getAddress } from "viem";
 
 import { FlipReadout } from "./FlipReadout";
 import { HomeArtifactMarket } from "./HomeArtifactMarket";
 import { HomeLeaderboardPanel } from "./HomeLeaderboardPanel";
+import { HomePurchaseDialog, type Purchase } from "./HomePurchaseDialog";
 import { LobbyScene } from "./LobbyScene";
 import { TagEntry } from "./TagEntry";
 import type { HomeAssets } from "./useHomeAssets";
@@ -108,9 +111,26 @@ export function HomeLobby({
   const missing =
     match || assets.rewardsUnavailable ? t("暂时无法读取") : t("读取中");
   const {
-    network: { publicClient },
+    network: { publicClient, worldAddress },
   } = useMUD();
   const chainId = publicClient.chain?.id ?? 56;
+  const [purchase, setPurchase] = useState<Purchase>();
+  function buyButton(nft?: Address) {
+    const token = assets.tokenAddress;
+    if (!token || publicClient.chain?.id !== 56) return null;
+    return (
+      <BuyButton
+        type="button"
+        aria-haspopup="dialog"
+        aria-label={
+          nft ? t("购买矿池资格 NFT") : t("购买 {0}", assets.tokenSymbol)
+        }
+        onClick={() => setPurchase({ token, symbol: assets.tokenSymbol, nft })}
+      >
+        {t("购买")}
+      </BuyButton>
+    );
+  }
   const canImport = !syncing && !importing;
   return (
     <Page>
@@ -273,7 +293,10 @@ export function HomeLobby({
                     )}
                   </dd>
                   <dt>{t("价格")}</dt>
-                  <dd>{assets.tokenPrice ?? missing}</dd>
+                  <Price>
+                    <span>{assets.tokenPrice ?? missing}</span>
+                    {buyButton()}
+                  </Price>
                   <dt>FDV</dt>
                   <dd>{assets.tokenFdv ?? missing}</dd>
                 </Details>
@@ -295,7 +318,10 @@ export function HomeLobby({
                       <dt>{t("已发行")}</dt>
                       <dd>{nft.minted ?? t("暂无数据")}</dd>
                       <dt>{t("铸造价格")}</dt>
-                      <dd>{nft.mintPrice ?? t("暂无报价")}</dd>
+                      <Price>
+                        <span>{nft.mintPrice ?? t("暂无报价")}</span>
+                        {buyButton(nft.address)}
+                      </Price>
                     </Details>
                   </DataGroup>
                 ))}
@@ -305,6 +331,13 @@ export function HomeLobby({
         </Section>
         <NavHome href="#home-top">{t("返回顶部 ↑")}</NavHome>
       </Sheet>
+      {purchase && (
+        <HomePurchaseDialog
+          purchase={purchase}
+          world={getAddress(worldAddress)}
+          onClose={() => setPurchase(undefined)}
+        />
+      )}
     </Page>
   );
 }
@@ -654,6 +687,7 @@ const GroupTitle = styled.div`
 
 const Details = styled.dl`
   display: grid;
+  align-items: center;
   grid-template-columns: max-content minmax(0, 1fr);
   gap: 4px 12px;
   margin: 5px 0 0;
@@ -667,6 +701,46 @@ const Details = styled.dl`
     margin: 0;
     text-align: right;
     overflow-wrap: anywhere;
+  }
+`;
+
+const Price = styled.dd`
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+  span {
+    min-width: 0;
+    text-wrap: balance;
+  }
+
+  @media (max-width: 430px), (min-width: 721px) and (max-width: 975px) {
+    gap: 6px;
+    span {
+      font-size: 12px;
+      letter-spacing: normal;
+    }
+    button {
+      padding-inline: 8px;
+    }
+  }
+`;
+
+const BuyButton = styled.button`
+  flex: none;
+  padding: 4px 13px;
+  border: 1px solid #66e9cd70;
+  border-radius: 7px;
+  background: #78f8df14;
+  color: var(--lobby-accent);
+  font: inherit;
+  font-weight: 650;
+  line-height: 1.4;
+  cursor: pointer;
+  &:hover {
+    color: #0a1927;
+    background: var(--lobby-accent);
   }
 `;
 

@@ -62,6 +62,10 @@ export async function readStakedNftImage(
       },
     ],
   });
+  return resolveNftImage(tokenUri, signal);
+}
+
+export async function resolveNftImage(tokenUri: string, signal: AbortSignal) {
   if (!tokenUri?.trim()) throw new Error("Game Pass metadata URI is empty");
 
   const metadataUrl = assetUrl(tokenUri, "metadata");

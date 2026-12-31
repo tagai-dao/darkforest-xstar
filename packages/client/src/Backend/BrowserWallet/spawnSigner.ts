@@ -21,6 +21,7 @@ import { chain } from "./session";
 
 type SendOptions = {
   funding?: FundingProof;
+  pendingPurchase?: "token" | "nft";
   beforeSubmit?: () => void;
   onBroadcast?: (hash: Hex) => void;
 };
@@ -165,16 +166,20 @@ export function openGameSigner(
     checkIdentity();
     const chainId = await chain.getChainId();
     if (chainId !== chain.chain.id) throw Error(t("游戏链不匹配"));
+    // A refreshed quote changes the deadline or fee. Reconcile any pending
+    // purchase in this tab before asking the wallet to spend a second time.
+    const intent = options.pendingPurchase
+      ? ["home-purchase", options.pendingPurchase]
+      : [to.toLowerCase(), keccak256(data), value.toString()];
     const key = [
       "df.game.tx",
       chainId,
       roundWorld,
       player.toLowerCase(),
-      to.toLowerCase(),
-      keccak256(data),
-      value.toString(),
+      ...intent,
     ].join(":");
     let hash = sessionStorage.getItem(key) as Hex | null;
+    const resumingPurchase = Boolean(hash && options.pendingPurchase);
     if (!hash) {
       if (data === "0x" && value > 0n) {
         await requireFundingBalance(chain, player, to, value);
@@ -184,11 +189,17 @@ export function openGameSigner(
       sessionStorage.setItem(key, hash);
     }
     options.onBroadcast?.(hash);
-    const receipt = await chain.waitForTransactionReceipt({
-      hash,
-      timeout: 45_000,
-      pollingInterval: 350,
-    });
+    const receipt = await chain
+      .waitForTransactionReceipt({
+        hash,
+        timeout: 45_000,
+        pollingInterval: 350,
+      })
+      .catch((error) => {
+        if (options.pendingPurchase)
+          throw Error(t("购买已广播，等待确认。再次点击会先核对这笔交易。"));
+        throw error;
+      });
     const sent = await chain.getTransaction({ hash: receipt.transactionHash });
     sessionStorage.removeItem(key);
     const actual = sent.input.toLowerCase() as Hex;
@@ -204,6 +215,8 @@ export function openGameSigner(
       sent.value !== value ||
       (actual !== expected && !editedApproval)
     ) {
+      if (resumingPurchase)
+        throw Error(t("已查到上一笔交易，本次未再次提交，请核对链上记录。"));
       throw Error(t("签名钱包返回的交易与本局请求不匹配"));
     }
     if (receipt.status !== "success")

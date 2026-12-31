@@ -404,3 +404,29 @@ it("only forwards a funded main wallet's exact proxy request to the trusted Priv
     signer.close();
   }
 });
+
+it("reconciles a pending home purchase before signing a refreshed quote", async () => {
+  const { chain } = await import("./session");
+  const wait = vi
+    .spyOn(chain, "waitForTransactionReceipt")
+    .mockRejectedValueOnce(Error("RPC timeout"));
+  const request = pluginRequest();
+  const signer = await openSpawnSigner(fixture.player, { request });
+  const options = { pendingPurchase: "token" } as const;
+  try {
+    await expect(
+      signer.send(fixture.world, fixture.data, 0n, options),
+    ).rejects.toThrow("已广播");
+    await expect(
+      signer.send(fixture.world, "0x99887766", 0n, options),
+    ).rejects.toThrow("未再次提交");
+    expect(
+      request.mock.calls.filter(
+        ([call]) => call.method === "eth_sendTransaction",
+      ),
+    ).toHaveLength(1);
+  } finally {
+    wait.mockRestore();
+    signer.close();
+  }
+});
